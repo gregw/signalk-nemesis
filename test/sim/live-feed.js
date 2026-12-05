@@ -33,18 +33,40 @@
  * Names are sent the way N2K PGN 129809 maps them: path '' with value {name}
  * (n2k-signalk pgns/129809.js).
  * Our boat is Kanreki (MMSI 503029690); its data goes to vessels.self, or --self.
+ *
+ * --log0183 <file or folder> plays a signalk-server raw log of NMEA 0183 instead (the
+ * skserver-raw_*.log files, e.g. Kanreki's from the 2026 Cabbage Tree race, where the
+ * Zeus was the only source), as the boat's TCP feed: this listens on --tcp-port (default
+ * 10111) and the server, given a data connection "NMEA 0183, TCP client, 127.0.0.1:<port>",
+ * connects and parses the sentences as it did on the boat. Nothing goes over the
+ * WebSocket, so --url and --user are not used. The recorded time that becomes now is --at
+ * (ISO time or epoch ms), or --hours after the log's first sentence (default: its start).
+ * History is sent once the server connects, then --live as before. Times are shifted by
+ * whole seconds (test/sim/nmea0183-log.js); the server stamps VTG, HDG and the rest with
+ * their arrival, so only the live part has the boat's sentence timing.
+ *
+ *   node test/sim/live-feed.js --log0183 <file or folder> [--at <time> | --hours 6]
+ *       [--live] [--tcp-port 10111]
  */
 
 const {toDelta, rmbDelta, windDelta} = require('./ais-sim');
 const fs = require('node:fs');
+const net = require('node:net');
+const {readLog, retime} = require('./nmea0183-log');
 const {race, shiftTracker} = require('./races');
 
 function parseArgs(argv) {
     const a = {race: 'gc2026', url: 'ws://127.0.0.1:3000', hours: 6, live: false, selfContext: null, user: null};
+    a.tcpPort = 10111;
     for (let i = 0; i < argv.length; i++) {
         if (argv[i] === '--race') a.race = argv[++i];
         else if (argv[i] === '--url') a.url = argv[++i];
-        else if (argv[i] === '--hours') a.hours = Number(argv[++i]);
+        else if (argv[i] === '--hours') {
+            a.hours = Number(argv[++i]);
+            a.hoursSet = true;
+        } else if (argv[i] === '--log0183') a.log0183 = argv[++i];
+        else if (argv[i] === '--at') a.at = parseTime(argv[++i]);
+        else if (argv[i] === '--tcp-port') a.tcpPort = Number(argv[++i]);
         else if (argv[i] === '--live') a.live = true;
         else if (argv[i] === '--self') a.selfContext = argv[++i];
         else if (argv[i] === '--user') a.user = argv[++i];
@@ -52,6 +74,13 @@ function parseArgs(argv) {
         else throw new Error(`unknown argument ${argv[i]}`); // a mistyped option is not ignored
     }
     return a;
+}
+
+/** ISO time ("2026-12-05T05:00+11:00") or epoch ms. */
+function parseTime(v) {
+    const n = /^\d+$/.test(v || '') ? Number(v) : Date.parse(v);
+    if (!Number.isFinite(n)) throw new Error(`not a time: ${v}`);
+    return n;
 }
 
 /** Reads a password: hidden typing on a terminal, else the first line of stdin. */
@@ -109,6 +138,7 @@ async function login(wsUrl, username, password) {
 
 async function main() {
     const args = parseArgs(process.argv.slice(2));
+    if (args.log0183) return playLog(args);
     const now = Date.now();
     const rec = race(args.race);
     // Whole seconds, rounded down: the feed's times (a recorded race's start) carry no
@@ -173,6 +203,70 @@ async function main() {
     ws.close();
 }
 
+/**
+ * The log's sentences shifted so that the recorded time `at` (default: --hours after the
+ * first sentence) is `now`: [{t, s}] with new times and sentences.
+ */
+function shiftLog(lines, {at, hours = 0}, now) {
+    if (!lines.length) return {shiftMs: 0, out: []};
+    const from = at ?? lines[0].t + hours * 3600e3;
+    const shiftMs = Math.floor((now - from) / 1000) * 1000;
+    return {shiftMs, out: lines.map((l) => ({t: l.t + shiftMs, s: retime(l.s, l.t, shiftMs)}))};
+}
+
+/** --log0183: serve the log over TCP, the history once the server connects, then live. */
+async function playLog(args) {
+    const lines = readLog(args.log0183);
+    if (!lines.length) throw new Error(`no NMEA 0183 sentences in ${args.log0183}`);
+    const {shiftMs, out} = shiftLog(lines, {at: args.at, hours: args.hoursSet ? args.hours : 0}, Date.now());
+    const local = (t) => new Date(t).toLocaleString('en-AU', {hour12: false, timeZoneName: 'short'});
+    console.log(`log: ${local(lines[0].t)} to ${local(lines.at(-1).t)}, ${lines.length} sentences`);
+    console.log(`recorded ${local(Date.now() - shiftMs)} is now`);
+
+    const clients = new Set();
+    const server = net.createServer();
+    const first = new Promise((resolve) => {
+        server.on('connection', (c) => {
+            c.on('error', () => {});
+            c.on('close', () => clients.delete(c));
+            clients.add(c);
+            console.log(`server connected (${clients.size})`);
+            resolve(c);
+        });
+    });
+    await new Promise((resolve, reject) => server.listen(args.tcpPort, resolve).on('error', reject));
+    console.log(
+        `waiting on tcp port ${args.tcpPort}: data connection NMEA 0183, TCP client, 127.0.0.1:${args.tcpPort}`
+    );
+    const c = await first;
+
+    // History to the first connection, as fast as it drains.
+    let i = 0;
+    for (; i < out.length && out[i].t <= Date.now(); i++) {
+        if (!c.write(out[i].s + '\r\n')) await new Promise((resolve) => c.once('drain', resolve));
+    }
+    console.log(`sent ${i} history sentences up to now`);
+    if (!args.live) {
+        c.end();
+        server.close();
+        return;
+    }
+    console.log('live: sending in real time, Ctrl-C to stop');
+    let shown = Date.now();
+    for (; i < out.length; i++) {
+        const wait = out[i].t - Date.now();
+        if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+        for (const k of clients) k.write(out[i].s + '\r\n');
+        if (Date.now() - shown >= 60e3) {
+            shown = Date.now();
+            console.log(`at recorded ${local(out[i].t - shiftMs)}`);
+        }
+    }
+    console.log('end of the log');
+    for (const k of clients) k.end();
+    server.close();
+}
+
 function writeAtomic(file, text) {
     const tmp = `${file}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, text);
@@ -208,4 +302,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = {parseArgs, login, ownDelta, startLine};
+module.exports = {parseArgs, login, ownDelta, startLine, shiftLog, playLog};
