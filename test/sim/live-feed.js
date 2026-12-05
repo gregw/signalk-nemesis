@@ -42,22 +42,25 @@
  * WebSocket, so --url and --user are not used. The recorded time that becomes now is --at
  * (ISO time or epoch ms), or --hours after the log's first sentence (default: its start).
  * History is sent once the server connects, then --live as before. Times are shifted by
- * whole seconds (test/sim/nmea0183-log.js); the server stamps VTG, HDG and the rest with
- * their arrival, so only the live part has the boat's sentence timing.
+ * whole seconds (test/sim/nmea0183-log.js). Each sentence goes behind a tag block with its
+ * shifted time, as the server stamps sentences without a time (AIS, VTG, HDG, wind) on
+ * arrival and the history would otherwise all land at about now. --no-tags sends the
+ * sentences as recorded: then only the live part has the boat's timing.
  *
  *   node test/sim/live-feed.js --log0183 <file or folder> [--at <time> | --hours 6]
- *       [--live] [--tcp-port 10111]
+ *       [--live] [--tcp-port 10111] [--no-tags]
  */
 
 const {toDelta, rmbDelta, windDelta} = require('./ais-sim');
 const fs = require('node:fs');
 const net = require('node:net');
-const {readLog, retime} = require('./nmea0183-log');
+const {readLog, retime, tagged} = require('./nmea0183-log');
 const {race, shiftTracker} = require('./races');
 
 function parseArgs(argv) {
     const a = {race: 'gc2026', url: 'ws://127.0.0.1:3000', hours: 6, live: false, selfContext: null, user: null};
     a.tcpPort = 10111;
+    a.tags = true;
     for (let i = 0; i < argv.length; i++) {
         if (argv[i] === '--race') a.race = argv[++i];
         else if (argv[i] === '--url') a.url = argv[++i];
@@ -67,6 +70,7 @@ function parseArgs(argv) {
         } else if (argv[i] === '--log0183') a.log0183 = argv[++i];
         else if (argv[i] === '--at') a.at = parseTime(argv[++i]);
         else if (argv[i] === '--tcp-port') a.tcpPort = Number(argv[++i]);
+        else if (argv[i] === '--no-tags') a.tags = false;
         else if (argv[i] === '--live') a.live = true;
         else if (argv[i] === '--self') a.selfContext = argv[++i];
         else if (argv[i] === '--user') a.user = argv[++i];
@@ -217,6 +221,7 @@ function shiftLog(lines, {at, hours = 0}, now) {
 /** --log0183: serve the log over TCP, the history once the server connects, then live. */
 async function playLog(args) {
     const lines = readLog(args.log0183);
+    const line = (x) => (args.tags === false ? x.s : tagged(x.s, x.t)) + '\r\n';
     if (!lines.length) throw new Error(`no NMEA 0183 sentences in ${args.log0183}`);
     const {shiftMs, out} = shiftLog(lines, {at: args.at, hours: args.hoursSet ? args.hours : 0}, Date.now());
     const local = (t) => new Date(t).toLocaleString('en-AU', {hour12: false, timeZoneName: 'short'});
@@ -243,7 +248,7 @@ async function playLog(args) {
     // History to the first connection, as fast as it drains.
     let i = 0;
     for (; i < out.length && out[i].t <= Date.now(); i++) {
-        if (!c.write(out[i].s + '\r\n')) await new Promise((resolve) => c.once('drain', resolve));
+        if (!c.write(line(out[i]))) await new Promise((resolve) => c.once('drain', resolve));
     }
     console.log(`sent ${i} history sentences up to now`);
     if (!args.live) {
@@ -256,7 +261,7 @@ async function playLog(args) {
     for (; i < out.length; i++) {
         const wait = out[i].t - Date.now();
         if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
-        for (const k of clients) k.write(out[i].s + '\r\n');
+        for (const k of clients) k.write(line(out[i]));
         if (Date.now() - shown >= 60e3) {
             shown = Date.now();
             console.log(`at recorded ${local(out[i].t - shiftMs)}`);
