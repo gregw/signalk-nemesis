@@ -8,6 +8,8 @@
  * GLL and ZDA, whose checksums are recomputed, so the server's parser (which stamps those
  * sentences with their own time) sees them at the shifted time. Other sentences, AIS
  * included, are unchanged. The shift should be whole seconds, as the time fields are.
+ * Sentences without a time (AIS, VTG, HDG, wind) are stamped by the server on arrival, so
+ * a replayed history would all land at about now: tagged() gives each its time.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -59,6 +61,17 @@ function retime(sentence, lineMs, shiftMs) {
     return '$' + body + '*' + checksum(body);
 }
 
+/**
+ * The sentence behind an NMEA 0183 tag block giving its time, \c:<epoch ms>*hh\, which the
+ * server's parser takes as the sentence's timestamp in place of its arrival
+ * (nmea0183-signalk 3.22.2 lib/getTagBlock.js: 13 digits are ms). No s: tag, so the
+ * $source stays as it was.
+ */
+function tagged(sentence, t) {
+    const c = 'c:' + Math.round(t);
+    return '\\' + c + '*' + checksum(c) + '\\' + sentence;
+}
+
 /** The sentences of the given files (a folder: its skserver-raw_*.log files), in time order. */
 function readLog(inputs) {
     const files = [];
@@ -79,4 +92,4 @@ function readLog(inputs) {
     return out.sort((a, b) => a.t - b.t);
 }
 
-module.exports = {checksum, parseLine, retime, readLog};
+module.exports = {checksum, parseLine, retime, readLog, tagged};

@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
-const {checksum, parseLine, retime, readLog} = require('./sim/nmea0183-log');
+const {checksum, parseLine, retime, readLog, tagged} = require('./sim/nmea0183-log');
 const {parseArgs, shiftLog, playLog} = require('./sim/live-feed');
 const {lineToDelta} = require('./sim/nmea0183-deltas');
 const {tmpdir} = require('./sim/tmpdir');
@@ -75,18 +75,24 @@ test('--log0183 options; --hours is counted from the log start only when given',
     assert.equal(a.at, Date.parse('2026-12-04T18:00:00Z'));
     assert.equal(a.tcpPort, 4000);
     assert.equal(a.hoursSet, undefined);
+    assert.equal(a.tags, true);
+    assert.equal(parseArgs(['--no-tags']).tags, false);
     assert.equal(parseArgs(['--hours', '2']).hoursSet, true);
     assert.throws(() => parseArgs(['--at', 'soon']), /not a time/);
     const lines = [{t: 1000, s: 'a'}];
     assert.equal(shiftLog(lines, {hours: 1}, 3601000 + 1000).shiftMs, 1000);
 });
 
-test('playLog serves the history to the server that connects, shifted to now', async () => {
+test('tagged puts the time in a tag block the server reads (c: epoch ms, checksummed)', () => {
+    const s = tagged('$IIHDG,182.1,,,12.6,E*1D', 1796412600016);
+    assert.equal(s, '\\c:1796412600016*' + checksum('c:1796412600016') + '\\$IIHDG,182.1,,,12.6,E*1D');
+});
+
+/** Plays a small log (all history) with playLog and returns the lines a client got. */
+async function play(opts) {
     const dir = tmpdir();
     const file = path.join(dir, 'skserver-raw_test.log');
-    const now = Date.now();
-    // Three recorded sentences, the last 10 minutes ago: all history.
-    const rec = now - 3 * 86400e3;
+    const rec = Date.now() - 3 * 86400e3;
     const rmc = '$GPRMC,000000,A,3250.9504,S,15212.2767,E,6.1,191.6,041226,12.7,E,A';
     fs.writeFileSync(
         file,
@@ -97,8 +103,9 @@ test('playLog serves the history to the server that connects, shifted to now', a
             `${rec + 3000};N;!AIVDM,1,1,,,H7OiEQTT0000000F>Jjolq0\`5220,0*65`
         ].join('\n')
     );
-    const port = 30000 + (process.pid % 20000);
-    const done = playLog({log0183: dir, at: rec + 3000 + 600e3, tcpPort: port, live: false});
+    const at = rec + 3000 + 600e3;
+    const port = 30000 + (process.pid % 20000) + (opts.tags === false ? 1 : 0);
+    const done = playLog({log0183: dir, at, tcpPort: port, live: false, ...opts});
     let got = '';
     await new Promise((resolve, reject) => {
         const tryConnect = (n) => {
@@ -110,7 +117,26 @@ test('playLog serves the history to the server that connects, shifted to now', a
         tryConnect(40);
     });
     await done;
-    const sent = got.trim().split('\r\n');
+    return {rec, sent: got.trim().split('\r\n')};
+}
+
+test('playLog tags each sentence with its shifted time (the history keeps its times)', async () => {
+    const before = Date.now();
+    const {rec, sent} = await play({});
+    assert.equal(sent.length, 3);
+    const tag = sent.map((l) => /^\\c:(\d{13})\*[0-9A-F]{2}\\(.*)$/.exec(l));
+    assert.ok(tag.every(Boolean), sent.join('\n'));
+    const ts = tag.map((m) => Number(m[1]));
+    assert.deepEqual([ts[1] - ts[0], ts[2] - ts[0]], [1000, 3000], 'recorded spacing kept');
+    // The last recorded sentence was 10 minutes before --at, which became now.
+    assert.ok(Math.abs(ts[2] - (before - 600e3)) < 2000, `last at ${new Date(ts[2]).toISOString()}`);
+    assert.ok(rec < ts[0]);
+    assert.equal(tag[0][2], '$IIHDG,182.1,,,12.6,E*1D');
+    assert.ok(valid(tag[1][2]));
+});
+
+test('playLog --no-tags serves the history as recorded, shifted to now', async () => {
+    const {sent} = await play({tags: false});
     assert.equal(sent.length, 3);
     assert.equal(sent[0], '$IIHDG,182.1,,,12.6,E*1D');
     assert.ok(valid(sent[1]), sent[1]);
