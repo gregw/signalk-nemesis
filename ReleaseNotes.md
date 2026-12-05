@@ -1,3 +1,10 @@
+## Unreleased
+ + Fix: with our position, COG and SOG from NMEA 0183 (each sentence its own update, heading
+   at 10 Hz), our own state often had a position but no COG or SOG: "Us" showed no speed,
+   Geo pointed our hull north, and our VMG and the boats' Lead dropped out (Kanreki, Cabbage
+   Tree 2026, with the Zeus as the only source). Each own sample now carries the latest COG,
+   SOG and heading received in the last 5 s.
+
 ## 0.4.0 Handicaps from CYCA, tracker and AIS told apart
  + TCF tab: 'IRC TCFs from CYCA' sets every boat's TCF from the selected CYCA race's IRC
    results, after a confirm that says how many change and what ours becomes. Our own entry
