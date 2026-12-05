@@ -27,7 +27,7 @@ Phases follow `wiki/overview.md` section 7. `[x]` = in the skeleton with tests.
 
 - [x] Plugin scaffold, config schema, start/stop with clean unsubscribe.
 - [x] Coalescer: rebuilds whole reports from per-path deliveries (same context + same timestamp).
-- [x] AIS adapter (`vessels.*` minus self, MMSI as boatId), own-vessel adapter.
+- [x] AIS adapter (`vessels.*` minus self, MMSI as boatId), own-vessel adapter. The own adapter does not use the Coalescer: over NMEA 0183 every sentence is its own update, so it keeps the latest value per path and makes a sample per position (fixed 2026-12 after Cabbage Tree).
 - [x] TrackStore: per-boat ring buffer capped by count and span, boat count cap, out-of-order insert.
 - [x] OwnState: bounded continuous history, lookup at a report time.
 - [x] Staleness (`currentReport`), configurable stale threshold.
