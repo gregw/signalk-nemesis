@@ -39,13 +39,14 @@
  + Boats: the Sort menu is gone; tap a heading to sort. Boat steps through name, SOG, COG
    and range, then each reversed; VMG and Lead sort by that column. A triangle marks the
    sort. Each other boat's row shows its range.
- + Course: a boat's next mark is held: it moves on where its track passes within 3 nm of
-   the mark (or after a long gap), otherwise only after an hour of the boat sailing for
-   another (5 minutes for a first pick nothing has confirmed yet). Before the start it is
-   the first mark. The plugin tells the webapp each report's mark from the whole track, so
-   the start of a period's window no longer guesses. The finish is not left once reached. A wobbly COG no longer flips a boat to a mark far back along the course,
-   spiking Lead and its chart scale, and sailing on past the finish no longer counts the
-   whole course again.
+ + Course: each mark has a gate, a line out from it on the outside of the turn (across the
+   leg at the start, the finish and a mark passed straight). A boat passes the mark when its
+   track crosses the gate and unpasses it if it drifts back over it; otherwise its next mark
+   changes only near the next mark, after a long gap, or after an hour of sailing for
+   another. Progress to a mark passed wide is measured to its gate, so VMG no longer dips
+   and flickers abeam of it (Fingal at 0.9 nm). Before the start it is the first mark. The
+   plugin tells the webapp each report's mark from the whole track, so the start of a
+   period's window no longer guesses. The finish is not left once reached.
  + Finishes: each boat's finish time, and ours, is recorded (the CYCA results' official time
    when a race is picked, else from the track) and kept across restarts. A finished boat
    shows 'finished', has nothing left to sail and no VMG; between two finished boats there

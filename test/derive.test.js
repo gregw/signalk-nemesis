@@ -233,6 +233,79 @@ test('course: a seed from the plugin, the race start, a slow report and a roundi
     assert.deepEqual(picks(D.makeCourse([J, T, J, N]), [a2, b2]), [1, 1], 'far from Tollgate');
 });
 
+test('course gates: a wide pass of a mark keeps VMG and switches once; drifting back unpasses it', () => {
+    // North to F, then on to N bearing a little left (like Fingal then North Head reversed):
+    // the widest angle between the legs is about 200 degrees.
+    const S = {lat: -34.0, lon: 152.0, name: 'S'};
+    const F = {lat: -33.0, lon: 152.0, name: 'F'};
+    const N = {lat: -32.0, lon: 151.8, name: 'N'};
+    const c = D.makeCourse([S, F, N]);
+    const g = c.gates[1];
+    assert.ok(!g.full && g.inner === 1852 && g.before !== 0, 'a pass mark: outer half, 1 nm inner');
+    // Sailing north at 6 kn, 0.9 nm east of F (the outside of the turn), 30 s apart.
+    const east = 0.9 * NM;
+    const rs = [];
+    for (let i = 0; i <= 120; i++) {
+        const q = geo.destination(geo.destination(F, Math.PI / 2, east), 0, (i - 60) * 30 * 6 * KN);
+        rs.push(at(i * 30e3, q.lat, q.lon, 0, 6));
+    }
+    c.pickSeries(rs);
+    const marks = rs.map((r) => c.mark(r));
+    const switches = marks.filter((k, i) => i > 0 && k !== marks[i - 1]).length;
+    assert.equal(switches, 1, `one switch: ${marks.join('')}`);
+    assert.equal(marks[0], 1);
+    assert.equal(marks.at(-1), 2);
+    const ctx = {frame: 'course', wp: c, staleMs: 1800e3};
+    const vmgs = rs.slice(1).map((r, j) => D.vmgAbs(rs, j + 1, ctx) / KN);
+    assert.ok(Math.min(...vmgs) > 5, `no dip passing F: min ${Math.min(...vmgs).toFixed(2)} kn`);
+
+    // Drifting back south over F's gate, slowly: back to F.
+    const past = rs.at(-1);
+    const back = [past, at(past.t + 3600e3, F.lat - 0.02, F.lon + 0.0175, 180, 0.3)];
+    const c2 = D.makeCourse([S, F, N]);
+    c2.pickSeries([...rs, back[1]]);
+    assert.equal(c2.mark(back[1]), 1, 'drifted back over the gate');
+});
+
+test('course gates: a chord cutting inside a turning mark, a first fix over the start line, a first pick past a gate', () => {
+    // Out and back: S, T (turn), S.
+    const S = {lat: -34.0, lon: 151.0, name: 'S'};
+    const T = {lat: -33.0, lon: 151.0, name: 'T'};
+    const E = {lat: -34.0, lon: 151.01, name: 'E'};
+    const c = D.makeCourse([S, T, E]);
+    assert.equal(c.gates[1].before, 0, 'legs together: either way round');
+    assert.equal(c.gates[1].inner, 0, 'no inner half along the legs');
+    // Tracker fixes 10 min apart either side of T, the chord 0.3 nm inside it (south).
+    const a = at(0, T.lat - 0.005, T.lon - 0.012, 0, 7);
+    const b = at(600e3, T.lat - 0.005, T.lon + 0.012, 180, 7);
+    c.pickSeries([at(-600e3, T.lat - 0.1, T.lon - 0.01, 0, 7), a, b]);
+    assert.equal(c.mark(b), 2, 'rounded: its own pick agrees');
+    // Tacking up the leg across the same inner line: not a rounding.
+    const c2 = D.makeCourse([S, T, E]);
+    const t1 = at(0, T.lat - 0.02, T.lon - 0.005, 45, 7);
+    const t2 = at(600e3, T.lat - 0.01, T.lon + 0.005, 315, 7);
+    c2.pickSeries([at(-600e3, T.lat - 0.1, T.lon, 0, 7), t1, t2]);
+    assert.equal(c2.mark(t2), 1, 'still heading for T');
+
+    // The first fix after the gun already over the start line: on at the next fix near it.
+    const A = {lat: -33.5, lon: 151.0, name: 'A'};
+    const startT = 0;
+    const c3 = D.makeCourse([S, A, T], {startT});
+    const f1 = at(5 * 60e3, S.lat + 0.01, S.lon, 0, 7);
+    const f2 = at(15 * 60e3, S.lat + 0.03, S.lon, 0, 7);
+    c3.pickSeries([at(-60e3, S.lat - 0.002, S.lon, 0, 3), f1, f2]);
+    assert.equal(c3.mark(f2), 1, 'sailing for A');
+
+    // A first pick with no history, already beyond a mark's gate on the outside of the turn
+    // (passed it wide) though it is the nearest mark ahead: the next.
+    const P = {lat: -33.0, lon: 151.0, name: 'P'};
+    const Q = {lat: -32.9, lon: 150.9, name: 'Q'};
+    const c4 = D.makeCourse([{lat: -34, lon: 151, name: 'O'}, P, Q]);
+    const w = at(0, P.lat + 0.03, P.lon + 0.05, 315, 7); // NE of P, heading NW for Q
+    c4.pickSeries([w]);
+    assert.equal(c4.mark(w), 2);
+});
+
 test('course: the finish is never left once reached from the leg before it', () => {
     const A = {lat: -33.0, lon: 151.5, name: 'A'};
     const F = {lat: -33.84, lon: 151.27, name: 'Finish'};
@@ -258,10 +331,12 @@ test('course: the finish is never left once reached from the leg before it', () 
         rs.map((r) => c.finished(r)),
         [false, false, false, true, true, true]
     );
-    // Over the line between 200 and 205 min (205 is already past it), by distance to the mark.
-    const da = geo.distance(rs[2], F);
-    const db = geo.distance(rs[3], F);
-    near(c.finishT(rs[5]), rs[2].t + (5 * 60e3 * da) / (da + db), 1, 'finish time');
+    // Over the finish line (through F, across the leg from A) between 200 and 205 min,
+    // where the track crosses it.
+    const toward = (p) => geo.distance(F, p) * Math.cos(geo.bearing(F, p) - geo.bearing(F, A));
+    const [sa, sb] = [toward(rs[2]), toward(rs[3])];
+    assert.ok(sa > 0 && sb < 0, 'either side of the line');
+    near(c.finishT(rs[5]), rs[2].t + (5 * 60e3 * sa) / (sa - sb), 1, 'finish time');
     assert.equal(D.dtg(rs[5], c), 0, 'nothing left to sail');
 
     // A tracker stops at the line: within half a mile, sailing for it, is finished.
