@@ -75,3 +75,25 @@ test('trails: from the start to toT, ours every 2 min, a boat every minute', asy
 test('refuses data it does not know', () => {
     assert.throws(() => create({version: 2}), /version 1/);
 });
+
+test('tracks: each report carries its held mark from a walk of the whole export (mk), as the plugin', async () => {
+    const d = data();
+    assert.ok(
+        Object.values((await create(d).get('/tracks?periodS=600')).boats)[0].every((r) => !('mk' in r)),
+        'no course'
+    );
+    // Start just behind the boat, the finish ahead (north).
+    d.snapshot.course = [
+        {found: true, lat: -33.81, lon: 151.3},
+        {found: true, lat: -33.6, lon: 151.35},
+        {found: false}
+    ];
+    const t = await create(d).get('/tracks?periodS=600');
+    const rs = t.boats['503000001'];
+    assert.ok(rs.length >= 10);
+    assert.ok(
+        rs.every((r) => r.mk === 1),
+        JSON.stringify(rs.map((r) => r.mk))
+    );
+    assert.ok(t.own.length && t.own.every((o) => o.mk === 1));
+});

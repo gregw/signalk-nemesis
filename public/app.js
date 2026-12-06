@@ -62,7 +62,8 @@ const ND = (() => {
             ladder: true, // Chart wind ladder
             courseLine: true, // Chart course
             vecTcf: false, // Chart SOG/COG lines TCF corrected
-            vecTails: true // Vectors: the lines joining each boat's reports
+            vecTails: true, // Vectors: the lines joining each boat's reports
+            chartLimits: true // Boats and TCF: cap chart ranges (DRAW.LEAD_NM_PER_H, DRAW.SPEED_SPAN_KN)
         },
         REVIEW ? window.ND_STATIC_SOURCE.data.prefs || {} : loadPrefs()
     );
@@ -558,10 +559,11 @@ const ND = (() => {
     /** The course from the Course tab, its marks found (makeCourse skips the others); null if none. */
     function courseOf(s) {
         const marks = ((s && s.course) || []).filter((m) => m.found);
-        const key = JSON.stringify(marks);
+        const startT = s && s.start ? s.start.t : null;
+        const key = JSON.stringify([marks, startT]);
         if (key !== courseKey) {
             courseKey = key;
-            course = DERIVE.makeCourse(marks);
+            course = DERIVE.makeCourse(marks, {startT});
         }
         return course;
     }
@@ -930,6 +932,13 @@ const ND = (() => {
             savePrefs();
             render(true);
             pollSoon();
+        });
+        const lim = $('limitsChk');
+        lim.checked = prefs.chartLimits !== false;
+        lim.addEventListener('change', () => {
+            prefs.chartLimits = lim.checked;
+            savePrefs();
+            render(true);
         });
     }
 

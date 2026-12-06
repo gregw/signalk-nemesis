@@ -956,6 +956,63 @@ async function snapshot() {
     return (await srv.app.call('GET', '/signalk/v1/api/nemesis/snapshot')).body;
 }
 
+test('Limit chart ranges: lead and Net at most 5 nm per hour of period, speed 10 kn; untick to fit all', async () => {
+    const {ctx, page, errors} = await open(TABLET);
+    // The shortest period: 10 min, so lead and Net at most 0.83 nm high.
+    await page.evaluate(() => {
+        const ps = document.getElementById('periodSlider');
+        ps.value = ps.min;
+        ps.dispatchEvent(new Event('input'));
+    });
+    const periodMin = Number(await page.getAttribute('#periodSlider', 'min'));
+    // The replay's leads move less than 5 nm an hour: a lower limit here, so it bites.
+    await page.evaluate(() => (DRAW.LEAD_NM_PER_H = 0.5));
+    const cap = (0.5 * periodMin) / 60;
+    const spans = async () => {
+        await page.waitForTimeout(POLL * 3);
+        const [v, d] = (await page.locator('#bhead .bh-rng').allTextContents()).map((t) => num(t.split(' ')[1]));
+        return {v, d};
+    };
+    await tab(page, 'boats');
+    const on = await spans();
+    await tab(page, 'tcf');
+    const tcfOn = await page.evaluate(() =>
+        [...document.querySelectorAll('#tcflist .cv')].map((e) => e.getBoundingClientRect())
+    );
+    await tab(page, 'data');
+    assert.ok(await page.locator('#limitsChk').isChecked(), 'on by default');
+    await page.locator('#limitsChk').uncheck();
+    await tab(page, 'boats');
+    const off = await spans();
+    assert.ok(on.d <= cap + 0.01, `lead capped: ${on.d} nm <= ${cap}`);
+    assert.ok(on.v <= 10, `speed capped: ${on.v} kn`);
+    assert.ok(off.d > cap, `unticked, the lead column fits all its data: ${off.d} nm`);
+    assert.ok(off.v >= on.v && on.v === Math.min(off.v, 10), `speed: ${on.v} = min(${off.v}, 10)`);
+    // Every latest value's chip stays inside its chart, capped or not.
+    for (const sel of ['#blist', '#tcflist']) {
+        if (sel === '#tcflist') {
+            await tab(page, 'data');
+            await page.locator('#limitsChk').check();
+            await tab(page, 'tcf');
+        }
+        const out = await page.evaluate((sel) => {
+            const bad = [];
+            for (const c of document.querySelectorAll(sel + ' .chart')) {
+                const cv = c.querySelector('.cv');
+                if (!cv) continue;
+                const [a, b] = [c.getBoundingClientRect(), cv.getBoundingClientRect()];
+                if (b.top < a.top - 1 || b.bottom > a.bottom + 1) bad.push([a.top, a.bottom, b.top, b.bottom]);
+            }
+            return bad;
+        }, sel);
+        assert.deepEqual(out, [], `${sel} chips inside their charts`);
+    }
+    assert.ok(tcfOn.length > 5);
+    await shot(page, 'tablet-tcf-limited');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
 async function waitFor(cond, what, timeoutMs = 4000) {
     const end = Date.now() + timeoutMs;
     while (Date.now() < end) {

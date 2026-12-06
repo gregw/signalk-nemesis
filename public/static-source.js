@@ -66,6 +66,32 @@
         const own = data.own || [];
         const toT = data.toT;
         const nemesis = new Map(); // changed here, in memory
+        // As the plugin's walk (lib/finishes.js): each row's held next mark, from its whole
+        // track, so a report first in a /tracks window carries it (mk). Walked once, lazily.
+        let held = null;
+        function heldMarks() {
+            if (held) return held;
+            held = new WeakMap();
+            const D = typeof module !== 'undefined' && module.exports ? require('./derive.js') : root.DERIVE;
+            const snap = data.snapshot || {};
+            const marks = (snap.course || []).filter((m) => m.found);
+            const course =
+                D && marks.length > 1 ? D.makeCourse(marks, {startT: snap.start ? snap.start.t : null}) : null;
+            if (!course) return held;
+            const walk = (rows, conv) => {
+                const rs = rows.map(conv);
+                course.pickSeries(rs);
+                rows.forEach((row, i) => held.set(row, course.held(rs[i])));
+            };
+            for (const rows of Object.values(boats)) walk(rows, report);
+            walk(own, ownSample);
+            return held;
+        }
+        const withMk = (row, p) => {
+            const m = heldMarks().get(row);
+            if (m != null) p.mk = m;
+            return p;
+        };
 
         function snapshot() {
             const s = JSON.parse(JSON.stringify(data.snapshot));
@@ -87,7 +113,7 @@
             for (const [id, rows] of Object.entries(boats)) {
                 if (ids && !ids.has(id)) continue;
                 const rs = between(rows, lo, to);
-                if (rs.length) out[id] = rs.map(report);
+                if (rs.length) out[id] = rs.map((r) => withMk(r, report(r)));
             }
             return {
                 now: toT,
@@ -96,7 +122,7 @@
                 periodMs,
                 boats: out,
                 ownAtReports: [],
-                own: between(own, lo, to).map(ownSample)
+                own: between(own, lo, to).map((o) => withMk(o, ownSample(o)))
             };
         }
 

@@ -151,14 +151,23 @@ test('course: the held mark changes only near it, after a long gap, or after 5 m
     assert.equal(mk().mark(rs[3]), 1, 'on its own a wobble picks Tollgate');
     assert.deepEqual(picks(mk(), rs), [2, 2, 2, 2, 2, 2, 2, 2], 'a run of wobbles keeps the return Jervis');
 
-    // Disagreeing for 5 minutes: the boat's own picks win (a wrong first pick does not stick).
+    // A held mark confirmed by a later report: disagreeing must last 60 min over 4 reports.
+    // A tracker boat (every 10 min) tacking away for 20 min keeps it.
+    rs = wobbly(8, [3, 4], 600);
+    assert.deepEqual(picks(mk(), rs), Array(8).fill(2), "a tracker boat's tack");
     rs = wobbly(
-        16,
-        [...Array(16).keys()].filter((i) => i >= 4)
+        140,
+        [...Array(140).keys()].filter((i) => i >= 4)
     );
-    const p16 = picks(mk(), rs);
-    assert.deepEqual(p16.slice(0, 14), Array(14).fill(2), 'held for 5 min');
-    assert.deepEqual(p16.slice(14), [1, 1], 'then their own pick');
+    const long = picks(mk(), rs);
+    const sw = long.indexOf(1);
+    const after = (rs[sw].t - rs[4].t) / 60e3;
+    assert.ok(after >= 60 && after < 61, `switched after ${after} min`);
+
+    // A series' first pick: the one most of its first reports agree on, not a first wobble
+    // (VIXEN, Cabbage Tree 2026, its first fix in a 70 min window).
+    rs = wobbly(6, [0]);
+    assert.deepEqual(picks(mk(), rs), Array(6).fill(2), 'a wobbly first report');
 
     // A long gap: any switch (here reports 2 h apart, the boat could have gone anywhere).
     rs = wobbly(3, [2], 7200);
@@ -176,6 +185,52 @@ test('course: the held mark changes only near it, after a long gap, or after 5 m
     const dr = {...rs[3], t: rs[3].t + 60e3, cogRad: 200 * DEG};
     c.pickAfter(dr, rs[3]);
     assert.equal(c.mark(dr), 2);
+});
+
+test('course: a seed from the plugin, the race start, a slow report and a rounding between tracker fixes', () => {
+    const J = {lat: -35.074, lon: 150.8508, name: 'Jervis'};
+    const T = {lat: -35.7451, lon: 150.2626, name: 'Tollgate'};
+    const N = {lat: -33.8288, lon: 151.304, name: 'NorthHead'};
+    const step = (i, cog, dtS = 30, sog = 7) => {
+        const q = geo.destination({lat: -35.6, lon: 150.4}, 40 * DEG, i * dtS * 7 * KN);
+        return at(i * dtS * 1000, q.lat, q.lon, cog, sog);
+    };
+    const picks = (c, rs) => (c.pickSeries(rs), rs.map((r) => c.mark(r)));
+
+    // The plugin's held mark (mk, from its walk of the whole track) seeds the first report,
+    // as confirmed: three wobbles in five would otherwise make Tollgate the first pick.
+    let rs = [200, 200, 200, 40, 40, 40].map((cog, i) => step(i, cog));
+    assert.equal(picks(D.makeCourse([J, T, J, N]), rs)[0], 1, 'unseeded: the majority');
+    rs[0].mk = 2;
+    assert.deepEqual(picks(D.makeCourse([J, T, J, N]), rs), Array(6).fill(2), 'seeded');
+    assert.equal(D.makeCourse([J, T, J, N]).held(rs[0]), null, 'not walked: nothing held');
+
+    // With the race start: before it the first mark; just after it, a mark beyond the
+    // reach of any boat since the start (the return Jervis, round Tollgate) is never picked.
+    rs = [0, 1, 2, 3].map((i) => step(i, 40));
+    const c = D.makeCourse([J, T, J, N], {startT: rs[1].t});
+    assert.deepEqual(picks(c, rs), [0, 0, 0, 0]);
+    assert.equal(c.held(rs[3]), 0);
+
+    // Under 0.5 m/s a report's COG says nothing: it keeps the held mark at once.
+    rs = [40, 40, 200, 40].map((cog, i) => step(i, cog, 600, i === 2 ? 0.5 : 7));
+    rs[0].mk = 2;
+    const c2 = D.makeCourse([J, T, J, N]);
+    assert.equal(c2.mark(rs[2]), 1, 'on its own Tollgate');
+    assert.deepEqual(picks(c2, rs), [2, 2, 2, 2], 'drifting: kept');
+
+    // A rounding between two tracker fixes 10 min apart, 1.6 and 1 nm from the mark: the
+    // mark lies within 3 nm of the track between them.
+    const a = at(0, -35.73, 150.29, 220, 7);
+    const b = at(600e3, -35.735, 150.245, 40, 7);
+    assert.ok(geo.distance(a, T) > 1852 && geo.distance(b, T) > 1852);
+    assert.deepEqual(picks(D.makeCourse([J, T, J, N]), [a, b]), [1, 2], 'rounding Tollgate');
+    // The same switch 12 nm from the mark is a tack: kept, as for the tracker boat above.
+    const far = (lat, lon, t, cog) => at(t, lat, lon, cog, 7);
+    const a2 = far(-35.55, 150.45, 0, 220);
+    const b2 = far(-35.56, 150.42, 600e3, 40);
+    a2.mk = 1;
+    assert.deepEqual(picks(D.makeCourse([J, T, J, N]), [a2, b2]), [1, 1], 'far from Tollgate');
 });
 
 test('course: the finish is never left once reached from the leg before it', () => {

@@ -67,3 +67,21 @@ test('walked incrementally within a budget; a report inserted among them walks a
     f.keep(new Set());
     assert.equal(f.update('b', []), t);
 });
+
+test('the held mark of each walked report, for /tracks; the race start', () => {
+    const f = new Finishes(tmpdir());
+    const rs = track();
+    assert.equal(f.markOf(rs[0]), null, 'no course');
+    f.setCourse(COURSE, -60e3);
+    f.update('b', rs);
+    assert.deepEqual(
+        rs.map((r) => f.markOf(r)),
+        [1, 2, 2, 2, 2]
+    );
+    assert.equal(f.markOf({...rs[0]}), null, 'not walked');
+    // Before the start every boat sails for the first mark.
+    const g = new Finishes(tmpdir());
+    g.setCourse(COURSE, 5 * 60e3);
+    g.update('b', rs);
+    assert.equal(g.markOf(rs[0]), 0);
+});

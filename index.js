@@ -759,7 +759,8 @@ module.exports = function (app, deps = {}) {
                     periodMs,
                     toT: toT ?? now,
                     sinceT,
-                    ids
+                    ids,
+                    markOf: (r) => s.finishes.markOf(r)
                 })
             );
         });
@@ -938,7 +939,10 @@ module.exports = function (app, deps = {}) {
     function addFinishes(s, snap, view, now) {
         const f = s.finishes;
         const off = officialFinishes(s);
-        f.setCourse(snap.course.filter((m) => m.found));
+        f.setCourse(
+            snap.course.filter((m) => m.found),
+            snap.start ? snap.start.t : null
+        );
         f.allow(FINISH_WALK_BUDGET);
         const ids = new Set([OWN_ID]);
         // CYCA's official time where it has one (the line is not at the finish mark), else ours.

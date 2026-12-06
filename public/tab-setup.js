@@ -88,6 +88,7 @@
         'upBy', // each tab's own Up
         'periodMin',
         'staleMin',
+        'chartLimits',
         'show',
         'sortBoats',
         'sortTcf',

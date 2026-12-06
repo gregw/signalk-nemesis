@@ -4,7 +4,8 @@
  * Boats tab (wiki section 5): one row per shown boat with a nemesis toggle, name over
  * SOG/COG, and two strip charts over the period, newest on the right: VMG toward Up and
  * lead toward Up. Sign: + = they are doing better than us (wiki section 8).
- * Every chart is centred on its own data; a column shares one window height. Tapping a
+ * Every chart is centred on its own data (on its latest value when a capped column is
+ * shorter than its data: Setup, Data, Limit chart ranges); a column shares one window height. Tapping a
  * chart widens its column, then doubles the row height, then goes back (layout()).
  */
 (() => {
@@ -149,7 +150,7 @@
         });
     }
 
-    const {extent, centred, chip, fmtSpan} = DRAW;
+    const {extent, chip, fmtSpan} = DRAW;
 
     function render(view) {
         const list = $('blist');
@@ -176,6 +177,11 @@
         }
         vSpan = Math.max(vSpan, 0.2);
         dSpan = Math.max(dSpan, 0.05);
+        // Limit chart ranges (Setup, Data): one bad report must not flatten the column.
+        if (ND.prefs.chartLimits !== false) {
+            vSpan = Math.min(vSpan, DRAW.SPEED_SPAN_KN);
+            dSpan = Math.min(dSpan, (DRAW.LEAD_NM_PER_H * view.periodMs) / 3600e3);
+        }
 
         const fmtV = (v) => (delta ? DRAW.signed(v, 1) : v.toFixed(1));
         const fmtD = (v) => DRAW.signed(v, Math.abs(v) < 10 ? 1 : 0);
@@ -199,8 +205,8 @@
                         : `<span class="nx" title="next mark">&#8594; ${DRAW.esc(view.wp.marks[view.wp.mark(s)].name || '?')}</span>`
                     : '';
             const next = rng || mk ? `<span class="rd nm">${rng}${mk}</span>` : '';
-            const [vLo, vHi] = centred(r.vExt, vSpan);
-            const [dLo, dHi] = centred(r.dExt, dSpan);
+            const [vLo, vHi] = DRAW.windowOf(r.vmg, r.vExt, vSpan);
+            const [dLo, dHi] = DRAW.windowOf(r.lead, r.dExt, dSpan);
             // A dot per report for other boats (ours is a dense 1 s track, not reports).
             const fx = !b.isUs;
             const vChart = DRAW.spark(r.vmg, b.color, vLo, vHi, view.now, view.periodMs, view.staleMs, fx);
