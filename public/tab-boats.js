@@ -2,7 +2,7 @@
 /* global ND, UNITS, GEO, DERIVE, DRAW */
 /*
  * Boats tab (wiki section 5): one row per shown boat with a nemesis toggle, name over
- * SOG/COG, and two strip charts over the period, newest on the left: VMG toward Up and
+ * SOG/COG, and two strip charts over the period, newest on the right: VMG toward Up and
  * lead toward Up. Sign: + = they are doing better than us (wiki section 8).
  * Every chart is centred on its own data; a column shares one window height.
  */
