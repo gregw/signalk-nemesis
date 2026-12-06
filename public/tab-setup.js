@@ -2,9 +2,10 @@
 /* global ND, DRAW */
 /*
  * Setup (the gear tab): the Course, CYCA and Data sub-tabs, kept apart from the tabs used
- * while racing. Here: the race start (on Course, with the course: signalk-racer or a manual
- * override, PUT setStartTime) and the Data sub-tab (Clear all TCFs; Stale after and Clear
- * history are bound in app.js). Inputs are never re-rendered while focused.
+ * while racing. Here: the race start (on Course, with the course: a manual override, PUT
+ * setStartTime, else signalk-racer's, else the CYCA race's), the IRC TCFs on CYCA (set
+ * automatically by the plugin; Reset sets them all, after a confirm), and the Data sub-tab
+ * (Clear all TCFs; Stale after and Clear history are bound in app.js). Inputs are never re-rendered while focused.
  */
 (() => {
     const $ = (id) => document.getElementById(id);
@@ -89,6 +90,75 @@
             ND.refresh();
         });
     }
+
+    /** The confirm text for TCFs from CYCA: how many, how many change, ours, and the unlinked. */
+    function cycaPrompt(r) {
+        const f = (v) => v.toFixed(3);
+        const changes = r.rows.filter((x) => x.tcf !== x.current);
+        const us = r.rows.find((x) => x.ids[0] === ND.OWN_ID);
+        const unlinked = r.rows.filter((x) => x.ids.length === 1 && x.ids[0].startsWith('cyca:')).length;
+        return (
+            `Reset all ${r.rows.length} ${r.category.name} TCFs from the CYCA results, those set by hand too? ${changes.length} change.` +
+            (us ? `\nOurs (${us.name}): ${f(us.current)} \u2192 ${f(us.tcf)}.` : '\nOurs is not in it.') +
+            (unlinked
+                ? `\n${unlinked} with no AIS boat linked or of the same name get it on their CYCA boat only (link them on the CYCA tab to have it on the AIS boat).`
+                : '')
+        );
+    }
+
+    async function loadCyca() {
+        const btn = $('tcfCyca');
+        btn.disabled = true;
+        try {
+            let r;
+            try {
+                r = await ND.api.get('/cyca/tcfs');
+            } catch (e) {
+                return alert(
+                    'Reset TCFs from CYCA: ' + (e.status === 502 ? 'the CYCA feed did not answer' : e.message)
+                );
+            }
+            if (!r.rows.length) return alert(`No ${r.category.name} TCFs in the CYCA results yet.`);
+            if (!confirm(cycaPrompt(r))) return;
+            const res = await ND.api.put('setTcfs', {
+                tcfs: Object.fromEntries(r.rows.flatMap((x) => x.ids.map((id) => [id, x.tcf])))
+            });
+            if (res && res.statusCode && res.statusCode !== 200) throw new Error(res.message || 'refused');
+        } catch (e) {
+            alert('Set TCFs failed: ' + (e.status === 401 || e.status === 403 ? 'login needed' : e.message));
+        } finally {
+            btn.disabled = false;
+            ND.refresh();
+        }
+    }
+
+    /** The automatic IRC TCFs' state (lib/cyca-auto-tcf.js), for the CYCA sub-tab. */
+    function tcfsLine(cyca) {
+        const st = cyca.tcfs;
+        const hm = (t) => new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+        if (!st) return 'IRC TCFs: reading the results';
+        if (st.state === 'done')
+            return st.set != null
+                ? `IRC TCFs set from the results on ${st.set} boats at 1.000`
+                : 'IRC TCFs set from the results';
+        return `IRC TCFs: ${DRAW.esc(st.error || 'none yet')}, trying again at ${hm(st.nextT)}`;
+    }
+
+    const cycaTab = ND.tabs.cyca;
+    ND.tabs.cyca = {
+        ...cycaTab,
+        init() {
+            cycaTab.init();
+            $('tcfCyca').addEventListener('click', loadCyca);
+        },
+        render(view, force) {
+            const cyca = view && view.snap && view.snap.cyca;
+            const on = !!(cyca && cyca.raceId != null);
+            $('cycaTcfBar').classList.toggle('hidden', !on);
+            if (on) $('cycaTcfs').innerHTML = tcfsLine(cyca);
+            return cycaTab.render(view, force);
+        }
+    };
 
     ND.tabs.data = {init: initData, render: renderData};
 })();
