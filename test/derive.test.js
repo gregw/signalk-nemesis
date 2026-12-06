@@ -637,8 +637,8 @@ test('sailedStep: distance sailed since the start (worked values)', () => {
     near(sd[3] / NM, 1.0, 1e-4, '9 minutes on');
     near(sd[4] / NM, 2.0, 1e-4, 'and 10 more');
     assert.equal(D.sailedStep({}, fix(0, 0), null), null, 'no start: unknown');
-    // Our 1 s samples zig-zagging 5 m either side of a straight course: counted every 30 s,
-    // so the jitter does not add up (all 600 1 m-ish legs would add 6 km); between counted
+    // Our 1 s samples zig-zagging 5 m either side of a straight course: counted every 9 min,
+    // so the jitter does not add up (all 600 10 m legs would add 6 km); between counted
     // points, the straight line from the last one.
     const rs = [];
     for (let s = 0; s <= 600; s++) {
@@ -648,6 +648,19 @@ test('sailedStep: distance sailed since the start (worked values)', () => {
     }
     sd = walk(rs, 0);
     near(sd.at(-1) / NM, 1.0, 0.005, '10 minutes at 6 kn, jitter and all');
+    // Tacking through 90 degrees every 3 minutes, 0.3 nm a tack, toward the north: over
+    // 18 minutes the boat sails 1.8 nm but the 9 minute legs measure its progress, the route.
+    const zz = [];
+    for (let m = 0; m <= 18; m += 3) {
+        const k = m / 3;
+        const p = at(m * MIN, north((k * 0.3) / Math.SQRT2), 0);
+        p.lon = k % 2 ? (0.3 / Math.SQRT2) * (NM / (geo.EARTH_RADIUS_M * DEG)) : 0;
+        zz.push(p);
+    }
+    const z = walk(zz, 0);
+    const legs = (a, b) => geo.distance(zz[a], zz[b]);
+    near(z.at(-1), legs(0, 3) + legs(3, 6), 1e-6, 'two 9 minute legs');
+    assert.ok(z.at(-1) < 0.8 * 1.8 * NM, `not the 1.8 nm of tacks: ${z.at(-1) / NM}`);
     assert.ok(
         sd.every((v, i) => !i || v >= sd[i - 1] - 15),
         'never far back'
@@ -655,7 +668,7 @@ test('sailedStep: distance sailed since the start (worked values)', () => {
     // A fix with no position keeps the distance so far; a repeat time adds nothing.
     const w = {};
     D.sailedStep(w, fix(0, 0), 0);
-    const one = D.sailedStep(w, fix(1, 0.1), 0);
-    assert.equal(D.sailedStep(w, {t: 2 * MIN, lat: null, lon: 0}, 0), one);
-    assert.equal(D.sailedStep(w, fix(1, 0.2), 0), one);
+    const one = D.sailedStep(w, fix(10, 1), 0);
+    assert.equal(D.sailedStep(w, {t: 12 * MIN, lat: null, lon: 0}, 0), one);
+    assert.equal(D.sailedStep(w, fix(10, 2), 0), one);
 });
