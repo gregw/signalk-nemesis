@@ -47,8 +47,11 @@
  * arrival and the history would otherwise all land at about now. --no-tags sends the
  * sentences as recorded: then only the live part has the boat's timing.
  *
+ * --start <time> is the race's recorded start: the replayed start to set on the TCF tab
+ * is printed, as for a recorded race (Cabbage Tree 2026: 2026-12-04T17:05+11:00).
+ *
  *   node test/sim/live-feed.js --log0183 <file or folder> [--at <time> | --hours 6]
- *       [--live] [--tcp-port 10111] [--no-tags]
+ *       [--start <time>] [--live] [--tcp-port 10111] [--no-tags]
  */
 
 const {toDelta, rmbDelta, windDelta} = require('./ais-sim');
@@ -71,6 +74,7 @@ function parseArgs(argv) {
         else if (argv[i] === '--at') a.at = parseTime(argv[++i]);
         else if (argv[i] === '--tcp-port') a.tcpPort = Number(argv[++i]);
         else if (argv[i] === '--no-tags') a.tags = false;
+        else if (argv[i] === '--start') a.start = parseTime(argv[++i]);
         else if (argv[i] === '--live') a.live = true;
         else if (argv[i] === '--self') a.selfContext = argv[++i];
         else if (argv[i] === '--user') a.user = argv[++i];
@@ -227,6 +231,10 @@ async function playLog(args) {
     const local = (t) => new Date(t).toLocaleString('en-AU', {hour12: false, timeZoneName: 'short'});
     console.log(`log: ${local(lines[0].t)} to ${local(lines.at(-1).t)}, ${lines.length} sentences`);
     console.log(`recorded ${local(Date.now() - shiftMs)} is now`);
+    if (args.start != null) {
+        const h = Math.round((Date.now() - shiftMs - args.start) / 360e3) / 10;
+        console.log(startLine(args.start + shiftMs, h));
+    }
 
     const clients = new Set();
     const server = net.createServer();

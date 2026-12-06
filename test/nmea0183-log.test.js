@@ -77,6 +77,7 @@ test('--log0183 options; --hours is counted from the log start only when given',
     assert.equal(a.hoursSet, undefined);
     assert.equal(a.tags, true);
     assert.equal(parseArgs(['--no-tags']).tags, false);
+    assert.equal(parseArgs(['--start', '2026-12-04T17:05+11:00']).start, Date.parse('2026-12-04T06:05:00Z'));
     assert.equal(parseArgs(['--hours', '2']).hoursSet, true);
     assert.throws(() => parseArgs(['--at', 'soon']), /not a time/);
     const lines = [{t: 1000, s: 'a'}];
@@ -104,7 +105,7 @@ async function play(opts) {
         ].join('\n')
     );
     const at = rec + 3000 + 600e3;
-    const port = 30000 + (process.pid % 20000) + (opts.tags === false ? 1 : 0);
+    const port = 30000 + (process.pid % 20000) + (opts.tags === false ? 1 : 0) + (opts.port || 0);
     const done = playLog({log0183: dir, at, tcpPort: port, live: false, ...opts});
     let got = '';
     await new Promise((resolve, reject) => {
@@ -133,6 +134,18 @@ test('playLog tags each sentence with its shifted time (the history keeps its ti
     assert.ok(rec < ts[0]);
     assert.equal(tag[0][2], '$IIHDG,182.1,,,12.6,E*1D');
     assert.ok(valid(tag[1][2]));
+});
+
+test('playLog --start prints the replayed start for the TCF tab', async (t) => {
+    const logs = [];
+    t.mock.method(console, 'log', (m) => logs.push(String(m)));
+    const {rec} = await play({start: Date.now() - 3 * 86400e3 - 3600e3, port: 2});
+    t.mock.restoreAll();
+    const line = logs.find((m) => m.startsWith('race start'));
+    assert.ok(line, logs.join('\n'));
+    // Recorded: start an hour before the log, --at 10 min after its end: 1.2 h ago.
+    assert.match(line, /^race start \(1\.2 h ago, for the TCF tab\)/);
+    assert.ok(rec);
 });
 
 test('playLog --no-tags serves the history as recorded, shifted to now', async () => {
