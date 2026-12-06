@@ -23,6 +23,8 @@
 const path = require('node:path');
 const {TrackStore} = require('./lib/track-store');
 const {OwnState} = require('./lib/own-state');
+const {OwnTrail} = require('./lib/own-trail');
+const {thinReports} = require('./lib/thin');
 const {AisSourceAdapter, OwnAdapter} = require('./lib/ais-adapter');
 const {TwdSmoother, WindAdapter} = require('./lib/wind');
 const {WaypointSource} = require('./lib/waypoint');
@@ -206,6 +208,8 @@ module.exports = function (app, deps = {}) {
             maxBoats: cfg.maxBoats
         });
         const own = new OwnState({minIntervalMs: cfg.ownSampleSeconds * 1000, maxSpanMs: cfg.recentHours * 3600e3});
+        // Our long track (Geo, back to the race start), thinned as old history is.
+        const trail = new OwnTrail({intervalMs: cfg.thinSeconds * 1000, maxSpanMs: cfg.historyHours * 3600e3});
         const journal = new Journal({
             dir: path.join(app.getDataDirPath(), 'journal'),
             retainMs: cfg.historyHours * 3600e3,
@@ -227,6 +231,7 @@ module.exports = function (app, deps = {}) {
                     : null
             };
             store.add(rep);
+            trail.add(rep.us);
             journal.append({k: 'r', ...rep});
         };
         const setName = (id, name) => {
@@ -242,6 +247,7 @@ module.exports = function (app, deps = {}) {
         const wind = new WindAdapter(app, twd);
         const ownAdapter = new OwnAdapter(app, (s) => {
             const o = {...s, twdRad: twd.at(s.t)};
+            trail.add(o);
             if (own.add(o)) journal.append({k: 'o', ...o});
         });
         const startTime = new StartTime({
@@ -296,6 +302,7 @@ module.exports = function (app, deps = {}) {
             cfg,
             store,
             own,
+            trail,
             userState,
             waypoints: new WaypointSource(app, cfg, {ownAt: (t) => own.at(t)}),
             ais,
@@ -366,9 +373,13 @@ module.exports = function (app, deps = {}) {
         if (rec.k === 'r' && typeof rec.boatId === 'string' && Number.isFinite(rec.t)) {
             const {k, ...r} = rec;
             s.store.add(r);
+            s.trail.add(r.us); // rebuilds our long track where only reports are left
         } else if (rec.k === 'o' && Number.isFinite(rec.t)) {
             const {k, ...o} = rec;
             s.own.add(o);
+            s.trail.add(o);
+        } else if (rec.k === 'p') {
+            s.trail.add(rec);
         } else if (rec.k === 'n' && typeof rec.id === 'string') {
             if (rec.name !== undefined) s.store.setName(rec.id, rec.name);
             if (rec.shipType !== undefined) s.store.setShipType(rec.id, rec.shipType);
@@ -477,6 +488,7 @@ module.exports = function (app, deps = {}) {
                 if (state !== s) return complete(503, 'plugin restarted');
                 s.store.clear();
                 s.own.clear();
+                s.trail.clear();
                 s.ais.forgetNames(); // the store's names went with its boats
                 s.backfillPlanner.reset();
                 await s.journal.clear();
@@ -642,6 +654,18 @@ module.exports = function (app, deps = {}) {
             );
         });
 
+        // Full tracks for the Geo tab, from the race start to toT (default now): ours, thinned
+        // to one point per thinSeconds, and one boat's (?id=), at most one point a minute.
+        // Points are [t, lat, lon]. No start time known: none (fromT null).
+        router.get(prefix + '/trails', (req, res) => {
+            const s = running(res);
+            if (!s) return;
+            const now = s.clock();
+            const toT = req.query.toT == null || req.query.toT === '' ? now : Number(req.query.toT);
+            if (!Number.isFinite(toT)) return res.status(400).json({error: 'bad toT'});
+            res.json(buildTrails(s, Math.min(toT, now), typeof req.query.id === 'string' ? req.query.id : null));
+        });
+
         router.get(prefix + '/course', (req, res) => {
             const s = running(res);
             if (!s) return;
@@ -751,6 +775,27 @@ module.exports = function (app, deps = {}) {
     }
 
     // Tracks with CYCA links applied: a linked CYCA boat shows as its AIS boat.
+    function buildTrails(s, toT, id) {
+        const st = s.startTime.get();
+        if (!st || st.t >= toT) return {fromT: null, toT, own: [], boat: null};
+        const pt = (p) => [p.t, +p.lat.toFixed(5), +p.lon.toFixed(5)];
+        const own = s.trail.between(st.t, toT).map(pt);
+        let boat = null;
+        const b = id
+            ? viewOf(s)
+                  .all()
+                  .find((x) => x.id === id)
+            : null;
+        if (b) {
+            const kept = thinReports(
+                b.track.between(st.t, toT).filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lon)),
+                60e3
+            );
+            boat = {id, track: kept.map(pt)};
+        }
+        return {fromT: st.t, toT, own, boat};
+    }
+
     function viewOf(s) {
         return mergedView(s.store, (name) => s.cycaState.linkOf(name));
     }

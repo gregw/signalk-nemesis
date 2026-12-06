@@ -17,6 +17,10 @@
  + TCF: Should above Actual in one cell (its heading sorts by Should, then Actual), and each
    boat's next mark of the course under its name.
  + A selected boat stays selected across tabs, and when the top bar or a heading is used.
+ + Geo: our whole track back to the race start as a thin line, and the selected boat's,
+   besides the period's tails (new `/trails` endpoint). Our long track is kept at one point
+   per thinning interval for the history hours, rebuilt from the journal, where compacted
+   segments now keep our thinned positions.
  + Fix: with our position, COG and SOG from NMEA 0183 (each sentence its own update, heading
    at 10 Hz), our own state often had a position but no COG or SOG: "Us" showed no speed,
    Geo pointed our hull north, and our VMG and the boats' Lead dropped out (Kanreki, Cabbage

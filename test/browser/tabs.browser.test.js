@@ -436,6 +436,40 @@ test('a boat selected on one tab stays selected on the others', async () => {
     await ctx.close();
 });
 
+test("Geo: our full track back to the start as a thin line, and the selected boat's", async () => {
+    const {ctx, page, errors} = await open(TABLET);
+    await tab(page, 'geo');
+    const full = page.locator('#mapcontent polyline.full');
+    await full.first().waitFor({state: 'attached'});
+    const lines = () =>
+        page.$$eval('#mapcontent polyline.full', (ls) =>
+            ls.map((l) => ({
+                n: l.getAttribute('points').split(' ').length,
+                stroke: l.getAttribute('stroke'),
+                w: l.getAttribute('stroke-width')
+            }))
+        );
+    const usColor = await page.evaluate(() => ND.view.all.find((b) => b.isUs).color);
+    let ls = await lines();
+    assert.equal(ls.length, 1, 'ours only');
+    // 6 h at one point per 2 min, though the tail covers only the 60 min period.
+    assert.ok(ls[0].n > 150, `our points ${ls[0].n}`);
+    assert.equal(ls[0].stroke, usColor);
+    assert.ok(Number(ls[0].w) <= 1.5, 'thin');
+    // Select a boat: its full track too.
+    const id = await page.evaluate(() => ND.view.visible.find((b) => !b.isUs && b.cur).id);
+    await page.evaluate((id) => ND.select(id), id);
+    const color = await page.evaluate((id) => ND.view.all.find((b) => b.id === id).color, id);
+    await waitFor(async () => (await lines()).length === 2, "the selected boat's full track");
+    ls = await lines();
+    const theirs = ls.find((l) => l.stroke === color);
+    assert.ok(theirs && theirs.n > 20, `their points ${theirs && theirs.n}`);
+    await page.click('#fitBtn');
+    await shot(page, 'tablet-geo-full');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
 test('TCF: headings sort, Net by default; tap again to reverse', async () => {
     const {ctx, page, errors} = await open(TABLET);
     await tab(page, 'tcf');
