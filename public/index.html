@@ -25,9 +25,13 @@
                 </div>
                 <div class="sub" id="conn">connecting</div>
             </div>
-            <button class="timebtn" id="timeBtn" title="race time and period">
-                <span id="timeBtnVal">time</span> &#9662;
-            </button>
+            <div class="timegrp">
+                <button class="stepbtn" id="timeBack" title="10 minutes back">&#8249;</button>
+                <button class="timebtn" id="timeBtn" title="race time and period">
+                    <span id="timeBtnVal">time</span> &#9662;
+                </button>
+                <button class="stepbtn" id="timeFwd" title="10 minutes forward">&#8250;</button>
+            </div>
             <div class="ctls">
                 <select id="showSel" aria-label="Show" title="which boats are shown">
                     <option value="nemeses">Nemeses</option>
@@ -142,12 +146,6 @@
                             </div>
                         </span>
                         <button class="mapbtn" id="fitBtn">Fit</button>
-                        <button class="mapbtn step" id="mapBack" title="10 minutes back (as in the time popup)">
-                            &#8249;
-                        </button>
-                        <button class="mapbtn step" id="mapFwd" title="10 minutes forward (as in the time popup)">
-                            &#8250;
-                        </button>
                     </div>
                 </div>
                 <div class="mapbox">

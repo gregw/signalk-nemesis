@@ -1041,23 +1041,10 @@ test('Chart: basemap selector; View popup with Course, Wind, COG indicator, TCF 
     // One line of header on a phone, the basemap a selector.
     const head = await page.evaluate(() => {
         const r = (id) => document.getElementById(id).getBoundingClientRect();
-        return {sel: r('baseSel'), view: r('viewBtn'), fit: r('fitBtn'), fwd: r('mapFwd'), vw: innerWidth};
+        return {sel: r('baseSel'), view: r('viewBtn'), fit: r('fitBtn'), vw: innerWidth};
     });
-    assert.ok(Math.abs(head.sel.top - head.fwd.top) < 6 && head.fwd.right <= head.vw, JSON.stringify(head));
-    // ‹ and ›: the time popup's 10 minute steps, from the Chart.
-    assert.equal(await page.isDisabled('#mapFwd'), true, 'live: nothing ahead');
-    const viewT = () => page.evaluate(() => ND.model.viewT);
-    await page.locator('#mapBack').tap();
-    await page.locator('#mapBack').tap();
-    const live = await page.evaluate(() => ND.liveNow());
-    const t2 = await viewT();
-    assert.ok(t2 != null && Math.abs(live - 20 * 60e3 - t2) < 90e3, `20 min back: ${(live - t2) / 60e3}`);
-    assert.equal(await page.isDisabled('#mapFwd'), false);
-    await page.locator('#mapFwd').tap();
-    assert.ok(Math.abs((await viewT()) - (t2 + 10 * 60e3)) < 1000, '10 min forward');
-    await page.click('#timeBtn');
-    await page.click('#liveBtn');
-    await page.click('#timeClose');
+    assert.ok(Math.abs(head.sel.top - head.fit.top) < 6 && head.fit.right <= head.vw, JSON.stringify(head));
+    assert.equal(await page.locator('#pane-geo .stepbtn, #mapBack, #mapFwd').count(), 0, 'no step buttons here');
     await page.selectOption('#baseSel', 'sea');
     assert.equal(await page.evaluate(() => ND.prefs.base), 'sea');
     await page.selectOption('#baseSel', 'white');
@@ -1099,6 +1086,33 @@ test('Chart: basemap selector; View popup with Course, Wind, COG indicator, TCF 
     await page.evaluate(() => ND.setPrefs({cogLines: true, names: false}));
     assert.deepEqual(errors, []);
     await ctx.close();
+});
+
+test('‹ and › either side of the time button step 10 minutes, on a phone and a wide screen', async () => {
+    for (const dev of [PHONE, TABLET]) {
+        const {ctx, page, errors} = await open(dev);
+        const r = await page.evaluate(() => {
+            const b = (id) => document.getElementById(id).getBoundingClientRect();
+            return {back: b('timeBack'), time: b('timeBtn'), fwd: b('timeFwd'), vw: innerWidth};
+        });
+        assert.ok(r.back.right <= r.time.left && r.time.right <= r.fwd.left, `in order: ${JSON.stringify(r)}`);
+        assert.ok(r.fwd.right <= r.vw && Math.abs(r.back.top - r.fwd.top) < 2, 'one row, inside the screen');
+        assert.ok(r.back.width >= 24 && r.back.height >= 24, 'big enough to tap');
+        await noPageScroll(page);
+        assert.equal(await page.isDisabled('#timeFwd'), true, 'live: nothing ahead');
+        const viewT = () => page.evaluate(() => ND.model.viewT);
+        await page.locator('#timeBack').click();
+        await page.locator('#timeBack').click();
+        const live = await page.evaluate(() => ND.liveNow());
+        const t2 = await viewT();
+        assert.ok(t2 != null && Math.abs(live - 20 * 60e3 - t2) < 90e3, `20 min back: ${(live - t2) / 60e3}`);
+        assert.equal(await page.isDisabled('#timeFwd'), false);
+        await page.locator('#timeFwd').click();
+        assert.ok(Math.abs((await viewT()) - (t2 + 10 * 60e3)) < 1000, '10 min forward');
+        await shot(page, `${dev === PHONE ? 'phone' : 'tablet'}-time-steps`);
+        assert.deepEqual(errors, []);
+        await ctx.close();
+    }
 });
 
 /** Open the Chart's View popup (its tick boxes) unless it is open. */
