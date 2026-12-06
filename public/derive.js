@@ -772,12 +772,18 @@
         else if (s.t <= startT) out.reason = 'before start';
         else if (!wp) out.reason = 'no waypoint';
         else {
-            // Each VMG up to that boat's own finish; the elapsed time stops growing once both
-            // have finished (decided 2026-12-06), at the later finish.
             const T = target(wp);
             const fb = T.finishT ? T.finishT(s) : null;
             const fu = T.finishT ? T.finishT(u) : null;
-            const endT = fb != null && fu != null ? Math.min(s.t, Math.max(fb, fu)) : s.t;
+            const first = fb != null && fu != null ? Math.min(fb, fu) : (fb ?? fu);
+            if (first != null && first < s.t) {
+                Object.assign(
+                    out,
+                    afterFinish({s, u, series, usSeries, frame, wp, startT, tcfUs, tcfBoat, vmgMs, maxGapMs, fb, fu})
+                );
+                return out;
+            }
+            const endT = s.t;
             const owesUs = tcfBoat > tcfUs;
             const vUs = owesUs ? vmcOver(usSeries, fu != null ? Math.min(s.t, fu) : s.t, wp, vmgMs, maxGapMs) : null;
             const vBoat =
@@ -786,6 +792,38 @@
             if (out.should == null) out.reason = owesUs ? 'no VMG (ours)' : 'no VMG (theirs)';
         }
         if (out.should != null && out.actual != null) out.net = out.actual - out.should;
+        return out;
+    }
+
+    /**
+     * Should once one boat has finished (decided 2026-12-06): its corrected time is fixed, so
+     * the one still racing has a time left L to finish and be level, and Should is the
+     * distance it sails in L at its VMG (smoothed, as above). Actual is our DTF minus theirs,
+     * so Net = Actual - Should stays flat while the racer holds that VMG, and moves only as it
+     * gains or loses on corrected time.
+     *   we finished at fu:   L = start + (fu - start) TCFus / TCFboat - t; Should = - itsVmg x L
+     *   it finished at fb:   L = start + (fb - start) TCFboat / TCFus - t; Should = + ourVmg x L
+     * (+ Net: it beats us.) Both finished: as at the later finish, where the later finisher's
+     * DTF is 0, so Net = -Should there: the result, as a distance at the later finisher's VMG.
+     * At the first finish it equals the race-ended-now Should above when the racer is the side
+     * that trails (the VMG used is the same); otherwise the VMG changes side, a small step.
+     */
+    function afterFinish({s, u, series, usSeries, frame, wp, startT, tcfUs, tcfBoat, vmgMs, maxGapMs, fb, fu}) {
+        const both = fb != null && fu != null;
+        const weFirst = fu != null && (fb == null || fu <= fb);
+        const t = both ? Math.max(fb, fu) : s.t;
+        const out = {should: null, actual: both ? null : lead(s, u, frame, wp), net: null, reason: null};
+        if (weFirst) {
+            const v = vmcOver(series, t, wp, vmgMs, maxGapMs);
+            if (!fin(v) || v <= 0) return {...out, reason: 'no VMG (theirs)'};
+            out.should = -v * ((startT + ((fu - startT) * tcfUs) / tcfBoat - t) / 1000);
+        } else {
+            const v = vmcOver(usSeries, t, wp, vmgMs, maxGapMs);
+            if (!fin(v) || v <= 0) return {...out, reason: 'no VMG (ours)'};
+            out.should = v * ((startT + ((fb - startT) * tcfBoat) / tcfUs - t) / 1000);
+        }
+        const actual = both ? 0 : out.actual;
+        if (actual != null) out.net = actual - out.should;
         return out;
     }
 
