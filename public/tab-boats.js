@@ -62,6 +62,13 @@
             vmg.push({t: r.t, v: UNITS.kn(v), src: r.src});
             if (!b.isUs) lead.push({t: r.t, v: UNITS.nm(leadOf(r, view.usAt(r.t), view)), src: r.src});
         }
+        // Finished after its last report (a tracker stops short of the line): its lead at the
+        // finish ends the chart.
+        const f = b.atFinish;
+        if (f && f.t >= view.now - view.periodMs) {
+            vmg.push({t: f.t, v: null, src: f.src});
+            lead.push({t: f.t, v: UNITS.nm(leadOf(f, view.usAt(f.t), view)), src: f.src});
+        }
         const s = b.cur;
         const ci = s ? b.series.indexOf(s) : -1;
         const u = s && !b.isUs ? view.usAt(s.t) : null;
@@ -191,6 +198,7 @@
             const sel = view.sel === b.id ? ' hi' : '';
             let hdr;
             if (!s) hdr = '<span class="muted">no fix</span>';
+            else if (s.held) hdr = `<span class="muted">last fix ${ND.fmtDayClock(s.lastT)}</span>`;
             else hdr = `${UNITS.fmt(UNITS.kn(s.sogMs), 1)}kn ${pad3(UNITS.deg(s.cogRad))}&deg;`;
             // Up = Course: the mark this boat's latest report is sailing to (its own pick).
             // The range from us, always, on the line of the next mark.

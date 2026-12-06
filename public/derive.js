@@ -287,7 +287,7 @@
             },
             /** Every report of a series at or after finishT is finished (the plugin's finish time). */
             setFinished(series, finishT) {
-                if (finishT == null) return;
+                if (typeof finishT !== 'number' || !Number.isFinite(finishT)) return;
                 for (let i = indexAtOrBefore(series, finishT - 1) + 1; i < series.length; i++) {
                     const st = state.get(series[i]);
                     state.set(series[i], {

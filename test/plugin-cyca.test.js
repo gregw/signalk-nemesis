@@ -134,3 +134,58 @@ test('race picked and boats linked and unlinked over PUT; the snapshot follows a
     await sleep(20);
     assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'cyca-state.json'), 'utf8')).raceId, null);
 });
+
+test('official finish times: on the CYCA boat that has one; no other boat gets one (not even false)', async (t) => {
+    const dataDir = tmpdir();
+    fs.writeFileSync(path.join(dataDir, 'cyca-state.json'), JSON.stringify({version: 1, raceId: 194, links: {}}));
+    const now = Date.now();
+    const fetch = fakeFeed(now);
+    // Race local time 10 h ahead of UTC, given both ways; Ambition finished an hour ago.
+    const local = (t) => new Date(t + 10 * 3600e3).toISOString().slice(0, 19);
+    const startT = now - 6 * 3600e3;
+    const finT = Math.floor((now - 3600e3) / 1000) * 1000;
+    const real = fetch;
+    const routes = {
+        '/races/194': {
+            ...detail,
+            status: 'Racing',
+            isRunning: true,
+            startDateUtc: new Date(startT).toISOString().slice(0, 19),
+            startDateTime: local(startT)
+        },
+        '/races/194/categories/1120/results/at/live': [
+            {raceEntryId: 18921, nameRace: 'Ambition', isFinished: true, elapsedTime: local(finT)},
+            {raceEntryId: 18955, nameRace: 'Other', isFinished: false, elapsedTime: '0001-01-01T00:00:00'}
+        ]
+    };
+    const f = async (url) => {
+        const r = routes[url.replace('https://feeds.cycaracing.com/v2', '')];
+        if (r === undefined) return real(url);
+        real.calls.push(url);
+        return {ok: true, json: async () => r};
+    };
+    const {app, plugin} = await replayTo(6, {dataDir, fetch: Object.assign(f, {calls: real.calls})});
+    t.after(() => plugin.stop());
+    let body;
+    for (let i = 0; i < 100; i++) {
+        body = (await app.call('GET', API + '/snapshot')).body;
+        if (body.boats.some((b) => b.finishT != null)) break;
+        await sleep(30);
+    }
+    const withT = body.boats.filter((b) => 'finishT' in b);
+    assert.deepEqual(
+        withT.map((b) => [b.id, b.finishT]),
+        [['cyca:18921', finT]]
+    );
+    assert.ok(body.boats.length > 10, `${body.boats.length} boats, AIS among them`);
+    // Where it finished: its last report at or before the official time, else (here: this
+    // feed's reports all come after it) its first.
+    const fix = withT[0].finishFix;
+    const reps = (await app.call('GET', API + '/tracks', {query: {periodS: '86400', ids: 'cyca:18921'}})).body.boats[
+        'cyca:18921'
+    ];
+    const before = reps.filter((r) => r.t <= finT);
+    assert.equal(fix.t, (before.length ? before.at(-1) : reps[0]).t);
+    assert.ok(Number.isFinite(fix.lat) && Number.isFinite(fix.lon));
+    assert.ok(body.boats.every((b) => b.id === 'cyca:18921' || !('finishFix' in b)));
+});

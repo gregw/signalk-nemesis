@@ -431,7 +431,7 @@ const ND = (() => {
             while (k > 0 && usSeries[k - 1].t >= s.own.t) k--;
             usSeries = usSeries.slice(0, k).concat([s.own]);
         }
-        const usNow = live && s && s.own ? s.own : DERIVE.stateAt(M.us, now, st);
+        const usNow = live && s && s.own ? s.own : stateOrHeld(M.us, now, st, s && s.ownFinishT, s && s.ownFinishFix);
         if (frame === 'course') {
             // Our next mark, and any configured mark the server did not find (a gap in the course).
             if (wp && usNow)
@@ -464,7 +464,10 @@ const ND = (() => {
                 shipType: b.shipType == null ? null : b.shipType,
                 color: DRAW.colorFor(b.id),
                 series,
-                cur: DERIVE.stateAt(series, now, st)
+                cur: stateOrHeld(series, now, st, b.finishT, b.finishFix),
+                // At its finish, when its last report before it came earlier (a tracker
+                // stops short of the line): the end of its charts.
+                atFinish: atFinishOf(series, b, now)
             });
         }
         const visible = all.filter((b) => {
@@ -524,8 +527,39 @@ const ND = (() => {
      * our track is only our tracker fixes (src 'cyca', every 10 min: a gap the instruments
      * left), dead-reckoned from the latest fix before it along its COG at its SOG.
      */
+    /*
+     * A finished boat's state at t, after its finish, when it has no sample since (its log
+     * or tracker stopped at or short of the line: trackers stop up to a mile out, before the
+     * official time): its last sample, held however old, as at t, stopped and finished (DTF
+     * 0). held and lastT mark it. Else null.
+     */
+    const isT = (v) => typeof v === 'number' && Number.isFinite(v);
+    function heldAfterFinish(series, t, finishT, fix) {
+        if (!isT(finishT) || t < finishT) return null;
+        const k = DERIVE.indexAtOrBefore(series, t);
+        // The latest sample held, else where the plugin says it finished (snapshot finishFix:
+        // the window may start long after the finish).
+        const p = k >= 0 && (!fix || series[k].t >= fix.t) ? series[k] : fix;
+        if (!p || !isT(p.lat) || !isT(p.lon)) return null;
+        const h = {...p, t, sogMs: 0, held: true, lastT: p.t};
+        if (course) course.setFinished([h], finishT);
+        return h;
+    }
+    function atFinishOf(series, b, now) {
+        if (!isT(b.finishT) || b.finishT > now) return null;
+        const k = DERIVE.indexAtOrBefore(series, b.finishT);
+        if (k >= 0 && series[k].t === b.finishT) return null; // a report at the finish itself
+        return heldAfterFinish(series, b.finishT, b.finishT, b.finishFix);
+    }
+    /** A boat's state at t: its fresh sample, else held after its finish (above). */
+    function stateOrHeld(series, t, maxAgeMs, finishT, fix) {
+        const s = DERIVE.stateAt(series, t, maxAgeMs);
+        if (s && (!isT(finishT) || s.t >= finishT || t < finishT)) return s;
+        return heldAfterFinish(series, t, finishT, fix) || s;
+    }
+
     function usAt(t) {
-        const s = DERIVE.stateAt(M.us, t, US_GAP_MS);
+        const s = stateOrHeld(M.us, t, US_GAP_MS, M.snap && M.snap.ownFinishT, M.snap && M.snap.ownFinishFix);
         if (s) return s;
         const k = DERIVE.indexAtOrBefore(M.us, t);
         const p = k >= 0 ? M.us[k] : null;
@@ -1012,6 +1046,7 @@ const ND = (() => {
         clickSort,
         sortMark,
         cmpNames,
+        fmtDayClock,
         refresh: () => poll(),
         liveNow,
         api: {

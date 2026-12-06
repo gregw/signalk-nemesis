@@ -104,6 +104,9 @@
             const r = tcfAt(b, b.cur);
             if (r.reason && r.reason !== 'no data' && !reason) reason = r.reason;
             const series = ND.inWindow(b.series, view).map((s) => ({t: s.t, v: nm(tcfAt(b, s).net), src: s.src}));
+            // Finished after its last report: its standing at the finish ends the chart.
+            const f = b.atFinish;
+            if (f && f.t >= view.now - view.periodMs) series.push({t: f.t, v: nm(tcfAt(b, f).net), src: f.src});
             return {b, ...r, dtf: dtfOf(b), series};
         });
         const sp = ND.sortSpec('sortTcf', GROUPS, 'net');
