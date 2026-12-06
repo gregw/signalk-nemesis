@@ -220,10 +220,11 @@ const DRAW = (() => {
     }
 
     /*
-     * Arrows on a wind ladder's central rung, (x1, y1) to (x2, y2) on screen, pointing
-     * toward the wind along unit (ux, uy) (decided 2026-12-07): three, at a fifth, half and
-     * four fifths along, so upwind reads at a glance whichever way the ladder lies. Paths,
-     * not lines, so they are not taken for rungs.
+     * Arrows on a wind ladder's central rung, (x1, y1) to (x2, y2) on screen, pointing the
+     * way the wind blows (downwind) along unit (ux, uy), as wind arrows conventionally do
+     * (decided 2026-12-07): three, at a fifth, half and four fifths along, so upwind and
+     * downwind read at a glance whichever way the ladder lies. Paths, not lines, so they
+     * are not taken for rungs.
      */
     function windArrows(x1, y1, x2, y2, ux, uy, color = '#4f7fb3') {
         const L = 16;
