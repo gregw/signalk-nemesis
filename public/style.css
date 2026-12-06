@@ -205,6 +205,19 @@ select {
     width: min(460px, calc(100vw - 20px));
     box-shadow: 0 8px 26px rgba(20, 30, 45, 0.28);
 }
+.popx {
+    flex: 0 0 auto;
+    margin-left: auto;
+    width: 32px;
+    height: 32px;
+    border: 1px solid var(--panel-line);
+    border-radius: 6px;
+    background: #fff;
+    color: var(--steel);
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+}
 .trow {
     display: flex;
     align-items: center;

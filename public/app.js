@@ -695,12 +695,13 @@ const ND = (() => {
     function bindTime() {
         const btn = $('timeBtn');
         const pop = $('timepop');
+        // At the very top of the page (over the top bar), under the button's right edge.
         function place() {
             const r = btn.getBoundingClientRect();
-            const pw = Math.min(460, window.innerWidth - 20);
-            const left = Math.max(10, Math.min(r.right - pw, window.innerWidth - 10 - pw));
+            const pw = Math.min(460, window.innerWidth - 12);
+            const left = Math.max(6, Math.min(r.right - pw, window.innerWidth - 6 - pw));
             pop.style.left = left + 'px';
-            pop.style.top = r.bottom + 6 + 'px';
+            pop.style.top = '6px';
         }
         const open = () => {
             pop.classList.remove('hidden');
@@ -716,6 +717,7 @@ const ND = (() => {
             pop.classList.contains('hidden') ? open() : close();
         });
         pop.addEventListener('click', (e) => e.stopPropagation());
+        $('timeClose').addEventListener('click', close);
         document.addEventListener('click', () => {
             if (!pop.classList.contains('hidden')) close();
         });
