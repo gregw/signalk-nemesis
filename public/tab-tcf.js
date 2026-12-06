@@ -1,7 +1,7 @@
 'use strict';
 /* global ND, UNITS, DERIVE, DRAW */
 /*
- * TCF tab (wiki section 3.6): time-on-time handicap against us. A TCF box per boat
+ * Race tab, the TCF tab until 2026-12-07 (wiki section 3.6; its id stays tcf): time-on-time handicap against us. A TCF box per boat
  * (saved on the server, PUT setTcf), then Should (labelled Expected) and Actual in nm at the boat's latest
  * report, and Net (the TCF corrected lead) as a strip chart over the period like the
  * Boats tab, so a boat whose latest report is a little old still shows its trend.
