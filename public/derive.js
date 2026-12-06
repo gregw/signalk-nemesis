@@ -316,6 +316,17 @@
         return null;
     }
 
+    /**
+     * Lead (m) along one fixed direction (rad true), + = they are ahead: their report s
+     * against our state u at their report time. The Boats tab with Up = North uses our COG
+     * at the view time, the same direction for every report.
+     */
+    function leadAlong(s, u, dirRad) {
+        if (!s || !u || !fin(dirRad)) return null;
+        const d = G.displacement(u, s);
+        return d.e * Math.sin(dirRad) + d.n * Math.cos(dirRad);
+    }
+
     /** A velocity rotated so Up is +y: {x, y} in m/s (section 3.7). Relative subtracts ours. */
     function vectorPoint(s, u, mode, upRad) {
         if (!s || !fin(s.sogMs) || !fin(s.cogRad)) return null;
@@ -425,6 +436,7 @@
         ourVmgFor,
         vmgToward,
         ownVmgAbs,
+        leadAlong,
         lead,
         vectorPoint,
         vmcOver,

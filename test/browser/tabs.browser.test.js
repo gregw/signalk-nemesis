@@ -780,6 +780,51 @@ test('Boats VMG heading: VMG and delta VMG each way; delta stays until VMG is so
     await ctx.close();
 });
 
+test('Boats with Up = North: SOG in place of VMG, and lead along our COG now', async () => {
+    const {ctx, page, errors} = await open(TABLET);
+    await page.selectOption('#showSel', 'all');
+    await page.selectOption('#upSel', 'north');
+    await tab(page, 'boats');
+    await page.locator('#blist .brow[data-id]:not(.us) [data-chart="vmg"] .cv').nth(5).waitFor();
+    const head = () => page.locator('#bhead [data-sort="vmg"] b').textContent();
+    assert.equal(await head(), 'SOG');
+    // Each row's latest value is its SOG, as shown under its name.
+    const rows = await page.$$eval('#blist .brow[data-id]', (els) =>
+        els.map((e) => ({
+            sog: (e.querySelector('.rd').textContent.match(/^([\d.]+)kn/) || [])[1],
+            chip: (e.querySelector('[data-chart="vmg"] .cv') || {}).textContent
+        }))
+    );
+    const both = rows.filter((r) => r.sog && r.chip);
+    assert.ok(both.length > 10, `rows ${both.length}`);
+    for (const r of both) assert.equal(r.chip, r.sog);
+    // Lead: along our COG at the view time, named in the heading.
+    const r = await page.evaluate(() => {
+        const v = ND.view;
+        const cog = v.usNow.cogRad;
+        const id = document.querySelector('#blist .brow[data-id]:not(.us)').dataset.id;
+        const b = v.all.find((x) => x.id === id);
+        const want = DERIVE.leadAlong(b.cur, v.usAt(b.cur.t), cog) / 1852;
+        const chip = document.querySelector(
+            `#blist .brow[data-id="${CSS.escape(id)}"] [data-chart="lead"] .cv`
+        ).textContent;
+        return {deg: String(Math.round((cog * 180) / Math.PI) % 360).padStart(3, '0'), want, chip};
+    });
+    assert.match(await page.locator('#bhead [data-sort="lead"] b').textContent(), new RegExp(`^Lead ${r.deg}°$`));
+    assert.equal(Number(r.chip.replace('−', '-')), Number(r.want.toFixed(Math.abs(r.want) < 10 ? 1 : 0)));
+    // Delta: theirs minus ours.
+    await page.click('#bhead [data-sort="vmg"]');
+    await page.click('#bhead [data-sort="vmg"]');
+    await page.click('#bhead [data-sort="vmg"]');
+    assert.equal(await head(), 'ΔSOG ▼');
+    await shot(page, 'tablet-boats-north');
+    // Another Up: VMG again.
+    await page.selectOption('#upSel', 'cog');
+    await page.waitForFunction(() => /^ΔVMG/.test(document.querySelector('#bhead [data-sort="vmg"] b').textContent));
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
 test('an old Relative mode setting carries over as delta VMG', async () => {
     const ctx = await browser.newContext(TABLET);
     await ctx.addInitScript(() => {
