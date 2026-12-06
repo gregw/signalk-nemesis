@@ -402,6 +402,12 @@ const ND = (() => {
         const live = M.viewT == null;
         const st = staleMs();
         const {frame, wp} = upChoice(s);
+        // Each series' marks of the course, with single report spikes filtered (derive.js).
+        const crs = courseOf(s);
+        if (crs) {
+            crs.pickSeries(M.us);
+            for (const series of M.boats.values()) crs.pickSeries(series);
+        }
         let {upName} = upChoice(s);
         const ctx = {frame, wp, us: M.us, staleMs: st, usGapMs: US_GAP_MS};
         // Live, our current state is the snapshot's latest sample, and it ends our series too:

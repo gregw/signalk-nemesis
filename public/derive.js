@@ -29,6 +29,9 @@
     // out-and-back's outbound and return legs apart (about 170 degrees off).
     const LEG_MAX_OFF = (100 * Math.PI) / 180;
     const SAME_M = 1; // a repeated mark: distances equal within this
+    // A boat's distance to finish cannot change faster than this (about 49 kn), plus slack.
+    const DTF_MAX_RATE_MS = 25;
+    const DTF_SLACK_M = 500;
 
     /*
      * A target is what the Waypoint and Course frames measure progress toward:
@@ -68,48 +71,93 @@
         // listed twice in a row is a zero-length leg: no heading either.
         const legBrg = ms.map((m, k) => (k > 0 && G.distance(ms[k - 1], m) > SAME_M ? G.bearing(ms[k - 1], m) : null));
         const cosMax = Math.cos(LEG_MAX_OFF);
-        const picked = new WeakMap(); // report -> mark index (reports are immutable)
+        const raw = new WeakMap(); // report -> its own pick (reports are immutable)
+        const picked = new WeakMap(); // report -> the pick after pickSeries' spike filter
+        const dist = (p, k) => G.distance(p, ms[k]) + after[k];
+        function rawMark(p) {
+            let k = raw.get(p);
+            if (k !== undefined) return k;
+            let leg = -1; // closest positive VMC mark on a leg the boat is sailing
+            let legD = Infinity;
+            let legA = -Infinity;
+            let ahead = -1; // closest positive VMC mark
+            let aheadD = Infinity;
+            let near = 0;
+            let nearD = Infinity;
+            const moving = fin(p.sogMs) && fin(p.cogRad);
+            for (let i = 0; i < ms.length; i++) {
+                const d = G.distance(p, ms[i]);
+                if (d < nearD) {
+                    nearD = d;
+                    near = i;
+                }
+                if (!moving || !(Math.cos(p.cogRad - G.bearing(p, ms[i])) * p.sogMs > 0)) continue;
+                if (d < aheadD) {
+                    aheadD = d;
+                    ahead = i;
+                }
+                // Alignment with the leg: 0 (neutral) for a leg with no heading.
+                const a = legBrg[i] == null ? 0 : Math.cos(p.cogRad - legBrg[i]);
+                if (legBrg[i] != null && a < cosMax) continue;
+                if (d < legD - SAME_M || (Math.abs(d - legD) <= SAME_M && a > legA)) {
+                    legD = d;
+                    legA = a;
+                    leg = i;
+                }
+            }
+            k = leg >= 0 ? leg : ahead >= 0 ? ahead : near;
+            raw.set(p, k);
+            return k;
+        }
+        // Raw distance to finish of a report (by its own pick), cached with it.
+        const rawDtf = new WeakMap();
+        function dtfRaw(p) {
+            let v = rawDtf.get(p);
+            if (v === undefined) rawDtf.set(p, (v = dist(p, rawMark(p))));
+            return v;
+        }
+        const lim = (a, b) => (DTF_MAX_RATE_MS * Math.abs(b.t - a.t)) / 1000 + DTF_SLACK_M;
+        const jump = (a, b) => Math.abs(dtfRaw(a) - dtfRaw(b)) > lim(a, b);
         return {
             isCourse: true,
             marks: ms,
             after,
             legBrg,
+            /** A report's next mark: as pickSeries decided it, else its own pick. */
             mark(p) {
-                let k = picked.get(p);
-                if (k !== undefined) return k;
-                let leg = -1; // closest positive VMC mark on a leg the boat is sailing
-                let legD = Infinity;
-                let legA = -Infinity;
-                let ahead = -1; // closest positive VMC mark
-                let aheadD = Infinity;
-                let near = 0;
-                let nearD = Infinity;
-                const moving = fin(p.sogMs) && fin(p.cogRad);
-                for (let i = 0; i < ms.length; i++) {
-                    const d = G.distance(p, ms[i]);
-                    if (d < nearD) {
-                        nearD = d;
-                        near = i;
-                    }
-                    if (!moving || !(Math.cos(p.cogRad - G.bearing(p, ms[i])) * p.sogMs > 0)) continue;
-                    if (d < aheadD) {
-                        aheadD = d;
-                        ahead = i;
-                    }
-                    // Alignment with the leg: 0 (neutral) for a leg with no heading.
-                    const a = legBrg[i] == null ? 0 : Math.cos(p.cogRad - legBrg[i]);
-                    if (legBrg[i] != null && a < cosMax) continue;
-                    if (d < legD - SAME_M || (Math.abs(d - legD) <= SAME_M && a > legA)) {
-                        legD = d;
-                        legA = a;
-                        leg = i;
-                    }
-                }
-                k = leg >= 0 ? leg : ahead >= 0 ? ahead : near;
-                picked.set(p, k);
-                return k;
+                const k = picked.get(p);
+                return k !== undefined ? k : rawMark(p);
             },
-            dist: (p, k) => G.distance(p, ms[k]) + after[k],
+            /*
+             * Spike filter over one boat's series (sorted by t), decided 2026-12-06: a single
+             * report's own pick can flip to a mark far back along the course on a wobbly COG
+             * (Disko Trooper, Cabbage Tree 2026: COG 131 among 40 to 68 picked the outbound
+             * North Head, its DTF 70 nm out). A report whose DTF jumps faster than a boat can
+             * sail away from both neighbours, while they agree with each other, keeps the
+             * previous report's mark if that is plausible for it. The newest report, with no
+             * next yet, is judged against the previous one alone (unless that was a spike).
+             * A real rounding keeps DTF continuous, so it is never touched.
+             */
+            pickSeries(series) {
+                let prevSpike = false;
+                for (let i = 0; i < series.length; i++) {
+                    const s = series[i];
+                    let k = rawMark(s);
+                    let spike = false;
+                    if (i > 0 && jump(series[i - 1], s)) {
+                        const a = series[i - 1];
+                        const b = series[i + 1];
+                        spike = b ? jump(s, b) && !jump(a, b) : !prevSpike;
+                        if (spike) {
+                            const kp = picked.has(a) ? picked.get(a) : rawMark(a);
+                            if (Math.abs(dist(s, kp) - dist(a, kp)) <= lim(a, s)) k = kp;
+                        }
+                    }
+                    prevSpike = spike;
+                    picked.set(s, k);
+                }
+            },
+            dist,
             brg: (p, k) => G.bearing(p, ms[k])
         };
     }
