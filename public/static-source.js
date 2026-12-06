@@ -15,6 +15,7 @@
 (function (root) {
     const TRAIL_STEP_MS = 60e3; // as GET /trails: a boat's full track, at most a point a minute
     const OWN_TRAIL_STEP_MS = 120e3; // ours, one point per thinning interval (default 2 min)
+    const OWN_AT_GAP_MS = 10e3; // as the plugin's OwnState.at: our sample at most this before a report
 
     const report = (r) => ({t: r[0], lat: r[1], lon: r[2], cogRad: r[3], sogMs: r[4], src: r[5]});
     const ownSample = (o) => {
@@ -110,10 +111,17 @@
             const lo = since != null && since >= from ? since + 1 : from;
             const ids = q.get('ids') ? new Set(q.get('ids').split(',')) : null;
             const out = {};
+            const ownAt = new Map(); // as the plugin: our state at each report's time
             for (const [id, rows] of Object.entries(boats)) {
                 if (ids && !ids.has(id)) continue;
                 const rs = between(rows, lo, to);
-                if (rs.length) out[id] = rs.map((r) => withMk(r, report(r)));
+                if (!rs.length) continue;
+                out[id] = rs.map((r) => withMk(r, report(r)));
+                for (const r of rs) {
+                    if (ownAt.has(r[0])) continue;
+                    const o = own[bound(own, r[0], true) - 1];
+                    if (o && r[0] - o[0] <= OWN_AT_GAP_MS) ownAt.set(r[0], withMk(o, {...ownSample(o), t: r[0]}));
+                }
             }
             return {
                 now: toT,
@@ -121,7 +129,7 @@
                 toT: to,
                 periodMs,
                 boats: out,
-                ownAtReports: [],
+                ownAtReports: [...ownAt.values()].sort((a, b) => a.t - b.t),
                 own: between(own, lo, to).map((o) => withMk(o, ownSample(o)))
             };
         }

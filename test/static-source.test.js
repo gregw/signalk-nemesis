@@ -59,6 +59,27 @@ test('tracks: the window ending at toT (never past the export time), sinceT, ids
     assert.deepEqual((await src.get('/tracks?periodS=600&ids=x')).boats, {});
 });
 
+test('tracks: our state at each report time (ownAtReports), as the plugin: our sample within 10 s before', async () => {
+    const d = data();
+    // Our samples stop 30 s before the 70th minute's report and resume after it.
+    d.own = d.own.filter((o) => o[0] < T0 + 70 * MIN - 30e3 || o[0] > T0 + 70 * MIN);
+    // A report 5 s after one of our samples.
+    d.boats['503000001'].splice(91, 0, [T0 + 90 * MIN + 5e3, -33.7, 151.3, 0.5, 4, 'ais']);
+    d.toT = T0 + 91 * MIN;
+    const t = await create(d).get('/tracks?periodS=1800');
+    const at = t.ownAtReports;
+    const ts = at.map((o) => (o.t - T0) / MIN);
+    assert.equal(at.length, 31, 'every report (61 to 91, and 90:05) but the one with no sample of ours near it');
+    assert.ok(!ts.includes(70) && ts.includes(69) && ts.includes(71));
+    const last = at.find((o) => o.t === T0 + 90 * MIN + 5e3);
+    assert.ok(last, 'retimed to the report');
+    assert.equal(last.lon, 151.31 + (90 * 60) / 1e6, 'the sample before it');
+    assert.ok(
+        at.every((o, i) => !i || at[i - 1].t < o.t),
+        'in time order'
+    );
+});
+
 test('trails: from the start to toT, ours every 2 min, a boat every minute', async () => {
     const src = create(data());
     const t = await src.get('/trails?id=503000001');
