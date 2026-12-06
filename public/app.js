@@ -64,7 +64,7 @@ const ND = (() => {
             courseLine: true, // Chart course
             vecTcf: false, // Chart SOG/COG lines TCF corrected
             velTcf: false, // Vectors: velocities TCF corrected (x our TCF / its TCF)
-            velWind: false, // Vectors: wind ladder (rungs across the wind, kn toward it)
+            velWind: true, // Vectors: wind ladder (rungs across the wind, kn toward it)
             cogLines: true, // Chart: each boat's SOG/COG line ahead (View, COG indicator)
             names: false, // Chart: boat names beside the hulls (View, Names)
             chartLimits: true // Boats and TCF: cap chart ranges (DRAW.LEAD_NM_PER_H, DRAW.SPEED_SPAN_KN)
@@ -83,6 +83,7 @@ const ND = (() => {
     if (typeof prefs.courseLine !== 'boolean') prefs.courseLine = true;
     if (typeof prefs.cogLines !== 'boolean') prefs.cogLines = true;
     if (typeof prefs.names !== 'boolean') prefs.names = false;
+    if (typeof prefs.velWind !== 'boolean') prefs.velWind = true;
     delete prefs.vecTails; // the Vectors Tails box went (2026-12-07)
     // Up 'course' used to mean our COG (now 'cog'); 'course' is now the course of marks.
     if (!prefs.upV) {
