@@ -607,6 +607,8 @@ module.exports = function (app, deps = {}) {
                 now
             });
             snap.cyca = cycaSummary(s, now);
+            // Our vessel name, so the webapp can show it in place of "Us".
+            snap.ownName = selfName(app);
             snap.course = resolveCourse(s.course.marks, s.waypoints.waypoints());
             res.json(snap);
         });

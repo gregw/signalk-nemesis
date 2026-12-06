@@ -10,23 +10,6 @@
     const $ = (id) => document.getElementById(id);
     const pad3 = (deg) => (deg == null ? '---' : String(Math.round(deg) % 360).padStart(3, '0'));
 
-    const VMG_LABEL = {
-        waypoint: 'VMG&#8594;wpt',
-        course: 'VMG&#8594;crs',
-        cog: 'VMG COG',
-        north: 'VMG N',
-        upwind: 'VMG upwind',
-        downwind: 'VMG downwind'
-    };
-    const LEAD_LABEL = {
-        waypoint: 'Lead wpt',
-        course: 'Lead crs',
-        cog: 'Lead COG',
-        north: 'Lead N',
-        upwind: 'Lead upwind',
-        downwind: 'Lead downwind'
-    };
-    // Frames that need a waypoint or a course, and what to say when there is none.
     const NO_TARGET = {waypoint: 'no waypoint', course: 'no course'};
     const WIND_FRAMES = new Set(['upwind', 'downwind']);
 
@@ -55,8 +38,7 @@
                 // From our whole track, whatever samples of it Show draws.
                 const k = b.atReports ? DERIVE.indexAtOrBefore(view.usSeries, r.t) : i;
                 v = view.mode === 'rel' ? null : DERIVE.ownVmgAbs(b.atReports ? view.usSeries : b.series, k, view.ctx);
-            }
-            else v = DERIVE.vmgToward(b.series, i, view.ctx, view.mode);
+            } else v = DERIVE.vmgToward(b.series, i, view.ctx, view.mode);
             vmg.push({t: r.t, v: UNITS.kn(v), src: r.src});
             if (!b.isUs)
                 lead.push({t: r.t, v: UNITS.nm(DERIVE.lead(r, view.usAt(r.t), view.frame, view.wp)), src: r.src});
@@ -161,8 +143,8 @@
         $('bhead').innerHTML =
             `<span class="sp" style="width:30px"></span>` +
             `<span class="bh-id"><b>Boat</b><span class="bh-sub">${view.mode === 'rel' ? '&Delta;SOG/COG' : 'SOG/COG'}</span></span>` +
-            `<span class="bh-col"><b>${view.mode === 'rel' ? '&Delta;' : ''}${VMG_LABEL[view.frame]}</b><span class="bh-rng" title="height of every chart in this column">${noWp || fmtSpan(vSpan, 'kn')}</span></span>` +
-            `<span class="bh-col"><b>${LEAD_LABEL[view.frame]}</b><span class="bh-rng" title="height of every chart in this column">${noWp || fmtSpan(dSpan, 'nm')}</span></span>`;
+            `<span class="bh-col"><b>${view.mode === 'rel' ? '&Delta;' : ''}VMG</b><span class="bh-rng" title="height of every chart in this column">${noWp || fmtSpan(vSpan, 'kn')}</span></span>` +
+            `<span class="bh-col"><b>Lead</b><span class="bh-rng" title="height of every chart in this column">${noWp || fmtSpan(dSpan, 'nm')}</span></span>`;
         const scroll = list.scrollTop; // preserve scroll across re-renders
         list.innerHTML = html.join('');
         list.scrollTop = scroll;

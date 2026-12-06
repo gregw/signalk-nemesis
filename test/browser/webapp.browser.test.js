@@ -19,7 +19,7 @@ let srv;
 
 test.before(async () => {
     browser = await chromium.launch();
-    srv = await startDevServer({hoursIn: 6});
+    srv = await startDevServer({hoursIn: 6, replayOpts: {selfName: 'Kanreki'}});
 });
 test.after(async () => {
     await browser?.close();
@@ -88,7 +88,12 @@ test('phone: loads live data, shows the fleet, layout fits', async () => {
     const n = await rows.count();
     assert.ok(n > 3, `fleet rows ${n}`);
     assert.equal(await page.locator('#blist .brow.us').count(), 1, 'our own row');
-    assert.match(await page.locator('#fleetCount').textContent(), new RegExp(`^${n}/${n}$`));
+    // Our row is named for our vessel, not "Us".
+    assert.equal(await page.locator('#blist .brow.us .bn').textContent(), 'Kanreki');
+    // Help is one link to the wiki beside the title; no per-tab (i) buttons, no boat count.
+    assert.match(await page.getAttribute('#helpLink', 'href'), /github\.com\/gregw\/signalk-nemesis\/wiki\//);
+    assert.equal(await page.locator('.info, #fleetCount').count(), 0);
+    assert.deepEqual(await page.locator('#bhead .bh-col b').allTextContents(), ['VMG', 'Lead']);
     // Values reach the UI converted from SI: SOG in kn, COG in whole degrees.
     const other = await page.locator('#blist .brow[data-id]:not(.us)').first().textContent();
     assert.match(other, /\d+\.\dkn \d{3}°/);

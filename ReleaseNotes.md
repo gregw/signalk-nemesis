@@ -1,4 +1,8 @@
 ## Unreleased
+ + The (i) help buttons are gone: the **?** beside the title opens the wiki page Using the
+   webapp. The 'Boats shown/total' count is gone, and the time button no longer says how
+   long ago a past view is (it is marked as not live). The Boats headings are just VMG and
+   Lead (Up says toward what). Our boat shows by its vessel name in place of "Us".
  + Fix: with our position, COG and SOG from NMEA 0183 (each sentence its own update, heading
    at 10 Hz), our own state often had a position but no COG or SOG: "Us" showed no speed,
    Geo pointed our hull north, and our VMG and the boats' Lead dropped out (Kanreki, Cabbage

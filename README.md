@@ -40,7 +40,7 @@ Across the top:
 - **Time**: live, or step back through the race, and the period the charts show.
 - **Show**: which boats appear: nemeses only, sailing boats, all, those in range, or none.
 
-The tabs (each has an **i** button that explains it):
+The tabs (the **?** beside the title links to [Using the webapp](https://github.com/gregw/signalk-nemesis/wiki/Using-the-webapp)):
 
 - **Boats**: each boat's VMG and lead toward Up as strip charts. Tap a boat's icon to make it
   a nemesis.
