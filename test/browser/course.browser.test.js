@@ -109,9 +109,12 @@ test('seeded, add, move, remove, import a route; Up = Course follows', async () 
     assert.deepEqual(await names(page), ['Gold Coast', 'Byron']);
 
     // Up = Course uses the edited course; the Up picker offers its marks.
+    await page.click('#tabbar button[data-tab="boats"]');
     await page.selectOption('#upSel', 'course');
     const ups = await page.$$eval('#upSel option[data-wpt]', (os) => os.map((o) => o.textContent));
     assert.ok(ups.includes('↑ WPT Gold Coast') && ups.includes('↑ WPT Byron'), JSON.stringify(ups));
+    await page.click('#tabbar button[data-tab="setup"]');
+    await page.click('#subbar button[data-tab="course"]');
 
     // Import a route: confirm the replacement.
     page.once('dialog', (d) => d.accept());

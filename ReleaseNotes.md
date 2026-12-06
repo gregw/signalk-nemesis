@@ -32,6 +32,8 @@
    Lead (Up says toward what). Our boat shows by its vessel name in place of "Us".
  + A compact top bar: the title and the time button, then Show and Up without labels
    (Up's choices read "↑ Course" and so on), two lines on a phone and one on a wide screen.
+ + Up is kept per tab: Boats, Vectors and Chart each remember their own. It is disabled on
+   TCF and Setup, which do not use it. Review pages keep each tab's Up.
  + The time popup opens at the very top of the page, with an × to close it.
  + Strip charts read left to right, the newest at the right, with the value at the right edge.
  + Boats: the Sort menu is gone; tap a heading to sort. Boat steps through name, SOG, COG

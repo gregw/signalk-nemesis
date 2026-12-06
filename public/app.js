@@ -81,6 +81,15 @@ const ND = (() => {
         if (prefs.up === 'course') prefs.up = 'cog';
         prefs.upV = 2;
     }
+    /*
+     * Up is kept per tab (decided 2026-12-06): Boats, Vectors and Chart each remember their
+     * own; prefs.up is the shown tab's (or the last one's, on a tab that does not use Up).
+     * An older single Up carries over to all three.
+     */
+    const UP_TABS = ['boats', 'vectors', 'geo'];
+    if (!prefs.upBy || typeof prefs.upBy !== 'object') prefs.upBy = {};
+    for (const t of UP_TABS) if (typeof prefs.upBy[t] !== 'string') prefs.upBy[t] = prefs.up;
+    if (UP_TABS.includes(prefs.tab)) prefs.up = prefs.upBy[prefs.tab];
 
     const M = {
         snap: null, // last good snapshot
@@ -772,6 +781,15 @@ const ND = (() => {
         if (REVIEW && SETUP.includes(t)) t = 'about'; // a review page has only About of Setup
         prefs.tab = t;
         if (SETUP.includes(t)) prefs.setupTab = t;
+        // This tab's own Up; TCF and Setup do not use Up, so it is disabled there.
+        if (UP_TABS.includes(t)) {
+            prefs.up = prefs.upBy[t];
+            upOptsKey = null; // a picked waypoint not found shows for this tab's choice
+            syncUpOptions();
+            $('upSel').value = prefs.up;
+            if ($('upSel').value !== prefs.up) prefs.up = prefs.upBy[t] = 'waypoint'; // not offered
+        }
+        $('upSel').disabled = !UP_TABS.includes(t);
         savePrefs();
         for (const btn of document.querySelectorAll('#tabbar button'))
             btn.classList.toggle('on', btn.dataset.tab === t || (btn.dataset.tab === 'setup' && SETUP.includes(t)));
@@ -923,7 +941,10 @@ const ND = (() => {
                 if (t && t.dataset.tab !== prefs.tab) setTab(t.dataset.tab);
             });
         syncUpOptions(); // a stored named-waypoint choice survives until the server answers
-        bindSelect('upSel', 'up');
+        bindSelect('upSel', 'up', () => {
+            if (UP_TABS.includes(prefs.tab)) prefs.upBy[prefs.tab] = prefs.up;
+            savePrefs();
+        });
         bindSelect('showSel', 'show');
         bindTime();
         for (const t of Object.values(tabs)) if (t.init) t.init();

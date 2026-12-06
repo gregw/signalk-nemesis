@@ -85,8 +85,8 @@ test('Geo and Vectors: tracker boats hollow with a key, AIS boats solid', async 
     if (SHOT_DIR) await page.screenshot({path: path.join(SHOT_DIR, 'tracker-geo.png')});
 
     // Boats strip charts: a small dot per report, solid for AIS, a ring for the tracker.
-    await page.selectOption('#upSel', 'upwind'); // the replay has our wind, and no waypoint
     await page.click('#tabbar button[data-tab="boats"]');
+    await page.selectOption('#upSel', 'upwind'); // the replay has our wind, and no waypoint
     await page.locator('#blist .spk .fx.trk').first().waitFor({state: 'attached'});
     const ais = await page.locator('#blist .spk .fx.ais').count();
     const trk = await page.locator('#blist .spk .fx.trk').count();
@@ -174,8 +174,8 @@ test('Vectors, Up = COG: our newest hull is on the vertical axis', async () => {
     const page = await ctx.newPage();
     await page.goto(srv.url + '?poll=' + POLL);
     await page.locator('#conn', {hasText: 'live'}).waitFor();
-    await page.selectOption('#upSel', 'cog');
     await page.click('#tabbar button[data-tab="vectors"]');
+    await page.selectOption('#upSel', 'cog');
     await page.locator('#polar text', {hasText: 'US'}).waitFor();
     // Our instruments keep going, COG swinging 20 degrees, as on a live server: each fetch
     // of the snapshot and of the tracks sees a different latest sample.
