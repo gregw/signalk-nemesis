@@ -46,8 +46,32 @@
     // The held next mark changes only where the boat could have reached it since its previous
     // report (at up to about 49 kn, plus a mile), or after disagreeing with it this long.
     const REACH_RATE_MS = 25;
-    // A mark this close to a boat's track between two reports may have been rounded.
+    // Each mark's gate (decided 2026-12-06): the half of it inside the turn reaches this far
+    // from the mark (a wrong-side pass, a fix that cuts the corner); at a sharp turn it lies
+    // between the legs, where a longer one would count a tack as a rounding.
+    const GATE_INNER_M = 1852;
+    // Straight on within this (the two legs' unit vectors summing to less): the gate is a
+    // full line across the course.
+    const GATE_STRAIGHT = 0.1;
+    // Legs closer than this (an out-and-back's turning mark): the inner half lies along them,
+    // so the gate is the outer half alone.
+    const GATE_INNER_MIN = (60 * Math.PI) / 180;
+    // Legs closer than this: which way the boat goes round is unknown, so a crossing of the
+    // outer half either way passes it.
+    const GATE_SIDED_MIN = (20 * Math.PI) / 180;
+    // A crossing inside the turn beyond the inner half, but within this of the mark, still
+    // passes it when the boat's own pick is already the mark after (or, back, the one
+    // before): two fixes either side of a rounding join by a chord that cuts inside the mark
+    // (Tollgate: 90 m inside at 60 s; more with trackers' 10 minutes).
+    const GATE_ASSIST_M = 2 * 1852;
+    // Forward only, a mark this close to the track between two reports may have been passed
+    // unseen by its gate (a first fix already over the start line, a short gap at a mark):
+    // the boat's own pick of a later mark is taken (decided 2026-12-06, kept from the rule
+    // the gates replaced; backward needs the gate, so a wide pass no longer flickers).
     const ROUND_M = 3 * 1852;
+    // Over a gap longer than this a boat may have rounded marks unseen: its own pick is
+    // taken where it could have sailed there (REACH_RATE_MS).
+    const LONG_GAP_MS = 30 * 60e3;
     // Below this SOG a report's COG says nothing: it does not change the held mark.
     const PICK_MIN_SOG_MS = 0.5;
     const REACH_SLACK_M = 1852;
@@ -118,8 +142,101 @@
         const legBrg = ms.map((m, k) => (k > 0 && G.distance(ms[k - 1], m) > SAME_M ? G.bearing(ms[k - 1], m) : null));
         const cosMax = Math.cos(LEG_MAX_OFF);
         const raw = new WeakMap(); // report -> its own pick (reports are immutable)
+        /*
+         * Each mark's gate (decided 2026-12-06): a line through the mark along the bisector
+         * of the widest angle between its two legs, so it points away from the course on the
+         * outside of the turn. Its outer half is unbounded; its inner half reaches
+         * GATE_INNER_M. The first mark, the finish, a mark with one leg of length (a repeat),
+         * and a mark the course runs straight on through get a full line across their leg,
+         * like a start or finish line. Crossing it between two reports passes the mark, and
+         * crossing back unpasses it. Progress toward a mark is toward its gate's outer half
+         * (the whole line when full): wide abeam of a mark the boat closes on the line, not
+         * on a point it is passing, so VMG does not dip (Kanreki passing Fingal 0.9 nm off).
+         * Gate geometry uses an azimuthal equidistant frame at the mark (distances and
+         * bearings from the mark exact). phi: bearing of the outer half; before: the side
+         * (+1 or -1, the sign of the cross product) a boat approaching the mark is on, 0 at
+         * a turning mark whose legs nearly coincide (either way round passes it).
+         */
+        const gates = ms.map((m, k) => {
+            const back = k > 0 && G.distance(m, ms[k - 1]) > SAME_M ? G.bearing(m, ms[k - 1]) : null;
+            const out = k < ms.length - 1 && G.distance(m, ms[k + 1]) > SAME_M ? G.bearing(m, ms[k + 1]) : null;
+            if (back === null && out === null) return null;
+            const sideOf = (phi, b) => (Math.sin(b - phi) >= 0 ? 1 : -1);
+            if (back !== null && out !== null) {
+                const sx = Math.sin(back) + Math.sin(out);
+                const sy = Math.cos(back) + Math.cos(out);
+                if (Math.hypot(sx, sy) >= GATE_STRAIGHT) {
+                    const phi = Math.atan2(-sx, -sy);
+                    const alpha = Math.acos(Math.max(-1, Math.min(1, Math.cos(back - out)))); // between the legs
+                    return {
+                        m,
+                        phi,
+                        inner: alpha >= GATE_INNER_MIN ? GATE_INNER_M : 0,
+                        full: false,
+                        point: false,
+                        before: alpha >= GATE_SIDED_MIN ? sideOf(phi, back) : 0
+                    };
+                }
+            }
+            // A line across the leg: perpendicular to it, through the mark. The first mark's
+            // target stays the mark (it may be a turning mark, approached from anywhere before
+            // the start); its line only tells when it is passed.
+            const phi = (back !== null ? back : out) + Math.PI / 2;
+            return {
+                m,
+                phi,
+                inner: Infinity,
+                full: true,
+                point: k === 0,
+                before: back !== null ? sideOf(phi, back) : -sideOf(phi, out)
+            };
+        });
+        /** p in the gate's frame: along its outer half (a), and across it (c, signed). */
+        function gateXY(g, p) {
+            const r = G.distance(g.m, p);
+            if (r < 0.01) return {a: 0, c: 0, r};
+            const th = G.bearing(g.m, p) - g.phi;
+            return {a: r * Math.cos(th), c: r * Math.sin(th), r};
+        }
+        /** Distance from p to mark k's target: its gate's outer half (or line), else the mark. */
+        function toMark(p, k) {
+            const g = gates[k];
+            if (!g || g.point) return G.distance(p, ms[k]);
+            const q = gateXY(g, p);
+            return g.full || q.a > 0 ? Math.abs(q.c) : q.r;
+        }
+        /** Bearing from p to the nearest point of mark k's target. */
+        function brgMark(p, k) {
+            const g = gates[k];
+            if (!g || g.point) return G.bearing(p, ms[k]);
+            const q = gateXY(g, p);
+            if (!(g.full || q.a > 0) || Math.abs(q.c) < 0.01) return G.bearing(p, ms[k]);
+            // Straight across to the line: perpendicular to it, toward it.
+            return g.phi + (q.c > 0 ? -Math.PI / 2 : Math.PI / 2);
+        }
+        /*
+         * Where the track from a to b crosses mark k's gate, as a fraction of the way (0 to
+         * 1), forward (dir +1: from the side before the mark to the side after) or back (-1);
+         * else -1. assist: the boat's own pick agrees (GATE_ASSIST_M).
+         */
+        function crossing(a, b, k, dir, assist = false) {
+            const g = gates[k];
+            if (!g) return -1;
+            const p = gateXY(g, a);
+            const q = gateXY(g, b);
+            if (g.before === 0) {
+                // Either way round: any change of side.
+                if (!((p.c >= 0 && q.c < 0) || (p.c < 0 && q.c >= 0))) return -1;
+            } else {
+                const from = dir > 0 ? g.before : -g.before;
+                if (!(p.c * from >= 0 && q.c * from < 0)) return -1;
+            }
+            const f = p.c / (p.c - q.c);
+            const along = p.a + f * (q.a - p.a);
+            return along >= -g.inner || (assist && along >= -GATE_ASSIST_M) ? f : -1;
+        }
         // Distance to finish from p toward mark k; nothing left once finished.
-        const dist = (p, k) => (state.get(p)?.finished ? 0 : G.distance(p, ms[k]) + after[k]);
+        const dist = (p, k) => (state.get(p)?.finished ? 0 : toMark(p, k) + after[k]);
         function rawMark(p) {
             let k = raw.get(p);
             if (k !== undefined) return k;
@@ -159,34 +276,33 @@
         const state = new WeakMap(); // report -> {k, disT, disN, disR, ok, finished, finT, penult} after pickSeries
         /*
          * One step of the durable pick (decided 2026-12-06): report s after prev, whose state
-         * is st. The held mark k changes, in course order, only as far as the boat could have
-         * sailed since prev (REACH_RATE_MS x the gap + REACH_SLACK_M): forward to its own pick
-         * r if it could have rounded k and every mark before r, back one mark only near that
-         * mark. Else only after its own picks have disagreed long enough (ESCAPE_MS while k is
-         * a first pick no later report has agreed with; ESCAPE_CONFIRMED_MS over
-         * ESCAPE_CONFIRMED_N reports after). Before the start, the first mark. The finish is
-         * never left once reached after holding the mark before it.
+         * is st. The held mark k is passed when the track from prev to s crosses its gate
+         * forward (then the next, if the same track crosses that too), and unpassed when it
+         * crosses the previous mark's gate back (drifting back round it), whatever the
+         * boat's own pick r says, and however slow. Otherwise it moves on to a later r where
+         * the track passes within ROUND_M of every mark before r, and changes to r after a
+         * gap over LONG_GAP_MS that could have taken the boat round to r, or after its own
+         * picks have agreed on r long enough (ESCAPE_MS while k is a first pick no later
+         * report has agreed with; ESCAPE_CONFIRMED_MS over ESCAPE_CONFIRMED_N reports
+         * after). Before the start, the first mark. The finish is never left once crossed,
+         * or reached within FINISH_M (a tracker stops short), after holding the mark before.
          */
-        /*
-         * Whether the boat could have rounded marks k..r-1 (forward) or back round r = k - 1
-         * between prev and s: each within ROUND_M of its track from prev to s (marks are
-         * rounded wide, and fixes can be 10 minutes apart), or, over a long gap, by a path
-         * prev -> the marks -> s no longer than REACH_RATE_MS x the gap + REACH_SLACK_M.
-         */
-        function canSwitch(prev, s, k, r) {
+        /** Whether every mark from k to r - 1 is within ROUND_M of the track from prev to s. */
+        function nearAll(prev, s, k, r) {
+            for (let j = k; j < r; j++) if (segDist(ms[j], prev, s) > ROUND_M) return false;
+            return true;
+        }
+        function canReach(prev, s, k, r) {
             if (r < k && r !== k - 1) return false;
             const lo = r > k ? k : r;
             const hi = r > k ? r - 1 : r;
-            let near = true;
-            for (let j = lo; j <= hi && near; j++) near = segDist(ms[j], prev, s) <= ROUND_M;
-            if (near) return true;
             const avail = (REACH_RATE_MS * Math.max(0, s.t - prev.t)) / 1000 + REACH_SLACK_M;
             let d = G.distance(prev, ms[lo]);
             for (let j = lo; j < hi && d <= avail; j++) d += legLen[j];
             return d + G.distance(ms[hi], s) <= avail;
         }
         function step(st, prev, s, first, seeded = false) {
-            const r = rawMark(s);
+            const r = pastGates(s, rawMark(s));
             if (startT !== null && s.t < startT)
                 return {k: 0, disT: null, disN: 0, ok: true, finished: false, finT: null, penult: last === 1};
             if (!st) {
@@ -197,20 +313,40 @@
             let {k, disT, disN, disR, ok, finished, finT, penult} = st;
             const slow = !(fin(s.sogMs) && s.sogMs >= PICK_MIN_SOG_MS);
             if (finished) k = last;
-            else if (slow) {
-                // Nothing to go on (becalmed, COG wandering): keep k.
-            } else if (r === k) {
-                disT = null;
-                disN = 0;
-                ok = true;
-            } else {
-                if (k === last && penult && canSwitch(prev, s, last, last + 1)) {
-                    // Over the line between prev and s: the time by distance to the finish mark.
+            else {
+                // Gates first: geometry, whatever the pick or the speed.
+                let moved = false;
+                let f;
+                while (k < last && (f = crossing(prev, s, k, 1, r === k + 1)) >= 0) {
+                    k++;
+                    moved = true;
+                    if (k === last - 1) penult = true;
+                }
+                if (k === last && penult && (f = crossing(prev, s, last, 1)) >= 0) {
                     finished = true;
-                    const da = G.distance(prev, ms[last]);
-                    const db = G.distance(s, ms[last]);
-                    finT = Math.round(prev.t + ((s.t - prev.t) * da) / Math.max(1, da + db));
-                } else if (canSwitch(prev, s, k, r)) {
+                    finT = Math.round(prev.t + f * (s.t - prev.t));
+                    moved = true;
+                }
+                if (!moved && k > 0 && crossing(prev, s, k - 1, -1, r === k - 1) >= 0) {
+                    k--;
+                    moved = true;
+                }
+                if (moved) {
+                    disT = null;
+                    disN = 0;
+                    ok = true;
+                } else if (slow) {
+                    // Nothing to go on (becalmed, COG wandering): keep k.
+                } else if (r === k) {
+                    disT = null;
+                    disN = 0;
+                    ok = true;
+                } else if (r > k && nearAll(prev, s, k, r)) {
+                    k = r;
+                    disT = null;
+                    disN = 0;
+                    ok = true;
+                } else if (s.t - prev.t > LONG_GAP_MS && canReach(prev, s, k, r)) {
                     k = r;
                     disT = null;
                     disN = 0;
@@ -248,12 +384,28 @@
             }
             return {k, disT, disN, disR, ok, finished, finT, penult};
         }
+        /*
+         * The own pick r as step uses it, or past it while p is beyond its gate
+         * (on the side after the mark, off its outer half): a boat that passed a mark wide
+         * between two fixes can still pick it as the nearest ahead (LUNA BLUE 2.6 nm off
+         * Fingal, heading for Cabbage Tree).
+         */
+        function pastGates(p, r) {
+            while (r < last) {
+                const g = gates[r];
+                if (!g || g.full || g.before === 0) break;
+                const q = gateXY(g, p);
+                if (!(q.a >= 0 && q.c * g.before < 0)) break;
+                r++;
+            }
+            return r;
+        }
         /** The own pick most of a series' first reports agree on (ties: the earliest). */
         function firstPick(series) {
             const n = new Map();
             let best = null;
             for (let i = 0; i < series.length && i < FIRST_N && series[i].t - series[0].t <= FIRST_MS; i++) {
-                const r = rawMark(series[i]);
+                const r = pastGates(series[i], rawMark(series[i]));
                 if (!plausible(r, series[i].t) || !(series[i].sogMs >= PICK_MIN_SOG_MS)) continue;
                 n.set(r, (n.get(r) || 0) + 1);
                 if (best === null || n.get(r) > n.get(best)) best = r;
@@ -323,7 +475,8 @@
                 state.set(s, step(state.get(prev) || null, prev, s));
             },
             dist,
-            brg: (p, k) => G.bearing(p, ms[k])
+            brg: brgMark,
+            gates
         };
     }
 
