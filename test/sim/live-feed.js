@@ -74,6 +74,7 @@ function parseArgs(argv) {
         else if (argv[i] === '--at') a.at = parseTime(argv[++i]);
         else if (argv[i] === '--tcp-port') a.tcpPort = Number(argv[++i]);
         else if (argv[i] === '--no-tags') a.tags = false;
+        else if (argv[i] === '--real') a.real = true;
         else if (argv[i] === '--start') a.start = parseTime(argv[++i]);
         else if (argv[i] === '--live') a.live = true;
         else if (argv[i] === '--self') a.selfContext = argv[++i];
@@ -81,6 +82,8 @@ function parseArgs(argv) {
         else if (argv[i] === '--tracker-file') a.trackerFile = argv[++i];
         else throw new Error(`unknown argument ${argv[i]}`); // a mistyped option is not ignored
     }
+    if (a.real && a.live) throw new Error('--real sends the log at its own times, once: not with --live');
+    if (a.real && !a.tags) throw new Error('--real needs the tag blocks (the server would stamp it all now)');
     return a;
 }
 
@@ -215,8 +218,10 @@ async function main() {
  * The log's sentences shifted so that the recorded time `at` (default: --hours after the
  * first sentence) is `now`: [{t, s}] with new times and sentences.
  */
-function shiftLog(lines, {at, hours = 0}, now) {
+function shiftLog(lines, {at, hours = 0, real = false}, now) {
     if (!lines.length) return {shiftMs: 0, out: []};
+    // --real: the recorded times, up to at (default the end).
+    if (real) return {shiftMs: 0, out: lines.filter((l) => at == null || l.t <= at)};
     const from = at ?? lines[0].t + hours * 3600e3;
     const shiftMs = Math.floor((now - from) / 1000) * 1000;
     return {shiftMs, out: lines.map((l) => ({t: l.t + shiftMs, s: retime(l.s, l.t, shiftMs)}))};
@@ -227,11 +232,18 @@ async function playLog(args) {
     const lines = readLog(args.log0183);
     const line = (x) => (args.tags === false ? x.s : tagged(x.s, x.t)) + '\r\n';
     if (!lines.length) throw new Error(`no NMEA 0183 sentences in ${args.log0183}`);
-    const {shiftMs, out} = shiftLog(lines, {at: args.at, hours: args.hoursSet ? args.hours : 0}, Date.now());
+    const {shiftMs, out} = shiftLog(
+        lines,
+        {at: args.at, hours: args.hoursSet ? args.hours : 0, real: !!args.real},
+        Date.now()
+    );
     const local = (t) => new Date(t).toLocaleString('en-AU', {hour12: false, timeZoneName: 'short'});
     console.log(`log: ${local(lines[0].t)} to ${local(lines.at(-1).t)}, ${lines.length} sentences`);
-    console.log(`recorded ${local(Date.now() - shiftMs)} is now`);
-    if (args.start != null) {
+    if (args.real) {
+        console.log(`at the recorded times, up to ${local(out.length ? out.at(-1).t : lines[0].t)}`);
+        if (args.start != null) console.log(`race start to set: ${new Date(args.start).toISOString()}`);
+    } else console.log(`recorded ${local(Date.now() - shiftMs)} is now`);
+    if (args.start != null && !args.real) {
         const h = Math.round((Date.now() - shiftMs - args.start) / 360e3) / 10;
         console.log(startLine(args.start + shiftMs, h));
     }
@@ -255,10 +267,11 @@ async function playLog(args) {
 
     // History to the first connection, as fast as it drains.
     let i = 0;
-    for (; i < out.length && out[i].t <= Date.now(); i++) {
+    const until = args.real ? Infinity : Date.now();
+    for (; i < out.length && out[i].t <= until; i++) {
         if (!c.write(line(out[i]))) await new Promise((resolve) => c.once('drain', resolve));
     }
-    console.log(`sent ${i} history sentences up to now`);
+    console.log(`sent ${i} history sentences${args.real ? '' : ' up to now'}`);
     if (!args.live) {
         c.end();
         server.close();
