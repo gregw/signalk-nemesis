@@ -100,12 +100,7 @@
     let exporting = false;
 
     function exportLabel() {
-        const v = ND.view;
-        const st = v && v.snap && v.snap.start;
-        const t = ND.nowT();
-        const m = st ? Math.floor((t - st.t) / 60e3) : null;
-        const at = m != null && m >= 0 ? `+${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}` : 'now';
-        return `Export review page to ${ND.model.viewT == null ? 'now' : at}`;
+        return `Export review page to ${ND.model.viewT == null ? 'now' : ND.fmtDayClock(ND.model.viewT)}`;
     }
 
     /*

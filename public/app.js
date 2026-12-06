@@ -610,6 +610,12 @@ const ND = (() => {
         const d = new Date(t);
         return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
     }
+    /** HH:MM local, with the weekday in front when t is not today. */
+    function fmtDayClock(t) {
+        const d = new Date(t);
+        const today = new Date().toDateString() === d.toDateString();
+        return (today ? '' : d.toLocaleDateString([], {weekday: 'short'}) + ' ') + fmtClock(t);
+    }
     function fmtElapsed(ms) {
         if (ms == null || !Number.isFinite(ms)) return '?';
         const m = Math.floor(Math.abs(ms) / 60000);
@@ -619,13 +625,14 @@ const ND = (() => {
     function renderTime() {
         const now = nowT();
         const start = M.snap && M.snap.start ? M.snap.start.t : null;
-        const rel = start != null ? '+' + fmtElapsed(now - start) : fmtClock(now);
-        $('timeBtnVal').textContent = rel + ' · ' + prefs.periodMin + 'm';
+        // The button: local time only (with the day when it is not today), and the period.
+        $('timeBtnVal').textContent = fmtDayClock(now) + ' · ' + prefs.periodMin + 'm';
         $('timeBtn').classList.toggle('past', M.viewT != null);
+        // The popup: the day and time, and the race time since the start.
         $('timeVal').textContent =
-            new Date(now).toLocaleString([], {weekday: 'short', hour: '2-digit', minute: '2-digit'}) +
-            (start != null ? '  (race +' + fmtElapsed(now - start) + ')' : '') +
-            (M.viewT == null ? '  live' : '');
+            new Date(now).toLocaleString([], {weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false}) +
+            (start != null ? ' · race +' + fmtElapsed(now - start) : '') +
+            (M.viewT == null ? ' · live' : '');
         $('periodVal').textContent = prefs.periodMin + ' min';
         // Slider: the server's history, oldest report to now, in minutes.
         const sl = $('timeSlider');
@@ -926,6 +933,7 @@ const ND = (() => {
             return source;
         },
         nowT,
+        fmtDayClock,
         REVIEW,
         get view() {
             return lastView;

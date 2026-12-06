@@ -346,14 +346,25 @@ test('time popup: look back an hour, then back to live', async () => {
     await page.click('#timeBtn');
     await page.locator('#timepop').waitFor({state: 'visible'});
     for (let i = 0; i < 6; i++) await page.click('#backBtn');
-    // Looking back: the race time of the view (no "ago"), the button marked as not live.
+    // Looking back: the local time of the view on the button, marked as not live; the
+    // race time in the popup, clear of the close button.
     await page.locator('#timeBtn.past').waitFor();
-    assert.match(await page.locator('#timeBtnVal').textContent(), /^\+5h0\d · \d+m$/);
+    const want = await page.evaluate(() => {
+        const d = new Date(ND.model.viewT);
+        const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+        const today = new Date().toDateString() === d.toDateString();
+        return (today ? '' : d.toLocaleDateString([], {weekday: 'short'}) + ' ') + hm;
+    });
+    assert.equal(await page.locator('#timeBtnVal').textContent(), want + ' · 60m');
+    assert.match(await page.locator('#timeVal').textContent(), / · race \+5h0\d$/);
+    const [tv, x] = await Promise.all(['#timeVal', '#timeClose'].map((s) => page.locator(s).boundingBox()));
+    assert.ok(tv.y >= x.y + x.height - 1 || tv.x + tv.width <= x.x, 'race time not under the close button');
     await waitFor(async () => (await page.evaluate(() => ND.model.tracksKey)).startsWith('at:'), 'history fetched');
     assert.ok((await page.locator('#blist .spk .dot').count()) > 5, 'charts drawn from history');
     await shot(page, 'tablet-history');
     await page.click('#liveBtn');
-    await page.locator('#timeBtnVal', {hasText: /^\+6h00 · 60m$/}).waitFor();
+    await page.locator('#timeVal', {hasText: / · race \+6h00 · live$/}).waitFor();
+    assert.match(await page.locator('#timeBtnVal').textContent(), /^(\w+ )?\d\d:\d\d · 60m$/);
     assert.equal(await page.evaluate(() => ND.model.viewT), null);
     await ctx.close();
 });
