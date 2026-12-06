@@ -110,6 +110,11 @@ test('pick the race, link from a suggestion, unlink, No AIS; state survives relo
     await page.locator('#cycaLoadMsg', {hasText: /^\d+ tracker fix(es)? loaded$/}).waitFor({timeout: 20000});
     assert.equal(await page.locator('#cycaLoad').isDisabled(), false);
     await shot(page, 'cyca-loaded');
+    const subs = await page.locator('#cycalist .cand-sub').allTextContents();
+    assert.ok(
+        subs.length > 5 && !subs.some((t) => t.includes('&')),
+        `no escaped entities: ${subs.find((t) => t.includes('&'))}`
+    );
     assert.deepEqual(errors, []);
     await ctx.close();
 });
