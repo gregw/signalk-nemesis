@@ -136,7 +136,8 @@
         const rec = row.recommended === c.mmsi;
         const what = [];
         if (c.distanceM != null) what.push(UNITS.fmt(UNITS.nm(c.distanceM), 2) + ' nm');
-        if (c.dSogMs != null) what.push(DRAW.signed(UNITS.kn(c.dSogMs), 1) + ' kn');
+        // DRAW.signed writes HTML (&minus;): turned back to text, as the whole line is escaped.
+        if (c.dSogMs != null) what.push(DRAW.signed(UNITS.kn(c.dSogMs), 1).replace('&minus;', '\u2212') + ' kn');
         if (c.sameName) what.push('same name');
         return `<button class="mapbtn cand${rec ? ' rec' : ''}" data-act="link" data-name="${esc(row.name)}" data-mmsi="${esc(c.mmsi)}" title="link to this AIS boat">${esc(c.name || c.mmsi)}<span class="cand-sub">${esc(what.join(', '))}</span></button>`;
     }
