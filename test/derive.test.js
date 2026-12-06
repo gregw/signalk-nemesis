@@ -133,6 +133,44 @@ test('course: an out-and-back past a mark both ways picks by leg heading (Tollga
     assert.equal(once.mark(home), 2);
 });
 
+test("course: a single report on a wobbly COG keeps its neighbours' mark (pickSeries)", () => {
+    // Out and back past Jervis, as above; a boat on the way back north of Tollgate.
+    const J = {lat: -35.074, lon: 150.8508, name: 'Jervis'};
+    const T = {lat: -35.7451, lon: 150.2626, name: 'Tollgate'};
+    const N = {lat: -33.8288, lon: 151.304, name: 'NorthHead'};
+    const c = D.makeCourse([J, T, J, N]);
+    // Northbound every 30 s at 7 kn; report 3 swings to COG 200, which alone picks Tollgate.
+    const step = (i, cog) => {
+        const q = geo.destination({lat: -35.6, lon: 150.4}, 40 * DEG, i * 30 * 7 * KN);
+        return at(i * 30e3, q.lat, q.lon, cog, 7);
+    };
+    const rs = [0, 1, 2, 3, 4, 5].map((i) => step(i, i === 3 ? 200 : 40));
+    assert.equal(c.mark(rs[3]), 1, 'on its own the wobble picks Tollgate, far back');
+    c.pickSeries(rs);
+    assert.deepEqual(
+        rs.map((r) => c.mark(r)),
+        [2, 2, 2, 2, 2, 2],
+        'the spike keeps the return Jervis'
+    );
+    // The newest report, with no next yet: judged against the previous one.
+    const c2 = D.makeCourse([J, T, J, N]);
+    const head = rs.slice(0, 4);
+    c2.pickSeries(head);
+    assert.equal(c2.mark(head[3]), 2);
+    // A real rounding is kept: DTF is continuous across it.
+    const rnd = D.makeCourse([J, T, J, N]);
+    const a = at(0, -35.745, 150.27, 220, 7); // just short of Tollgate, southbound
+    const b = at(60e3, -35.744, 150.258, 40, 7); // just round it, northbound
+    assert.deepEqual([rnd.mark(a), rnd.mark(b)], [1, 2]);
+    rnd.pickSeries([a, b]);
+    assert.deepEqual([rnd.mark(a), rnd.mark(b)], [1, 2], 'rounding unchanged');
+    // A lasting change (two or more reports agreeing) is not a spike.
+    const c3 = D.makeCourse([J, T, J, N]);
+    const turn = [0, 1, 2, 3, 4].map((i) => step(i, i >= 3 ? 200 : 40));
+    c3.pickSeries(turn);
+    assert.equal(c3.mark(turn[4]), 1, 'two agreeing reports stand');
+});
+
 test('upDir per frame', () => {
     const us = at(0, 0, 0, 45);
     assert.equal(D.upDir('north', us, WP), 0);

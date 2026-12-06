@@ -39,6 +39,9 @@
  + Boats: the Sort menu is gone; tap a heading to sort. Boat steps through name, SOG, COG
    and range, then each reversed; VMG and Lead sort by that column. A triangle marks the
    sort. Each other boat's row shows its range.
+ + Course: a single report whose wobbly COG picks a mark far back along the course (its
+   distance to finish jumping tens of nm and back) keeps its neighbours' mark, so one bad
+   report no longer spikes Lead and its chart scale.
  + Boats with Up = North: SOG (or delta SOG) in place of VMG, and lead along our COG at the
    time shown, which the Lead heading names.
  + TCF always works along the course from Setup, Course (Actual, and the VMC behind Expected),
