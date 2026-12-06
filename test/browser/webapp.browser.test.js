@@ -94,6 +94,24 @@ test('phone: loads live data, shows the fleet, layout fits', async () => {
     assert.match(await page.getAttribute('#helpLink', 'href'), /github\.com\/gregw\/signalk-nemesis\/wiki\//);
     assert.equal(await page.locator('.info, #fleetCount').count(), 0);
     assert.deepEqual(await page.locator('#bhead .bh-col b').allTextContents(), ['VMG', 'Lead']);
+    // The top bar is two lines on a phone: title and time, then Show, Up and Mode unlabelled.
+    const bar = await page.evaluate(() => {
+        const r = (s) => document.querySelector(s).getBoundingClientRect();
+        return {
+            top: r('.topbar'),
+            time: r('#timeBtn'),
+            name: r('.brand .name'),
+            sels: ['#showSel', '#upSel', '#modeSel'].map(r),
+            labels: document.querySelectorAll('.topbar .ctl-label').length
+        };
+    });
+    assert.equal(bar.labels, 0, 'no labels on the selectors');
+    assert.ok(Math.abs(bar.time.top - bar.name.top) < 20, 'time button beside the title');
+    const ys = bar.sels.map((r) => Math.round(r.top));
+    assert.ok(Math.max(...ys) - Math.min(...ys) < 4, `selectors on one line ${ys}`);
+    assert.ok(bar.sels[0].top > bar.time.bottom - 4, 'selectors under the title line');
+    assert.ok(bar.top.height < 100, `top bar height ${bar.top.height}`);
+    assert.equal(await page.locator('#upSel option:checked').textContent(), '↑ Waypoint');
     // Values reach the UI converted from SI: SOG in kn, COG in whole degrees.
     const other = await page.locator('#blist .brow[data-id]:not(.us)').first().textContent();
     assert.match(other, /\d+\.\dkn \d{3}°/);

@@ -3,6 +3,8 @@
    webapp. The 'Boats shown/total' count is gone, and the time button no longer says how
    long ago a past view is (it is marked as not live). The Boats headings are just VMG and
    Lead (Up says toward what). Our boat shows by its vessel name in place of "Us".
+ + A compact top bar: the title and the time button, then Show, Up and Mode without labels
+   (Up's choices read "↑ Course" and so on), two lines on a phone and one on a wide screen.
  + Fix: with our position, COG and SOG from NMEA 0183 (each sentence its own update, heading
    at 10 Hz), our own state often had a position but no COG or SOG: "Us" showed no speed,
    Geo pointed our hull north, and our VMG and the boats' Lead dropped out (Kanreki, Cabbage

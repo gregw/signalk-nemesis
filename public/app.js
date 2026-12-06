@@ -482,8 +482,8 @@ const ND = (() => {
             o.dataset.wpt = '1';
             el.appendChild(o);
         };
-        for (const n of names) add(n, 'WPT ' + n);
-        if (missing != null) add(missing, `WPT ${missing} (not found)`);
+        for (const n of names) add(n, '\u2191 WPT ' + n);
+        if (missing != null) add(missing, `\u2191 WPT ${missing} (not found)`);
         el.value = prefs.up;
     }
 

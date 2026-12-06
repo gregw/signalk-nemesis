@@ -46,21 +46,59 @@ button {
     font: inherit;
 }
 
-/* ---------- common bars ---------- */
-.topbar,
-.selbar {
-    display: flex;
+/* ---------- the top bar ---------- */
+/*
+ * One box: the title and the time button, then Show, Up and Mode (no labels: the values
+ * say what they are). On a wide screen all on one line.
+ */
+.topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+        'brand time'
+        'ctls ctls';
     align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
+    gap: 6px 10px;
     flex: 0 0 auto;
     padding: 8px 12px;
     background: #fff;
     border: 1px solid var(--line);
     border-radius: 8px;
 }
-.selbar {
-    padding: 6px 12px;
+.topbar .brand {
+    grid-area: brand;
+}
+.topbar .timebtn {
+    grid-area: time;
+}
+.topbar .ctls {
+    grid-area: ctls;
+    display: flex;
+    gap: 6px;
+    min-width: 0;
+}
+.topbar .ctls select {
+    flex: 1 1 0;
+    min-width: 0;
+    text-overflow: ellipsis;
+}
+@media (min-width: 900px) {
+    .topbar {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        grid-template-areas: 'brand ctls time';
+    }
+    .topbar .ctls {
+        justify-content: flex-end;
+    }
+    .topbar .ctls select {
+        flex: 0 1 auto;
+    }
+}
+/* No room for the whole title: just NEMESIS. */
+@media (max-width: 360px) {
+    .brand .name > span {
+        display: none;
+    }
 }
 .brand {
     display: flex;
@@ -131,11 +169,6 @@ select {
     border-radius: 6px;
     background: #fff;
     color: var(--ink);
-}
-/* Named waypoints can have long names: keep the Up control from widening the bar. */
-#upSel {
-    max-width: 12em;
-    text-overflow: ellipsis;
 }
 /* ---------- time popup ---------- */
 .timebtn {
@@ -726,10 +759,9 @@ svg .hi {
         padding: 5px;
         gap: 5px;
     }
-    .topbar,
-    .selbar {
+    .topbar {
         padding: 5px 9px;
-        gap: 6px;
+        gap: 5px 6px;
     }
     .brand .name {
         font-size: 16px;
