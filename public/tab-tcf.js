@@ -142,7 +142,9 @@
         // The mark of the Course tab's course each boat's latest report is sailing to.
         const next = (b) =>
             b.cur && view.course
-                ? `<span class="nx" title="next mark">&#8594; ${DRAW.esc(view.course.marks[view.course.mark(b.cur)].name || '?')}</span>`
+                ? view.course.finished(b.cur)
+                    ? '<span class="nx fin" title="finished">finished</span>'
+                    : `<span class="nx" title="next mark">&#8594; ${DRAW.esc(view.course.marks[view.course.mark(b.cur)].name || '?')}</span>`
                 : '';
         const scroll = list.scrollTop;
         list.innerHTML = rows

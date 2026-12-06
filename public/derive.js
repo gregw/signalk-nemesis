@@ -34,6 +34,8 @@
     const REACH_RATE_MS = 25;
     const REACH_SLACK_M = 1852;
     const ESCAPE_MS = 5 * 60e3;
+    // Holding the finish this close to its mark (from the leg before) counts as finished.
+    const FINISH_M = 926;
 
     /*
      * A target is what the Waypoint and Course frames measure progress toward:
@@ -75,7 +77,8 @@
         const legBrg = ms.map((m, k) => (k > 0 && G.distance(ms[k - 1], m) > SAME_M ? G.bearing(ms[k - 1], m) : null));
         const cosMax = Math.cos(LEG_MAX_OFF);
         const raw = new WeakMap(); // report -> its own pick (reports are immutable)
-        const dist = (p, k) => G.distance(p, ms[k]) + after[k];
+        // Distance to finish from p toward mark k; nothing left once finished.
+        const dist = (p, k) => (state.get(p)?.finished ? 0 : G.distance(p, ms[k]) + after[k]);
         function rawMark(p) {
             let k = raw.get(p);
             if (k !== undefined) return k;
@@ -123,15 +126,20 @@
          */
         function step(st, prev, s) {
             const r = rawMark(s);
-            if (!st) return {k: r, disT: null, finished: false, penult: r === last - 1};
-            let {k, disT, finished, penult} = st;
+            if (!st) return {k: r, disT: null, finished: false, finT: null, penult: r === last - 1};
+            let {k, disT, finished, finT, penult} = st;
             if (finished) k = last;
             else if (r === k) disT = null;
             else {
                 const reach =
                     G.distance(prev, ms[k]) <= (REACH_RATE_MS * Math.max(0, s.t - prev.t)) / 1000 + REACH_SLACK_M;
-                if (reach && k === last && penult) finished = true;
-                else if (reach) {
+                if (reach && k === last && penult) {
+                    // Over the line between prev and s: the time by distance to the finish mark.
+                    finished = true;
+                    const da = G.distance(prev, ms[last]);
+                    const db = G.distance(s, ms[last]);
+                    finT = Math.round(prev.t + ((s.t - prev.t) * da) / Math.max(1, da + db));
+                } else if (reach) {
                     k = r;
                     disT = null;
                 } else {
@@ -143,7 +151,17 @@
                 }
             }
             if (last > 0 && k === last - 1) penult = true;
-            return {k, disT, finished, penult};
+            // Within FINISH_M of the finish mark, sailing for it from the leg before: finished
+            // (a tracker stops reporting at the line), at the time it would take to get there.
+            if (!finished && last > 0 && k === last && penult) {
+                const d = G.distance(s, ms[last]);
+                if (d <= FINISH_M) {
+                    finished = true;
+                    const v = fin(s.sogMs) && s.sogMs > 0.5 ? s.sogMs : null;
+                    finT = s.t + (v ? Math.min(600e3, (d / v) * 1000) : 0);
+                }
+            }
+            return {k, disT, finished, finT, penult};
         }
         return {
             isCourse: true,
@@ -154,6 +172,29 @@
             mark(p) {
                 const st = state.get(p);
                 return st ? st.k : rawMark(p);
+            },
+            /** Whether the boat had finished at report p (pickSeries / pickAfter / setFinished). */
+            finished(p) {
+                const st = state.get(p);
+                return !!(st && st.finished);
+            },
+            /** When the boat finished, as of report p; null if not (yet). */
+            finishT(p) {
+                const st = state.get(p);
+                return st && st.finished ? st.finT : null;
+            },
+            /** Every report of a series at or after finishT is finished (the plugin's finish time). */
+            setFinished(series, finishT) {
+                if (finishT == null) return;
+                for (let i = indexAtOrBefore(series, finishT - 1) + 1; i < series.length; i++) {
+                    const st = state.get(series[i]);
+                    state.set(series[i], {
+                        ...(st || {disT: null, penult: true}),
+                        k: last,
+                        finished: true,
+                        finT: finishT
+                    });
+                }
             },
             /*
              * Picks along one boat's series (sorted by t), each report after the one before
@@ -247,6 +288,7 @@
     function vmc(prev, cur, wp, maxGapMs, h) {
         const T = target(wp);
         if (!prev || !cur || !T) return null;
+        if (T.finished && T.finished(cur)) return null; // no VMC after the finish
         const dtMs = cur.t - prev.t;
         if (!(dtMs > 0) || dtMs > maxGapMs) return null;
         const k = h ?? T.mark(cur);
@@ -262,6 +304,7 @@
     function vmcInstant(s, wp) {
         const T = target(wp);
         if (!s || !T || !fin(s.sogMs) || !fin(s.cogRad)) return null;
+        if (T.finished && T.finished(s)) return null;
         return s.sogMs * Math.cos(s.cogRad - T.brg(s, T.mark(s)));
     }
 
@@ -368,9 +411,12 @@
     function lead(s, u, frame, wp) {
         if (!s || !u) return null;
         if (toward(frame)) {
-            // Each boat's own distance to go (for a course: from its own next mark).
+            // Each boat's own distance to go (for a course: from its own next mark). Both
+            // finished: distance no longer tells them apart, so no lead (decided 2026-12-06).
             const T = target(wp);
-            return T ? T.dist(u, T.mark(u)) - T.dist(s, T.mark(s)) : null;
+            if (!T) return null;
+            if (T.finished && T.finished(u) && T.finished(s)) return null;
+            return T.dist(u, T.mark(u)) - T.dist(s, T.mark(s));
         }
         const d = G.displacement(u, s);
         if (frame === 'north') return d.n;
@@ -417,7 +463,9 @@
     function vmcOver(series, t, wp, windowMs, maxGapMs) {
         const T = target(wp);
         if (!T || !series || !series.length) return null;
-        const j = indexAtOrBefore(series, t);
+        let j = indexAtOrBefore(series, t);
+        // Up to a finish: the latest report still racing (a finished one has no VMC).
+        if (T.finished) while (j >= 0 && T.finished(series[j])) j--;
         if (j < 0 || t - series[j].t > maxGapMs) return null;
         let i = indexAtOrBefore(series, t - windowMs);
         if (i < 0) i = 0;
@@ -464,10 +512,17 @@
         else if (s.t <= startT) out.reason = 'before start';
         else if (!wp) out.reason = 'no waypoint';
         else {
+            // Each VMG up to that boat's own finish; the elapsed time stops growing once both
+            // have finished (decided 2026-12-06), at the later finish.
+            const T = target(wp);
+            const fb = T.finishT ? T.finishT(s) : null;
+            const fu = T.finishT ? T.finishT(u) : null;
+            const endT = fb != null && fu != null ? Math.min(s.t, Math.max(fb, fu)) : s.t;
             const owesUs = tcfBoat > tcfUs;
-            const vUs = owesUs ? vmcOver(usSeries, s.t, wp, vmgMs, maxGapMs) : null;
-            const vBoat = tcfBoat < tcfUs ? vmcOver(series, s.t, wp, vmgMs, maxGapMs) : null;
-            out.should = should(s.t - startT, tcfUs, tcfBoat, vUs, vBoat);
+            const vUs = owesUs ? vmcOver(usSeries, fu != null ? Math.min(s.t, fu) : s.t, wp, vmgMs, maxGapMs) : null;
+            const vBoat =
+                tcfBoat < tcfUs ? vmcOver(series, fb != null ? Math.min(s.t, fb) : s.t, wp, vmgMs, maxGapMs) : null;
+            out.should = should(endT - startT, tcfUs, tcfBoat, vUs, vBoat);
             if (out.should == null) out.reason = owesUs ? 'no VMG (ours)' : 'no VMG (theirs)';
         }
         if (out.should != null && out.actual != null) out.net = out.actual - out.should;

@@ -1109,3 +1109,7 @@ svg .hi {
     font-weight: 400;
     color: var(--steel-lt);
 }
+.nx.fin {
+    color: var(--accent);
+    font-weight: 600;
+}

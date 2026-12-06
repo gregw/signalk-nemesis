@@ -877,6 +877,62 @@ test('Boats: the Boat column is 103 px (91 on a phone), headings in line with th
     }
 });
 
+test('finished: a course whose finish we passed half an hour ago; finished boats read so', async () => {
+    const saved = (await snapshot()).course.map(({name, waypointId, lat, lon}) =>
+        waypointId ? {name, waypointId} : {name, lat, lon}
+    );
+    // Our own track: the mark where we were 3 h ago, the finish where we were 30 min ago.
+    const now = (await snapshot()).now;
+    const tr = (await srv.app.call('GET', '/signalk/v1/api/nemesis/tracks', {query: {periodS: String(4 * 3600)}})).body;
+    const near = (t) => tr.own.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a));
+    const A = near(now - 3 * 3600e3);
+    const F = near(now - 30 * 60e3);
+    assert.equal(
+        (
+            await srv.app.put(PUT_PATHS.setCourse, {
+                marks: [
+                    {name: 'Top', lat: A.lat, lon: A.lon},
+                    {name: 'Line', lat: F.lat, lon: F.lon}
+                ]
+            })
+        ).status,
+        200
+    );
+    const {ctx, page, errors} = await open(TABLET);
+    try {
+        // The plugin records our finish, about 30 min ago, and the boats that crossed it.
+        await waitFor(async () => (await snapshot()).ownFinishT != null, 'our finish', 8000);
+        const snap = await snapshot();
+        assert.ok(Math.abs(snap.ownFinishT - F.t) < 3 * 60e3, `our finish ${(snap.ownFinishT - F.t) / 60e3} min off`);
+        const done = snap.boats.filter((b) => b.finishT != null);
+        assert.ok(done.length > 0, 'some boats finished');
+        await page.selectOption('#upSel', 'course');
+        await tab(page, 'boats');
+        await page.locator('#blist .brow.us .nx.fin', {hasText: 'finished'}).waitFor();
+        // A finished boat against finished us: no lead.
+        const b = done.find((x) => x.current) || done[0];
+        const row = page.locator(`#blist .brow[data-id="${b.id}"]`);
+        assert.equal(await row.count(), 1, `${b.name} listed`);
+        {
+            await row.locator('.nx.fin').waitFor();
+            const v = await page.evaluate((id) => {
+                const view = ND.view;
+                const bb = view.all.find((x) => x.id === id);
+                return DERIVE.lead(bb.cur, view.usAt(bb.cur.t), 'course', view.course);
+            }, b.id);
+            assert.equal(v, null, 'both finished: no lead');
+        }
+        // TCF: our distance to finish is nothing.
+        await tab(page, 'tcf');
+        assert.equal((await page.locator('#tcflist .brow.us .dtg').textContent()).trim(), '0.0');
+        await shot(page, 'tablet-tcf-finished');
+        assert.deepEqual(errors, []);
+    } finally {
+        await ctx.close();
+        assert.equal((await srv.app.put(PUT_PATHS.setCourse, {marks: saved})).status, 200);
+    }
+});
+
 test('an old Relative mode setting carries over as delta VMG', async () => {
     const ctx = await browser.newContext(TABLET);
     await ctx.addInitScript(() => {
