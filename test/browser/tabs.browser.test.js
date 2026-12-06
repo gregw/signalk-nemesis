@@ -83,6 +83,7 @@ async function noPageScroll(page) {
     assert.ok(m.sh <= m.vh + 1, `no vertical page scroll (${m.sh} > ${m.vh})`);
 }
 
+const ND_OWN = 'self'; // ND.OWN_ID
 const num = (s) => Number(String(s).replace('−', '-').replace('+', ''));
 
 test('every tab renders on phone and tablet, without errors or page scroll', async () => {
@@ -343,6 +344,26 @@ test('vectors: tapping a boat selects it, draws its velocity shafts, popup insid
     assert.match(await page.locator('#tip').textContent(), /SOG \d+\.\dkn/);
     assert.ok((await page.locator('#polar line[stroke-dasharray]').count()) > 0, 'velocity shafts');
     await shot(page, 'phone-vectors-selected');
+    // Another boat selected: only it and us, ours at its report times.
+    const other = await page.evaluate(
+        () => ND.view.visible.find((b) => !b.isUs && b.cur && ND.view.visible.length > 3).id
+    );
+    await page.evaluate((id) => ND.select(id), other);
+    await page.waitForTimeout(POLL);
+    const d = await page.evaluate(() => ND.tabs.vectors.drawn());
+    assert.deepEqual(d.map((x) => x.id).sort(), [ND_OWN, other].sort(), JSON.stringify(d.map((x) => x.id)));
+    const theirs = d.find((x) => x.id === other).ts;
+    const ours = d.find((x) => x.id === ND_OWN).ts;
+    assert.ok(theirs.length > 2 && ours.length > 2);
+    assert.ok(
+        ours.every((t) => theirs.includes(t)),
+        'ours only at its report times'
+    );
+    await shot(page, 'phone-vectors-selected-other');
+    // Us selected: every boat again.
+    await page.evaluate((id) => ND.select(id), ND_OWN);
+    await page.waitForTimeout(POLL);
+    assert.ok((await page.evaluate(() => ND.tabs.vectors.drawn().length)) > 3, 'us selected: all boats');
     // Tapping empty space clears the selection.
     const box = await page.locator('#polar').boundingBox();
     await page.touchscreen.tap(box.x + 5, box.y + 5);
