@@ -6,8 +6,9 @@
  * report, and Net (the TCF corrected lead) as a strip chart over the period like the
  * Boats tab, so a boat whose latest report is a little old still shows its trend.
  * Sorted by tapping a heading, by default the latest Net.
- * Also how Should is worked out (time owed, at a smoothed VMG to the waypoint); the race
- * start is set on Setup > Course.
+ * Always toward the course from Setup > Course (each boat's own next mark, then along the
+ * later marks), whatever Up is (decided 2026-12-06): Should is time owed at a smoothed VMC
+ * along it, Actual the lead along it. The race start is set on Setup > Course too.
  * Inputs are never re-rendered while focused (prototype lesson).
  */
 (() => {
@@ -25,7 +26,13 @@
     // Only a problem is shown: why Should is missing (no start time, or a reason from derive).
     function renderErr(view, reason) {
         const st = view.snap && view.snap.start;
-        const why = !st ? 'no start time: set it on Setup, Course' : reason ? `Should: ${reason}` : '';
+        const why = !st
+            ? 'no start time: set it on Setup, Course'
+            : !view.course
+              ? 'no course: set it on Setup, Course'
+              : reason
+                ? `Should: ${reason}`
+                : '';
         $('tcfErr').textContent = why;
         $('tcfErr').classList.toggle('hidden', !why);
     }
@@ -79,10 +86,10 @@
             DERIVE.tcfRow({
                 s,
                 u: s ? view.usAt(s.t) : null,
-                frame: view.frame,
+                frame: 'course',
                 series: b.series,
                 usSeries: view.usSeries,
-                wp: view.wp,
+                wp: view.course,
                 startT,
                 tcfUs: us.tcf,
                 tcfBoat: b.tcf,
