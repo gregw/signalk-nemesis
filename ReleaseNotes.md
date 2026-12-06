@@ -1,4 +1,11 @@
-## Unreleased
+## 1.0.0 Raced offshore: own state fixed, a reworked webapp, full tracks and automatic TCFs
+ + Fix: with our position, COG and SOG from NMEA 0183 (each sentence its own update, heading
+   at 10 Hz), our own state often had a position but no COG or SOG: "Us" showed no speed,
+   Geo pointed our hull north, and our VMG and the boats' Lead dropped out (Kanreki, Cabbage
+   Tree 2026, with the Zeus as the only source). Each own sample now carries the latest COG,
+   SOG and heading received in the last 5 s.
+ + Development: `live-feed.js --log0183` plays a signalk-server raw NMEA 0183 log as the
+   boat's TCP feed, history first then in real time (wiki Development).
  + The (i) help buttons are gone: the **?** beside the title opens the wiki page Using the
    webapp. The 'Boats shown/total' count is gone, and the time button no longer says how
    long ago a past view is (it is marked as not live). The Boats headings are just VMG and
@@ -30,11 +37,6 @@
  + The selected CYCA race's start is used when there is neither a manual start nor
    signalk-racer's. The CYCA feed gives one start per race, not per division (checked on
    the 2026 Cabbage Tree race): set a divisional start by hand on Setup, Course.
- + Fix: with our position, COG and SOG from NMEA 0183 (each sentence its own update, heading
-   at 10 Hz), our own state often had a position but no COG or SOG: "Us" showed no speed,
-   Geo pointed our hull north, and our VMG and the boats' Lead dropped out (Kanreki, Cabbage
-   Tree 2026, with the Zeus as the only source). Each own sample now carries the latest COG,
-   SOG and heading received in the last 5 s.
 
 ## 0.4.0 Handicaps from CYCA, tracker and AIS told apart
  + TCF tab: 'IRC TCFs from CYCA' sets every boat's TCF from the selected CYCA race's IRC
