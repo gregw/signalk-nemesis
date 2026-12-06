@@ -357,7 +357,7 @@ test('vectors: tapping a boat selects it, draws its velocity shafts, popup insid
     const tip = await page.locator('#tip').boundingBox();
     assert.ok(tip.x >= 0 && tip.y >= 0 && tip.x + tip.width <= 390 && tip.y + tip.height <= 844, 'tip in viewport');
     assert.match(await page.locator('#tip').textContent(), /SOG \d+\.\dkn/);
-    assert.ok((await page.locator('#polar line[stroke-dasharray]').count()) > 0, 'velocity shafts');
+    assert.ok((await page.locator('#polar > g > line[stroke-dasharray]').count()) > 0, 'velocity shafts');
     await shot(page, 'phone-vectors-selected');
     // Another boat selected: only it and us, ours at its report times.
     const other = await page.evaluate(
@@ -383,7 +383,7 @@ test('vectors: tapping a boat selects it, draws its velocity shafts, popup insid
     const box = await page.locator('#polar').boundingBox();
     await page.touchscreen.tap(box.x + 5, box.y + 5);
     await page.locator('#tip').waitFor({state: 'hidden'});
-    assert.equal(await page.locator('#polar line[stroke-dasharray]').count(), 0);
+    assert.equal(await page.locator('#polar > g > line[stroke-dasharray]').count(), 0);
     await ctx.close();
 });
 

@@ -206,9 +206,7 @@ async function vecLadder(page) {
 
 test('Vectors: the Wind box draws rungs across the wind in kn toward it; level with Up = Upwind', async () => {
     const {ctx, page, errors} = await open(srv, {tab: 'vectors', up: 'upwind'});
-    assert.equal(await page.locator('#velWindChk').isChecked(), false, 'off by default');
-    assert.equal((await vecLadder(page)).rs.length, 0);
-    await page.locator('#velWindLbl').tap();
+    assert.equal(await page.locator('#velWindChk').isChecked(), true, 'on by default');
     await page.waitForFunction(() => document.querySelectorAll('#polar .ladder line').length > 2);
     const {rs, labels, oY} = await vecLadder(page);
     for (const l of rs) assert.ok(Math.abs(l.y1 - l.y2) < 0.2, `level: ${JSON.stringify(l)}`);
@@ -234,7 +232,11 @@ test('Vectors: the Wind box draws rungs across the wind in kn toward it; level w
     }
     await page.reload();
     await page.locator('#conn', {hasText: 'live'}).waitFor();
-    assert.equal(await page.locator('#velWindChk').isChecked(), true, 'remembered');
+    await page.locator('#velWindLbl').tap();
+    await page.waitForFunction(() => !document.querySelector('#polar .ladder'));
+    await page.reload();
+    await page.locator('#conn', {hasText: 'live'}).waitFor();
+    assert.equal(await page.locator('#velWindChk').isChecked(), false, 'unticked: remembered');
     assert.deepEqual(errors, []);
     await ctx.close();
 });
