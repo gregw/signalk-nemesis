@@ -1,7 +1,7 @@
 'use strict';
 /* global ND, DERIVE, DRAW */
 /*
- * Geo tab: Web Mercator map rotated so Up is at the top, with the waypoint marker,
+ * Chart tab (id geo, named Geo until 2026-12-06): Web Mercator map rotated so Up is at the top, with the waypoint marker,
  * age-tapered tails over the period, and thin full tracks back to the race start (ours and
  * the selected boat's). Absolute: pan and zoom freely; it follows us until the first pan or
  * zoom, and Fit re-frames (and follows again). Relative: centred on us, fitted to every
@@ -485,7 +485,7 @@
             o += `<text x="${W - 4}" y="${H - 5}" text-anchor="end" font-family="${FONT}" font-size="8" fill="#8090a0">${ATTR[ND.prefs.base]}</text>`;
         $('mapoverlay').innerHTML = o;
         $('mapLine').innerHTML =
-            `<b>Geographic</b> &middot; ${DRAW.esc(view.upName)} up` +
+            `<b>Chart</b> &middot; ${DRAW.esc(view.upName)} up` +
             (view.up == null && view.frame !== 'north' ? ' (unknown: north up)' : '') +
             ` &middot; ${view.mode === 'rel' ? 'fit all' : 'z' + zoom.toFixed(1)}` +
             (anyTracker ? ' &middot; ' + DRAW.TRACKER_KEY : '');
