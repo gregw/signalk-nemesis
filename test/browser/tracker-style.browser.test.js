@@ -205,7 +205,7 @@ test('Vectors, Up = COG, Absolute: our newest hull is on the vertical axis', asy
     }
 });
 
-test('TCF tab: IRC TCFs from CYCA, confirmed, set on our boat and the fleet', async () => {
+test('IRC TCFs from CYCA: set automatically on boats at 1.000; Reset sets them all, after a confirm', async () => {
     const ctx = await browser.newContext(TABLET);
     const page = await ctx.newPage();
     const errors = [];
@@ -214,25 +214,34 @@ test('TCF tab: IRC TCFs from CYCA, confirmed, set on our boat and the fleet', as
     await page.locator('#conn', {hasText: 'live'}).waitFor();
     await page.selectOption('#showSel', 'all');
     await page.click('#tabbar button[data-tab="tcf"]');
+    assert.equal(await page.locator('#tcfCyca').count(), 1, 'one Reset button');
+    assert.equal(await page.locator('#pane-tcf #tcfCyca').count(), 0, 'not on TCF');
+    const tcf = (id) => page.locator(`#tcflist .tcfin[data-id="${id}"]`).inputValue();
+    // Set by the plugin once the race is picked (the replay starts with it picked).
+    await page.waitForFunction(() => document.querySelector('#tcflist .tcfin[data-id="self"]')?.value === '1.107');
+    assert.equal(await tcf('cyca:19079'), '1.369', 'Smuggler, on its CYCA boat');
+    assert.equal(await tcf('500019102'), '1.264', 'BACK 2 BLACK, on its AIS boat of the same name');
+    assert.equal(await tcf('503098600'), '1.095', 'Ragtime, on its AIS boat (named Ragtime)');
+    // One changed by hand, then Reset on Setup > CYCA puts it back.
+    assert.equal((await srv.app.put(PUT_PATHS.setTcf, {id: 'self', tcf: 1.2})).status, 200);
+    await page.click('#tabbar button[data-tab="setup"]');
+    await page.click('#subbar button[data-tab="cyca"]');
+    await page.locator('#cycaTcfs', {hasText: /IRC TCFs set from the results/}).waitFor();
+    await page.waitForFunction(() => ND.model.snap && ND.model.snap.tcfUs === 1.2);
     const btn = page.locator('#tcfCyca');
-    await btn.waitFor({state: 'visible'});
     const asked = [];
     page.once('dialog', (d) => {
         asked.push(d.message());
         d.accept();
     });
     await btn.click();
-    const tcf = (id) => page.locator(`#tcflist .tcfin[data-id="${id}"]`).inputValue();
-    await page.waitForFunction(() => document.querySelector('#tcflist .tcfin[data-id="self"]')?.value === '1.107');
-    assert.match(asked[0], /^Set 23 IRC TCFs from the CYCA results\? \d+ change\./);
-    assert.match(asked[0], /Ours \(Kanreki\): 1\.000 → 1\.107\./);
-    assert.equal(await tcf('cyca:19079'), '1.369', 'Smuggler, on its CYCA boat');
-    assert.equal(await tcf('500019102'), '1.264', 'BACK 2 BLACK, on its AIS boat of the same name');
-    assert.equal(await tcf('503098600'), '1.095', 'Ragtime, on its AIS boat (named Ragtime)');
-    if (SHOT_DIR) await page.screenshot({path: path.join(SHOT_DIR, 'tcf-cyca.png')});
+    await page.waitForFunction(() => ND.model.snap && ND.model.snap.tcfUs === 1.107);
+    assert.match(asked[0], /^Reset all 23 IRC TCFs from the CYCA results, those set by hand too\? 1 change\./);
+    assert.match(asked[0], /Ours \(Kanreki\): 1\.200 → 1\.107\./);
+    if (SHOT_DIR) await page.screenshot({path: path.join(SHOT_DIR, 'cyca-tcfs.png')});
     // Off when no CYCA race is picked.
     assert.equal((await srv.app.put(PUT_PATHS.setCycaRace, {raceId: null})).status, 200);
-    await btn.waitFor({state: 'hidden'});
+    await page.locator('#cycaTcfBar').waitFor({state: 'hidden'});
     assert.deepEqual(errors, []);
     await ctx.close();
 });

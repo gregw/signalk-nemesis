@@ -71,9 +71,6 @@
     function render(view, force) {
         if (!force && focusedInput()) return;
         renderMethod(view);
-        // IRC TCFs from CYCA, offered while a CYCA race (or a recording of one) is selected.
-        const cyca = view.snap && view.snap.cyca;
-        $('tcfCyca').classList.toggle('hidden', !(cyca && cyca.raceId != null));
         const list = $('tcflist');
         if (!view.snap) {
             $('tcfhead').innerHTML = '';
@@ -174,45 +171,6 @@
         list.scrollTop = scroll;
     }
 
-    /** The confirm text for TCFs from CYCA: how many, how many change, ours, and the unlinked. */
-    function cycaPrompt(r) {
-        const f = (v) => v.toFixed(3);
-        const changes = r.rows.filter((x) => x.tcf !== x.current);
-        const us = r.rows.find((x) => x.ids[0] === ND.OWN_ID);
-        const unlinked = r.rows.filter((x) => x.ids.length === 1 && x.ids[0].startsWith('cyca:')).length;
-        return (
-            `Set ${r.rows.length} ${r.category.name} TCFs from the CYCA results? ${changes.length} change.` +
-            (us ? `\nOurs (${us.name}): ${f(us.current)} \u2192 ${f(us.tcf)}.` : '\nOurs is not in it.') +
-            (unlinked
-                ? `\n${unlinked} with no AIS boat linked or of the same name get it on their CYCA boat only (link them on the CYCA tab to have it on the AIS boat).`
-                : '')
-        );
-    }
-
-    async function loadCyca() {
-        const btn = $('tcfCyca');
-        btn.disabled = true;
-        try {
-            let r;
-            try {
-                r = await ND.api.get('/cyca/tcfs');
-            } catch (e) {
-                return alert('IRC TCFs from CYCA: ' + (e.status === 502 ? 'the CYCA feed did not answer' : e.message));
-            }
-            if (!r.rows.length) return alert(`No ${r.category.name} TCFs in the CYCA results yet.`);
-            if (!confirm(cycaPrompt(r))) return;
-            const res = await ND.api.put('setTcfs', {
-                tcfs: Object.fromEntries(r.rows.flatMap((x) => x.ids.map((id) => [id, x.tcf])))
-            });
-            if (res && res.statusCode && res.statusCode !== 200) throw new Error(res.message || 'refused');
-        } catch (e) {
-            alert('Set TCFs failed: ' + (e.status === 401 || e.status === 403 ? 'login needed' : e.message));
-        } finally {
-            btn.disabled = false;
-            ND.refresh();
-        }
-    }
-
     function init() {
         $('tcfhead').addEventListener('click', (e) => {
             const h = e.target.closest('[data-sort]');
@@ -233,7 +191,6 @@
             const s = e.target.closest('[data-sel]');
             if (s) ND.select(s.dataset.sel, e.clientX, e.clientY);
         });
-        $('tcfCyca').addEventListener('click', loadCyca);
     }
 
     ND.tabs.tcf = {init, render};

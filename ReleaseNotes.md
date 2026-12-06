@@ -24,6 +24,12 @@
  + Setup, the ⚙ tab, holds what is set up before a race, apart from the tabs used while
    racing: Course (with the race start, moved from TCF), CYCA, and Data (Stale after,
    Clear history and Clear all TCFs). The time popup keeps only Time and Period.
+ + IRC TCFs from CYCA are set automatically when a race is picked, on every boat still at
+   1.000 (TCFs set by hand are kept), trying again every 10 minutes until the results list
+   them, once per race. "Reset TCFs from CYCA" on Setup, CYCA sets them all, after a confirm.
+ + The selected CYCA race's start is used when there is neither a manual start nor
+   signalk-racer's. The CYCA feed gives one start per race, not per division (checked on
+   the 2026 Cabbage Tree race): set a divisional start by hand on Setup, Course.
  + Fix: with our position, COG and SOG from NMEA 0183 (each sentence its own update, heading
    at 10 Hz), our own state often had a position but no COG or SOG: "Us" showed no speed,
    Geo pointed our hull north, and our VMG and the boats' Lead dropped out (Kanreki, Cabbage

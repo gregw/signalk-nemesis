@@ -31,6 +31,7 @@ const {WaypointSource} = require('./lib/waypoint');
 const {UserState, validTcf} = require('./lib/user-state');
 const {buildSnapshot, buildTracks, OWN_ID} = require('./lib/snapshot');
 const {fetchTcfs} = require('./lib/cyca-handicap');
+const {AutoTcfs} = require('./lib/cyca-auto-tcf');
 const {StartTime, RacerStartAdapter} = require('./lib/start-time');
 const {Journal} = require('./lib/journal');
 const {CycaState} = require('./lib/cyca-state');
@@ -253,7 +254,9 @@ module.exports = function (app, deps = {}) {
         const startTime = new StartTime({
             dataDir: app.getDataDirPath(),
             maxRaceMs: cfg.maxRaceHours * 3600e3,
-            onError: (e) => app.error(`Saving start time failed: ${e.message}`)
+            onError: (e) => app.error(`Saving start time failed: ${e.message}`),
+            // The selected CYCA race's start, after a manual one and signalk-racer's.
+            cyca: () => (state && state.startTime === startTime ? cycaStartOf(state) : null)
         });
         const racerStart = new RacerStartAdapter(app, startTime);
         // The course is set on the webapp's Course tab; until then, the old waypointNames.
@@ -332,8 +335,21 @@ module.exports = function (app, deps = {}) {
         racerStart.start();
         state.waypoints.start();
         // A recorded race is only served once its file is read.
+        // IRC TCFs from the CYCA results, set once for each race picked (on boats at 1.000).
+        const mine0 = state;
+        state.autoTcfs = new AutoTcfs({
+            getTcfs: () => cycaTcfs(mine0),
+            apply: (t) => userState.setTcfs(t),
+            tcfOf: (id) => userState.tcfOf(id),
+            isDone: (id) => cycaState.isTcfsDone(id),
+            markDone: (id) => cycaState.markTcfsDone(id),
+            onError: (e) => app.error(`IRC TCFs from CYCA: ${e.message}`)
+        });
         recorded.scan().then(() => {
-            if (state && state.cyca === cyca) cyca.setRace(cycaState.raceId);
+            if (state && state.cyca === cyca) {
+                cyca.setRace(cycaState.raceId);
+                state.autoTcfs.setRace(cycaState.raceId);
+            }
         });
         // A selected recorded race's file is checked every 5 s: a new replay run is picked
         // up at once, not at the next 10 minute poll.
@@ -398,7 +414,15 @@ module.exports = function (app, deps = {}) {
         }
         if (state.thinTimer) clearInterval(state.thinTimer);
         if (state.recordedTimer) clearInterval(state.recordedTimer);
-        for (const a of [state.ownAdapter, state.wind, state.racerStart, state.waypoints, state.cyca, state.journal]) {
+        for (const a of [
+            state.ownAdapter,
+            state.wind,
+            state.racerStart,
+            state.waypoints,
+            state.cyca,
+            state.autoTcfs,
+            state.journal
+        ]) {
             try {
                 a.stop();
             } catch (e) {
@@ -450,7 +474,11 @@ module.exports = function (app, deps = {}) {
                     return complete(400, 'value must be {raceId: integer|null}');
                 state.cyca.setRace(value.raceId);
                 state.backfillPlanner.reset();
-                return state.cycaState.setRace(value.raceId).then(() => complete(200, 'OK'));
+                const s = state;
+                return state.cycaState.setRace(value.raceId).then(() => {
+                    if (state === s) s.autoTcfs.setRace(s.cycaState.raceId);
+                    return complete(200, 'OK');
+                });
             })
         );
         // value {name: CYCA boat name, mmsi: string} links it (kept across races); mmsi null unlinks.
@@ -863,8 +891,18 @@ module.exports = function (app, deps = {}) {
                 s.cycaRaces.byId(s.cycaState.raceId) ||
                 s.recorded.listings().find((r) => r.raceId === s.cycaState.raceId) ||
                 null,
-            needsAction: cycaMapping(s, now).needsAction
+            needsAction: cycaMapping(s, now).needsAction,
+            tcfs: s.autoTcfs ? s.autoTcfs.toJSON() : null
         };
+    }
+
+    /** The selected CYCA race's start (epoch ms) or null: from its race detail, else its listing. */
+    function cycaStartOf(s) {
+        const id = s.cycaState.raceId;
+        if (id === null) return null;
+        if (s.cyca.raceId === id && s.cyca.race && Number.isFinite(s.cyca.race.startT)) return s.cyca.race.startT;
+        const l = s.cycaRaces.byId(id) || s.recorded.listings().find((r) => r.raceId === id);
+        return l && Number.isFinite(l.startT) ? l.startT : null;
     }
 
     return plugin;

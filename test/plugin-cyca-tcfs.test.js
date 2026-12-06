@@ -21,7 +21,13 @@ test('IRC TCFs from CYCA: previewed on the right boats, then set in one go', asy
     const dataDir = tmpdir();
     fs.writeFileSync(
         path.join(dataDir, 'cyca-state.json'),
-        JSON.stringify({version: 1, raceId: recordedId('tollgate'), links: {ragtime: '503098600'}})
+        // tcfsDone: set by hand here, not automatically on picking the race (next test).
+        JSON.stringify({
+            version: 1,
+            raceId: recordedId('tollgate'),
+            links: {ragtime: '503098600'},
+            tcfsDone: [recordedId('tollgate')]
+        })
     );
     const fetch = handicapFeed();
     const {app, plugin} = await replayTo(1, {
@@ -69,4 +75,103 @@ test('IRC TCFs from CYCA: previewed on the right boats, then set in one go', asy
     // No race picked.
     assert.equal((await app.put(PUT_PATHS.setCycaRace, {raceId: null})).status, 200);
     assert.equal((await app.call('GET', API + '/cyca/tcfs')).status, 409);
+});
+
+async function until(f, what, ms = 5000) {
+    const end = Date.now() + ms;
+    for (;;) {
+        const v = await f();
+        if (v) return v;
+        if (Date.now() > end) assert.fail('timed out waiting for ' + what);
+        await new Promise((r) => setTimeout(r, 20));
+    }
+}
+
+test('IRC TCFs from CYCA set automatically on picking the race: only boats at 1.000, once per race', async (t) => {
+    const dataDir = tmpdir();
+    fs.writeFileSync(
+        path.join(dataDir, 'cyca-state.json'),
+        JSON.stringify({version: 1, raceId: null, links: {ragtime: '503098600'}})
+    );
+    fs.writeFileSync(path.join(dataDir, 'nemesis-state.json'), JSON.stringify({version: 1, tcf: {500019079: 1.5}}));
+    const fetch = handicapFeed();
+    const {app, plugin} = await replayTo(1, {
+        race: 'tollgate2026',
+        recorded: 'tollgate',
+        dataDir,
+        selfName: 'Kanreki',
+        fetch
+    });
+    t.after(() => plugin.stop());
+    await plugin.ready;
+    const snap = async () => (await app.call('GET', API + '/snapshot')).body;
+    assert.equal((await snap()).tcfUs, 1);
+    assert.equal((await app.put(PUT_PATHS.setCycaRace, {raceId: recordedId('tollgate')})).status, 200);
+    const s = await until(async () => {
+        const x = await snap();
+        return x.cyca.tcfs && x.cyca.tcfs.state === 'done' && x;
+    }, 'automatic TCFs');
+    assert.equal(s.tcfUs, 1.107, 'ours');
+    assert.notEqual(s.boats.find((b) => b.id === '503098600').tcf, 1, 'a linked AIS boat');
+    assert.equal(s.boats.find((b) => b.id === '500019079').tcf, 1.5, 'set by hand: kept');
+    assert.ok(s.cyca.tcfs.set > 10, `set ${s.cyca.tcfs.set}`);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dataDir, 'cyca-state.json'), 'utf8')).tcfsDone, [
+        recordedId('tollgate')
+    ]);
+
+    // Done for this race: a TCF put back to 1.000 by hand stays, after picking it again too.
+    assert.equal((await app.put(PUT_PATHS.setTcf, {id: 'self', tcf: 1})).status, 200);
+    assert.equal((await app.put(PUT_PATHS.setCycaRace, {raceId: null})).status, 200);
+    assert.equal((await app.put(PUT_PATHS.setCycaRace, {raceId: recordedId('tollgate')})).status, 200);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal((await snap()).tcfUs, 1);
+    assert.equal((await snap()).cyca.tcfs.state, 'done');
+});
+
+test('no results yet: waiting, retried later; the feed down never throws', async (t) => {
+    const dataDir = tmpdir();
+    fs.writeFileSync(
+        path.join(dataDir, 'cyca-state.json'),
+        JSON.stringify({version: 1, raceId: recordedId('tollgate')})
+    );
+    const fetch = handicapFeed();
+    fetch.down = true;
+    const {app, plugin} = await replayTo(1, {
+        race: 'tollgate2026',
+        recorded: 'tollgate',
+        dataDir,
+        selfName: 'Kanreki',
+        fetch
+    });
+    t.after(() => plugin.stop());
+    await plugin.ready;
+    const st = await until(async () => (await app.call('GET', API + '/snapshot')).body.cyca.tcfs, 'a status');
+    assert.equal(st.state, 'waiting');
+    assert.match(st.error, /fetch failed/);
+    assert.ok(st.nextT > Date.now() + 9 * 60e3, 'next try in 10 min');
+    assert.equal((await app.call('GET', API + '/snapshot')).body.tcfUs, 1);
+});
+
+test("start time: the selected CYCA race's, after a manual one and signalk-racer's", async (t) => {
+    const dataDir = tmpdir();
+    fs.writeFileSync(
+        path.join(dataDir, 'cyca-state.json'),
+        JSON.stringify({version: 1, raceId: recordedId('tollgate')})
+    );
+    const {app, plugin, now} = await replayTo(1, {
+        race: 'tollgate2026',
+        recorded: 'tollgate',
+        dataDir,
+        selfName: 'Kanreki',
+        fetch: handicapFeed(),
+        racerStart: false
+    });
+    t.after(() => plugin.stop());
+    await plugin.ready;
+    const start = await until(async () => (await app.call('GET', API + '/snapshot')).body.start, 'a start');
+    assert.equal(start.src, 'cyca');
+    assert.ok(Math.abs(start.t - (now - 3600e3)) < 15 * 60e3, `about 1 h ago: ${(now - start.t) / 60e3} min`);
+    const iso = new Date(now - 1800e3).toISOString();
+    assert.equal((await app.put(PUT_PATHS.setStartTime, {startTime: iso})).status, 200);
+    assert.equal((await app.call('GET', API + '/snapshot')).body.start.src, 'override');
 });

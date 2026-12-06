@@ -93,13 +93,6 @@
             <section class="tabpane hidden" id="pane-tcf">
                 <div class="plothead">
                     <div class="mode"><b>TCF</b> <span id="tcfNote"></span></div>
-                    <button
-                        class="mapbtn hidden"
-                        id="tcfCyca"
-                        title="the IRC TCFs from the selected CYCA race's results (needs internet)"
-                    >
-                        IRC TCFs from CYCA
-                    </button>
                 </div>
                 <div class="coursebar" id="tcfMethod"></div>
                 <div class="bhead thead" id="tcfhead"></div>
@@ -156,7 +149,11 @@
                     <input type="datetime-local" step="1" id="startIn" />
                     <button class="mapbtn" id="startSet">Set</button>
                     <button class="mapbtn" id="startNow">Now</button>
-                    <button class="mapbtn" id="startClear" title="clear the override and use signalk-racer">
+                    <button
+                        class="mapbtn"
+                        id="startClear"
+                        title="clear the override and use signalk-racer's start, or the CYCA race's"
+                    >
                         Clear
                     </button>
                 </div>
@@ -190,6 +187,16 @@
                     <button class="mapbtn hidden" id="cycaLinkAll">Link all suggested</button>
                     <button class="mapbtn hidden" id="cycaUnlinkAll" title="remove every link, from all races">
                         Unlink all
+                    </button>
+                </div>
+                <div class="coursebar hidden" id="cycaTcfBar">
+                    <span id="cycaTcfs"></span>
+                    <button
+                        class="mapbtn"
+                        id="tcfCyca"
+                        title="every boat's IRC TCF from the selected CYCA race's results, those set by hand too (needs internet)"
+                    >
+                        Reset TCFs from CYCA
                     </button>
                 </div>
                 <div class="blist" id="cycalist"></div>
