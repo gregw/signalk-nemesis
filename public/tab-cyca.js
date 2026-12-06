@@ -125,7 +125,7 @@
         const linked = new Set((D.map ? D.map.rows : []).map((r) => r.link).filter(Boolean));
         const ais = (snap ? snap.boats : [])
             .filter((b) => !b.id.startsWith('cyca:') && !b.cycaId && !linked.has(b.id))
-            .sort((a, b) => String(a.name || a.id).localeCompare(String(b.name || b.id)));
+            .sort((a, b) => ND.cmpNames(a, b));
         return (
             `<option value="">Pick AIS boat…</option>` +
             ais.map((b) => `<option value="${esc(b.id)}">${esc(b.name || b.id)} (${esc(b.id)})</option>`).join('')

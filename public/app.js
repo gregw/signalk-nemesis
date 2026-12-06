@@ -149,6 +149,16 @@ const ND = (() => {
     }
     // Called with the new spec after a heading is clicked (before saving): see tab-boats.js.
     const sortHooks = {};
+    /*
+     * Boats by name: those with a name before those known only by number (an AIS boat not
+     * yet named shows its MMSI), whichever way; then A-Z (dir 1) or Z-A (dir -1).
+     */
+    const isNamed = (b) => !!b.name && b.name !== b.id && !/^\d+$/.test(b.name);
+    function cmpNames(x, y, dir = 1) {
+        const nx = isNamed(x);
+        if (nx !== isNamed(y)) return nx ? -1 : 1;
+        return dir * String(x.name || x.id).localeCompare(String(y.name || y.id));
+    }
     /** The heading's sort marker: a triangle when it is the sort (up ascending, down descending). */
     function sortMark(spec, g) {
         return spec.g === g ? (spec.dir > 0 ? ' \u25B2' : ' \u25BC') : '';
@@ -916,6 +926,7 @@ const ND = (() => {
         sortHooks,
         clickSort,
         sortMark,
+        cmpNames,
         refresh: () => poll(),
         liveNow,
         api: {

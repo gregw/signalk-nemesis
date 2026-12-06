@@ -218,6 +218,25 @@ test('start time: Now sets the override, Clear goes back to signalk-racer', asyn
     await ctx.close();
 });
 
+test('names before numbers: an AIS boat known only by MMSI sorts after the named, either way', async () => {
+    const {ctx, page} = await open(PHONE);
+    const order = await page.evaluate(() => {
+        const bs = [
+            {id: '503000009', name: '503000009'},
+            {id: '503000001', name: 'Zeus'},
+            {id: '503000002', name: null},
+            {id: 'cyca:1', name: 'Alive'}
+        ];
+        const ids = (dir) => [...bs].sort((x, y) => ND.cmpNames(x, y, dir)).map((b) => b.name || b.id);
+        return [ids(1), ids(-1)];
+    });
+    assert.deepEqual(order, [
+        ['Alive', 'Zeus', '503000002', '503000009'],
+        ['Zeus', 'Alive', '503000009', '503000002']
+    ]);
+    await ctx.close();
+});
+
 test('Setup, About: the links and the plugin version', async () => {
     const {ctx, page, errors} = await open(PHONE);
     await tab(page, 'about');
