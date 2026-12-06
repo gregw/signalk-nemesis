@@ -37,6 +37,8 @@
  + Boats: the Sort menu is gone; tap a heading to sort. Boat steps through name, SOG, COG
    and range, then each reversed; VMG and Lead sort by that column. A triangle marks the
    sort. Each other boat's row shows its range.
+ + Boats with Up = North: SOG (or delta SOG) in place of VMG, and lead along our COG at the
+   time shown, which the Lead heading names.
  + The Absolute/Relative Mode menu is gone. The VMG heading steps through VMG and delta VMG,
    each both ways; delta VMG stays while other columns are sorted, until VMG is tapped again.
  + TCF: tap a heading (Boat, TCF, DTF, Should, Actual, Net) to sort by it, again to reverse.

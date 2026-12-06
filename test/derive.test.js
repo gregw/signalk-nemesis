@@ -189,6 +189,17 @@ test('lead toward Up: + = they are ahead, in every frame', () => {
     near(D.lead(u, ahead, 'waypoint', WP) / NM, -1, 0.01, 'behind is negative');
 });
 
+test('lead along a fixed direction: + = ahead along it', () => {
+    const u = at(0, 0, 0, 90);
+    const there = at(0, north(1), 0.01);
+    const dsp = geo.displacement(u, there);
+    near(D.leadAlong(there, u, 90 * DEG) / NM, dsp.e / NM, 1e-9, 'east');
+    near(D.leadAlong(there, u, 0) / NM, 1, 0.01, 'north');
+    near(D.leadAlong(there, u, 180 * DEG) / NM, -1, 0.01, 'south: behind');
+    assert.equal(D.leadAlong(there, u, null), null);
+    assert.equal(D.leadAlong(there, null, 0), null);
+});
+
 test('vector points rotate Up to +y; relative subtracts ours', () => {
     const s = at(0, 0, 0, 90, 10); // east at 10 kn
     let p = D.vectorPoint(s, null, 'abs', 0);

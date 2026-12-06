@@ -25,24 +25,41 @@
         return why ? `<span class="err">${why}</span>` : null;
     }
 
+    /*
+     * Up = North gives no useful VMG or lead toward north: the first column is SOG (delta:
+     * theirs minus ours at their report time), and lead is along our COG at the view time.
+     */
+    const northCog = (view) =>
+        view.frame === 'north' && view.usNow && Number.isFinite(view.usNow.cogRad) ? view.usNow.cogRad : null;
+    function leadOf(r, u, view) {
+        return view.frame === 'north' ? DERIVE.leadAlong(r, u, northCog(view)) : DERIVE.lead(r, u, view.frame, view.wp);
+    }
+    function sogOf(r, view, delta) {
+        if (!r || !Number.isFinite(r.sogMs)) return null;
+        if (!delta) return r.sogMs;
+        const u = view.usAt(r.t);
+        return u && Number.isFinite(u.sogMs) ? r.sogMs - u.sogMs : null;
+    }
+
     /** Chart series in display units (kn, nm) plus the values used for sorting. */
     function rowData(b, view, delta) {
         const win = ND.inWindow(b.series, view);
         const off = b.series.length - win.length;
         const vmg = [];
         const lead = [];
+        const north = view.frame === 'north';
         for (let j = 0; j < win.length; j++) {
             const i = off + j;
             const r = win[j];
             let v;
-            if (b.isUs) {
+            if (north) v = b.isUs ? (delta ? null : r.sogMs) : sogOf(r, view, delta);
+            else if (b.isUs) {
                 // From our whole track, whatever samples of it Show draws.
                 const k = b.atReports ? DERIVE.indexAtOrBefore(view.usSeries, r.t) : i;
                 v = delta ? null : DERIVE.ownVmgAbs(b.atReports ? view.usSeries : b.series, k, view.ctx);
             } else v = DERIVE.vmgToward(b.series, i, view.ctx, delta ? 'rel' : 'abs');
             vmg.push({t: r.t, v: UNITS.kn(v), src: r.src});
-            if (!b.isUs)
-                lead.push({t: r.t, v: UNITS.nm(DERIVE.lead(r, view.usAt(r.t), view.frame, view.wp)), src: r.src});
+            if (!b.isUs) lead.push({t: r.t, v: UNITS.nm(leadOf(r, view.usAt(r.t), view)), src: r.src});
         }
         const s = b.cur;
         const ci = s ? b.series.indexOf(s) : -1;
@@ -50,9 +67,11 @@
         const num = (v) => (v != null && Number.isFinite(v) ? v : null);
         const vmgNow = !s
             ? null
-            : b.isUs
-              ? DERIVE.ownVmgAbs(b.series, ci, view.ctx)
-              : DERIVE.vmgAbs(b.series, ci, view.ctx);
+            : north
+              ? s.sogMs
+              : b.isUs
+                ? DERIVE.ownVmgAbs(b.series, ci, view.ctx)
+                : DERIVE.vmgAbs(b.series, ci, view.ctx);
         return {
             b,
             s,
@@ -65,7 +84,7 @@
             sog: s ? num(s.sogMs) : null,
             cog: s ? num(s.cogRad) : null,
             vmgNow: num(vmgNow),
-            leadNow: b.isUs ? 0 : num(s && u ? DERIVE.lead(s, u, view.frame, view.wp) : null)
+            leadNow: b.isUs ? 0 : num(s && u ? leadOf(s, u, view) : null)
         };
     }
 
@@ -204,14 +223,18 @@
         if (rows.length <= 1) html.push('<div class="empty">No other boats to show. Try Show: All.</div>');
 
         const noWp = missing(view);
+        const north = view.frame === 'north';
+        const vName = north ? 'SOG' : 'VMG';
+        const cogNow = northCog(view);
+        const noLead = north && cogNow == null ? '<span class="err">no COG</span>' : null;
         const mark = (g) => ND.sortMark(sp, g);
         const sub = 'SOG/COG';
         const rng = (v) => `<span class="bh-rng" title="height of every chart in this column">${v}</span>`;
         $('bhead').innerHTML =
             `<span class="sp" style="width:30px"></span>` +
             `<button class="bh-id sorth" data-sort="boat" title="sort: name, SOG, COG, range, then each reversed"><b>${sp.g === 'boat' ? KEY_LABEL[sp.key] : 'Boat'}${mark('boat')}</b><span class="bh-sub">${sub}</span></button>` +
-            `<button class="bh-col sorth" data-col="vmg" data-sort="vmg" title="sort: VMG, then delta VMG (theirs minus ours), each reversed; delta stays until VMG is sorted again"><b>${delta ? '&Delta;' : ''}VMG${mark('vmg')}</b>${rng(noWp || fmtSpan(vSpan, 'kn'))}</button>` +
-            `<button class="bh-col sorth" data-col="lead" data-sort="lead" title="sort by lead"><b>Lead${mark('lead')}</b>${rng(noWp || fmtSpan(dSpan, 'nm'))}</button>`;
+            `<button class="bh-col sorth" data-col="vmg" data-sort="vmg" title="sort: ${vName}, then delta ${vName} (theirs minus ours), each reversed; delta stays until ${vName} is sorted again"><b>${delta ? '&Delta;' : ''}${vName}${mark('vmg')}</b>${rng(noWp || fmtSpan(vSpan, 'kn'))}</button>` +
+            `<button class="bh-col sorth" data-col="lead" data-sort="lead" title="${north ? 'lead along our COG now; ' : ''}sort by lead"><b>Lead${mark('lead')}${north && cogNow != null ? ` <span class="bh-dir">${pad3(UNITS.deg(cogNow))}&deg;</span>` : ''}</b>${rng(noWp || noLead || fmtSpan(dSpan, 'nm'))}</button>`;
         layout();
         const scroll = list.scrollTop; // preserve scroll across re-renders
         list.innerHTML = html.join('');
