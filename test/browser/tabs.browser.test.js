@@ -325,6 +325,50 @@ test('time popup opens at the very top of the page and its x closes it (phone)',
     await ctx.close();
 });
 
+test('Boats: headings sort; Boat cycles name, SOG, COG, range, then reversed', async () => {
+    const {ctx, page, errors} = await open(PHONE);
+    await tab(page, 'boats');
+    await page.locator('#blist .brow[data-id]').nth(3).waitFor();
+    assert.equal(await page.locator('#sortSel').count(), 0, 'no Sort menu');
+    const boatHead = page.locator('#bhead [data-sort="boat"] b');
+    // Stored default (the old Near): range, nearest first.
+    assert.equal(await boatHead.textContent(), 'Range ▲');
+    const seen = [];
+    for (let i = 0; i < 8; i++) {
+        await page.click('#bhead [data-sort="boat"]');
+        seen.push(await boatHead.textContent());
+    }
+    assert.deepEqual(seen, ['Boat ▼', 'SOG ▲', 'COG ▼', 'Range ▼', 'Boat ▲', 'SOG ▼', 'COG ▲', 'Range ▲']);
+    // A-Z: our row first, then names in order.
+    while ((await boatHead.textContent()) !== 'Boat ▲') await page.click('#bhead [data-sort="boat"]');
+    const names = await page.locator('#blist .brow[data-id] .bn').allTextContents();
+    const others = names.slice(1);
+    assert.deepEqual(
+        others,
+        [...others].sort((a, b) => a.localeCompare(b))
+    );
+    // VMG: best first (the latest VMG shown in each chart), our row in its place.
+    await page.click('#bhead [data-sort="vmg"]');
+    assert.equal(await page.locator('#bhead [data-sort="vmg"] b').textContent(), 'VMG ▼');
+    assert.equal(await boatHead.textContent(), 'Boat');
+    const vmgs = await page.$$eval('#blist .brow[data-id]:not(.gone)', (rows) =>
+        rows
+            .map((r) => r.querySelector('.chart .cv'))
+            .filter(Boolean)
+            .map((c) => Number(c.textContent.replace('\u2212', '-')))
+    );
+    for (let i = 1; i < vmgs.length; i++) assert.ok(vmgs[i] <= vmgs[i - 1] + 0.05, `VMG order ${vmgs}`);
+    await page.click('#bhead [data-sort="vmg"]');
+    assert.equal(await page.locator('#bhead [data-sort="vmg"] b').textContent(), 'VMG ▲');
+    // Remembered across a reload.
+    await page.reload();
+    await page.locator('#blist .brow[data-id]').nth(3).waitFor();
+    assert.equal(await page.locator('#bhead [data-sort="vmg"] b').textContent(), 'VMG ▲');
+    await shot(page, 'phone-boats-sorted');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
 test('relative mode: boats show deltas, vectors centre on us', async () => {
     const {ctx, page} = await open(TABLET);
     await page.selectOption('#modeSel', 'rel');
@@ -414,7 +458,7 @@ test('Up = Course: each boat toward its own next mark of the named waypoints; CO
     const opts = await page.$$eval('#upSel option', (os) => os.map((o) => o.value));
     assert.deepEqual(opts.slice(0, 6), ['waypoint', 'course', 'cog', 'north', 'upwind', 'downwind']);
     await tab(page, 'boats');
-    assert.equal(await page.locator('#blist .rd.nm').count(), 0, 'no next mark unless Up = Course');
+    assert.equal(await page.locator('#blist .rd.nm .nx').count(), 0, 'no next mark unless Up = Course');
     await page.selectOption('#upSel', 'course');
     await tab(page, 'vectors');
     // The course is Mark A then Cape Byron ("Gone" is configured but not found).
@@ -424,7 +468,7 @@ test('Up = Course: each boat toward its own next mark of the named waypoints; CO
     assert.match(head, /VMG/);
     assert.doesNotMatch(head, /no course/);
     assert.ok((await page.locator('#blist .spk .dot').count()) > 5, 'charts along the course');
-    const nexts = await page.locator('#blist .brow[data-id] .rd.nm').allTextContents();
+    const nexts = await page.locator('#blist .brow[data-id] .rd.nm .nx').allTextContents();
     assert.ok(nexts.length > 10, 'next mark on every row with a fix');
     for (const n of nexts) assert.match(n, /^→ (Mark A|Cape Byron Lighthouse Northern Approach)$/);
     await shot(page, 'phone-course-boats');

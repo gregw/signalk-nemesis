@@ -46,6 +46,7 @@
         const s = b.cur;
         const ci = s ? b.series.indexOf(s) : -1;
         const u = s && !b.isUs ? view.usAt(s.t) : null;
+        const num = (v) => (v != null && Number.isFinite(v) ? v : null);
         const vmgNow = !s
             ? null
             : b.isUs
@@ -57,11 +58,60 @@
             u,
             vmg,
             lead,
-            dist: b.isUs ? 0 : s && u ? GEO.distance(u, s) : Infinity,
-            dtg: (s && DERIVE.dtg(s, view.wp)) ?? Infinity, // to the waypoint, or along the course
-            // Absolute, so the ranking is the same in both modes; no value sorts last.
-            vmgSort: vmgNow != null && Number.isFinite(vmgNow) ? vmgNow : -Infinity
+            // Sort values (null: unknown, sorted last either way). VMG is absolute, so the
+            // ranking is the same in both modes.
+            range: b.isUs ? 0 : s && u ? GEO.distance(u, s) : null,
+            sog: s ? num(s.sogMs) : null,
+            cog: s ? num(s.cogRad) : null,
+            vmgNow: num(vmgNow),
+            leadNow: b.isUs ? 0 : num(s && u ? DERIVE.lead(s, u, view.frame, view.wp) : null)
         };
+    }
+
+    // Sort by heading (ND.sortSpec): Boat cycles name, SOG, COG and range; VMG and Lead
+    // are one key each. Natural orders: A-Z, fastest, 000 first, nearest, best VMG, most ahead.
+    const GROUPS = {
+        boat: [
+            {key: 'name', dir: 1},
+            {key: 'sog', dir: -1},
+            {key: 'cog', dir: 1},
+            {key: 'range', dir: 1}
+        ],
+        vmg: [{key: 'vmg', dir: -1}],
+        lead: [{key: 'lead', dir: -1}]
+    };
+    const KEY_LABEL = {name: 'Boat', sog: 'SOG', cog: 'COG', range: 'Range'};
+    // The old Sort menu's choice, carried over once.
+    const OLD_SORT = {
+        near: {g: 'boat', i: 3},
+        alpha: {g: 'boat', i: 0},
+        vmg: {g: 'vmg', i: 0},
+        waypoint: {g: 'lead', i: 0}
+    };
+    if (!ND.prefs.sortBoats) {
+        ND.prefs.sortBoats = OLD_SORT[ND.prefs.sort] || OLD_SORT.near;
+        ND.savePrefs();
+    }
+    const spec = () => ND.sortSpec('sortBoats', GROUPS, 'boat');
+
+    function sortRows(rows, sp) {
+        const val = {
+            name: (r) => r.b.name,
+            sog: (r) => r.sog,
+            cog: (r) => r.cog,
+            range: (r) => r.range,
+            vmg: (r) => r.vmgNow,
+            lead: (r) => r.leadNow
+        }[sp.key];
+        // By name or range our own row stays on top; by speed, VMG or lead it takes its place.
+        const pinUs = sp.key === 'name' || sp.key === 'range';
+        rows.sort((x, y) => {
+            if (pinUs && (x.b.isUs || y.b.isUs)) return x.b.isUs ? -1 : 1;
+            const a = val(x);
+            const c = val(y);
+            if (a == null || c == null) return a == null ? (c == null ? 0 : 1) : -1;
+            return sp.dir * (typeof a === 'string' ? a.localeCompare(c) : a - c);
+        });
     }
 
     const {extent, centred, chip, fmtSpan} = DRAW;
@@ -75,11 +125,8 @@
             return;
         }
         const rows = view.visible.map((b) => rowData(b, view));
-        const sort = ND.prefs.sort;
-        if (sort === 'near') rows.sort((x, y) => x.dist - y.dist);
-        else if (sort === 'waypoint') rows.sort((x, y) => x.dtg - y.dtg);
-        else if (sort === 'vmg') rows.sort((x, y) => y.vmgSort - x.vmgSort);
-        else rows.sort((x, y) => (x.b.isUs ? -1 : y.b.isUs ? 1 : x.b.name.localeCompare(y.b.name)));
+        const sp = spec();
+        sortRows(rows, sp);
 
         // Window height per column: the largest range in any shown row, with a floor so
         // a flat line doesn't magnify noise.
@@ -110,10 +157,16 @@
                 hdr = `<span class="${dS >= 0 ? 'fast' : 'slow'}">${DRAW.signed(dS, 1)}kn</span> ${DRAW.signed(dC, 0)}&deg;`;
             }
             // Up = Course: the mark this boat's latest report is sailing to (its own pick).
-            const next =
-                s && view.wp && view.wp.isCourse
-                    ? `<span class="rd nm" title="next mark">&#8594; ${DRAW.esc(view.wp.marks[view.wp.mark(s)].name || '?')}</span>`
+            // Sorted by range: the range, on the line of the next mark.
+            const rng =
+                sp.key === 'range' && !b.isUs && r.range != null
+                    ? `<span class="rg" title="range">${UNITS.fmt(UNITS.nm(r.range), 1)}nm</span> `
                     : '';
+            const mk =
+                s && view.wp && view.wp.isCourse
+                    ? `<span class="nx" title="next mark">&#8594; ${DRAW.esc(view.wp.marks[view.wp.mark(s)].name || '?')}</span>`
+                    : '';
+            const next = rng || mk ? `<span class="rd nm">${rng}${mk}</span>` : '';
             const [vLo, vHi] = centred(r.vExt, vSpan);
             const [dLo, dHi] = centred(r.dExt, dSpan);
             // A dot per report for other boats (ours is a dense 1 s track, not reports).
@@ -140,17 +193,24 @@
         if (rows.length <= 1) html.push('<div class="empty">No other boats to show. Try Show: All.</div>');
 
         const noWp = missing(view);
+        const mark = (g) => ND.sortMark(sp, g);
+        const sub = view.mode === 'rel' ? '&Delta;SOG/COG' : 'SOG/COG';
+        const rng = (v) => `<span class="bh-rng" title="height of every chart in this column">${v}</span>`;
         $('bhead').innerHTML =
             `<span class="sp" style="width:30px"></span>` +
-            `<span class="bh-id"><b>Boat</b><span class="bh-sub">${view.mode === 'rel' ? '&Delta;SOG/COG' : 'SOG/COG'}</span></span>` +
-            `<span class="bh-col"><b>${view.mode === 'rel' ? '&Delta;' : ''}VMG</b><span class="bh-rng" title="height of every chart in this column">${noWp || fmtSpan(vSpan, 'kn')}</span></span>` +
-            `<span class="bh-col"><b>Lead</b><span class="bh-rng" title="height of every chart in this column">${noWp || fmtSpan(dSpan, 'nm')}</span></span>`;
+            `<button class="bh-id sorth" data-sort="boat" title="sort: name, SOG, COG, range, then each reversed"><b>${sp.g === 'boat' ? KEY_LABEL[sp.key] : 'Boat'}${mark('boat')}</b><span class="bh-sub">${sub}</span></button>` +
+            `<button class="bh-col sorth" data-sort="vmg" title="sort by VMG"><b>${view.mode === 'rel' ? '&Delta;' : ''}VMG${mark('vmg')}</b>${rng(noWp || fmtSpan(vSpan, 'kn'))}</button>` +
+            `<button class="bh-col sorth" data-sort="lead" title="sort by lead"><b>Lead${mark('lead')}</b>${rng(noWp || fmtSpan(dSpan, 'nm'))}</button>`;
         const scroll = list.scrollTop; // preserve scroll across re-renders
         list.innerHTML = html.join('');
         list.scrollTop = scroll;
     }
 
     function init() {
+        $('bhead').addEventListener('click', (e) => {
+            const h = e.target.closest('[data-sort]');
+            if (h) ND.clickSort('sortBoats', GROUPS, 'boat', h.dataset.sort);
+        });
         $('blist').addEventListener('click', (e) => {
             const n = e.target.closest('[data-nem]');
             if (n) return ND.toggleNemesis(n.dataset.nem);
