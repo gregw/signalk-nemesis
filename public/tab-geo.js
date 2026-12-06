@@ -29,6 +29,7 @@
     let zoom = 8;
     let fitted = false;
     let follow = true; // keep us in view until the user pans or zooms
+    let moved = false; // panned or zoomed by hand
     let rotDeg = 0;
     let hits = [];
     let tileKey = '';
@@ -319,11 +320,20 @@
         return out;
     }
 
-    function fitTo(view) {
+    /*
+     * Frame the visible boats; with whole, also every course mark and our full track back
+     * to the start (a review page opens on the whole race).
+     */
+    function fitTo(view, whole = false) {
         const pts = [];
         for (const b of view.visible) {
             const s = b.cur || b.series[b.series.length - 1];
             if (s) pts.push([mercX(s.lon), mercY(s.lat)]);
+        }
+        if (whole) {
+            for (const m of (view.snap && view.snap.course) || [])
+                if (Number.isFinite(m.lat) && Number.isFinite(m.lon)) pts.push([mercX(m.lon), mercY(m.lat)]);
+            for (const [, lat, lon] of (trails && trails.own) || []) pts.push([mercX(lon), mercY(lat)]);
         }
         if (!pts.length) return false;
         const xs = pts.map((p) => p[0]);
@@ -369,7 +379,14 @@
             boats.push({b, pts});
         }
         const us = view.usNow;
-        if (!fitted && fitTo(view)) fitted = true;
+        if (ND.REVIEW && !moved) {
+            // A review page opens on the whole course and our whole track, not following us;
+            // framed again until our track has arrived or the reader pans or zooms.
+            if (!fitted && fitTo(view, true)) {
+                follow = false;
+                if (trails && !trails.failed) fitted = true;
+            }
+        } else if (!fitted && fitTo(view)) fitted = true;
         if (follow && us) {
             // Nudge just enough to keep us inside the inner 80%, in rotated screen space.
             const [sx, sy] = rotXY(
@@ -537,6 +554,7 @@
     // A pan or zoom: stop following us (Fit follows again).
     function goAbs() {
         follow = false;
+        moved = true;
     }
 
     function zoomAbout(x, y, dz) {
