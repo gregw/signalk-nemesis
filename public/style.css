@@ -644,6 +644,30 @@ svg .hi {
 #pane-boats .chart {
     cursor: pointer;
 }
+/* TCF chart layout (tab-tcf.js layout()): Net charts in place of TCF, DTF and Expected/Actual, then rows twice as tall. */
+#pane-tcf.wide .tcfin,
+#pane-tcf.wide .tn,
+#pane-tcf.wide .thead .th-tcf,
+#pane-tcf.wide .thead .th-n {
+    display: none;
+}
+#pane-tcf.wide .chart.net,
+#pane-tcf.wide .thead .th-chart {
+    flex-grow: 4;
+}
+#pane-tcf.wide .trow2 .tid,
+#pane-tcf.wide .thead .th-name {
+    flex-grow: 0;
+}
+#pane-tcf.tall .brow.trow2 {
+    min-height: 118px;
+}
+#pane-tcf.tall .chart.net {
+    height: 108px;
+}
+#pane-tcf .chart.net {
+    cursor: pointer;
+}
 .brow {
     display: flex;
     flex-direction: row;

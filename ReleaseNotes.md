@@ -34,6 +34,9 @@
    (Up's choices read "↑ Course" and so on), two lines on a phone and one on a wide screen.
  + Up is kept per tab: Boats, Vectors and Chart each remember their own. It is disabled on
    TCF and Setup, which do not use it. Review pages keep each tab's Up.
+ + TCF: tapping a Net chart hides TCF, DTF and Expected/Actual for wider charts, then
+   doubles the row height, then goes back. With rows twice as tall, on TCF or Boats, the
+   Limit chart ranges limit doubles.
  + The time popup opens at the very top of the page, with an × to close it. ‹ and › either
    side of the time button step 10 minutes back and forward.
  + Strip charts read left to right, the newest at the right, with the value at the right edge.

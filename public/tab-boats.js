@@ -185,9 +185,11 @@
         vSpan = Math.max(vSpan, 0.2);
         dSpan = Math.max(dSpan, 0.05);
         // Limit chart ranges (Setup, Data): one bad report must not flatten the column.
+        // Rows twice as tall allow twice the range (decided 2026-12-06).
         if (ND.prefs.chartLimits !== false) {
-            vSpan = Math.min(vSpan, DRAW.SPEED_SPAN_KN);
-            dSpan = Math.min(dSpan, (DRAW.LEAD_NM_PER_H * view.periodMs) / 3600e3);
+            const k = ND.prefs.boatsChart === 2 ? 2 : 1;
+            vSpan = Math.min(vSpan, k * DRAW.SPEED_SPAN_KN);
+            dSpan = Math.min(dSpan, (k * DRAW.LEAD_NM_PER_H * view.periodMs) / 3600e3);
         }
 
         const fmtV = (v) => (delta ? DRAW.signed(v, 1) : v.toFixed(1));
@@ -274,6 +276,7 @@
         if (st === 0) ND.prefs.boatsWide = col;
         ND.savePrefs();
         layout();
+        ND.render(true); // the range limit follows the row height
     }
 
     function init() {

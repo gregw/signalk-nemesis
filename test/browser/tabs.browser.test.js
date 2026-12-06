@@ -590,6 +590,57 @@ test('Boats: tapping a chart widens its column, then doubles the rows, then back
     await ctx.close();
 });
 
+test('TCF: tapping a Net chart hides TCF, DTF and Expected/Actual for wider charts, then doubles the rows, then back', async () => {
+    const {ctx, page, errors} = await open(PHONE);
+    await tab(page, 'tcf');
+    await page.locator('#tcflist .brow:not(.us)').nth(2).waitFor();
+    const size = () =>
+        page.evaluate(() => {
+            const row = document.querySelectorAll('#tcflist .brow:not(.us)')[0];
+            const shown = (s) => getComputedStyle(row.querySelector(s)).display !== 'none';
+            const r = row.querySelector('.chart.net').getBoundingClientRect();
+            return {
+                w: r.width,
+                h: r.height,
+                tcf: shown('.tcfin'),
+                dtf: shown('.tn.dtg'),
+                sa: shown('.tn.sa'),
+                heads: [...document.querySelectorAll('#tcfhead .th-tcf, #tcfhead .th-n')].filter(
+                    (e) => getComputedStyle(e).display !== 'none'
+                ).length,
+                right: row.getBoundingClientRect().right,
+                vw: innerWidth
+            };
+        });
+    const net = () => page.locator('#tcflist .brow:not(.us) .chart.net').first().click();
+    const a = await size();
+    assert.ok(a.tcf && a.dtf && a.sa && a.heads === 3, JSON.stringify(a));
+    await net();
+    const b = await size();
+    assert.ok(!b.tcf && !b.dtf && !b.sa && b.heads === 0, `columns hidden: ${JSON.stringify(b)}`);
+    assert.ok(b.w > a.w * 1.7, `Net wide ${a.w} -> ${b.w}`);
+    assert.ok(b.right <= b.vw + 0.5);
+    await shot(page, 'phone-tcf-wide');
+    await net();
+    const c = await size();
+    assert.ok(c.h > b.h * 1.8 && c.w > a.w * 1.7, `tall and still wide: ${b.h} -> ${c.h}`);
+    await noPageScroll(page);
+    await shot(page, 'phone-tcf-tall');
+    await page.reload();
+    await page.locator('#tcflist .brow:not(.us)').nth(2).waitFor();
+    assert.deepEqual(await size(), c, 'kept across a reload');
+    // A tap on the name still selects rather than stepping.
+    await page.locator('#tcflist .brow:not(.us) .tid').first().click();
+    await page.locator('#tip').waitFor({state: 'visible'});
+    await page.locator('#tipClose').click();
+    assert.deepEqual(await size(), c);
+    await net();
+    const d = await size();
+    assert.ok(d.tcf && d.dtf && d.sa && Math.abs(d.h - a.h) < 1 && Math.abs(d.w - a.w) < 1, `back to normal: ${JSON.stringify([a, d])}`);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
 test('a boat selected on one tab stays selected on the others', async () => {
     const {ctx, page, errors} = await open(PHONE);
     await tab(page, 'boats');
@@ -1031,6 +1082,30 @@ test('Limit chart ranges: lead and Net at most 5 nm per hour of period, speed 10
     }
     assert.ok(tcfOn.length > 5);
     await shot(page, 'tablet-tcf-limited');
+
+    // Rows twice as tall: twice the limit. A limit a third of the lead data's range, so both bite.
+    const lim = (off.d * 60) / periodMin / 3;
+    await page.evaluate((l) => (DRAW.LEAD_NM_PER_H = l), lim);
+    const tcfSpan = async () => {
+        await page.waitForTimeout(POLL * 3);
+        return num((await page.locator('#tcfhead .th-chart .bh-sub').last().textContent()).split(' ')[1]);
+    };
+    const tNorm = await tcfSpan();
+    const net = () => page.locator('#tcflist .brow:not(.us) .chart.net').first().click();
+    await net();
+    assert.equal(await tcfSpan(), tNorm, 'wide alone keeps the limit');
+    await net();
+    const tTall = await tcfSpan();
+    assert.ok(Math.abs(tTall - 2 * tNorm) <= 0.02 * tTall + 0.01, `TCF tall doubles: ${tNorm} -> ${tTall}`);
+    await net();
+    await tab(page, 'boats');
+    const bNorm = await spans();
+    const lead = () => page.locator('#blist .brow[data-id] [data-chart="lead"]').nth(1).click();
+    await lead();
+    await lead();
+    const bTall = await spans();
+    assert.ok(Math.abs(bTall.d - 2 * bNorm.d) <= 0.02 * bTall.d + 0.01, `Boats tall doubles: ${bNorm.d} -> ${bTall.d}`);
+    await lead();
     assert.deepEqual(errors, []);
     await ctx.close();
 });
