@@ -52,15 +52,17 @@
             `Should: time owed at the trailing boat's VMG to the waypoint over ${min} min${elapsed}`;
     }
 
-    // Sort by heading (ND.sortSpec), each one key: A-Z, highest TCF, nearest the finish,
-    // most Should, most Actual, most Net (the handicap standing). Our row takes its place
+    // Sort by heading (ND.sortSpec): A-Z, highest TCF, nearest the finish, most Should then
+    // most Actual (one heading), most Net (the handicap standing). Our row takes its place
     // (at 0) except by name.
     const GROUPS = {
         boat: [{key: 'name', dir: 1}],
         tcf: [{key: 'tcf', dir: -1}],
         dtf: [{key: 'dtf', dir: 1}],
-        should: [{key: 'should', dir: -1}],
-        actual: [{key: 'actual', dir: -1}],
+        sa: [
+            {key: 'should', dir: -1},
+            {key: 'actual', dir: -1}
+        ],
         net: [{key: 'net', dir: -1}]
     };
 
@@ -152,8 +154,10 @@
             h('boat', 'th-name', 'Boat', '', 'sort by name') +
             h('tcf', 'th-tcf', 'TCF', '', 'sort by TCF') +
             h('dtf', 'th-n', 'DTF', nmSub, 'sort by distance to finish') +
-            h('should', 'th-n', 'Should', nmSub, 'sort by Should') +
-            h('actual', 'th-n', 'Actual', nmSub, 'sort by Actual') +
+            `<button class="th-n th-sa sorth" data-sort="sa" title="sort by Should, then Actual, then each reversed">` +
+            `<b>Should${sp.g === 'sa' && sp.key === 'should' ? ND.sortMark(sp, 'sa') : ''}</b>` +
+            `<b>Actual${sp.g === 'sa' && sp.key === 'actual' ? ND.sortMark(sp, 'sa') : ''}</b>` +
+            `${nmSub}</button>` +
             h(
                 'net',
                 'th-chart',
@@ -161,6 +165,11 @@
                 `<span class="bh-sub">+ beats us</span><span class="bh-sub">${DRAW.fmtSpan(span, 'nm')}</span>`,
                 'sort by Net'
             );
+        // The mark of the Course tab's course each boat's latest report is sailing to.
+        const next = (b) =>
+            b.cur && view.course
+                ? `<span class="nx" title="next mark">&#8594; ${DRAW.esc(view.course.marks[view.course.mark(b.cur)].name || '?')}</span>`
+                : '';
         const scroll = list.scrollTop;
         list.innerHTML = rows
             .map((r) => {
@@ -174,11 +183,10 @@
                 const dtg = d == null ? '&ndash;' : nm(d).toFixed(nm(d) < 100 ? 1 : 0);
                 return `<div class="brow trow2 ${r.b.isUs ? 'us' : ''} ${r.b.isUs || r.b.cur ? '' : 'gone'}${view.sel === r.b.id ? ' hi' : ''}" data-id="${DRAW.esc(r.b.id)}">
       <span class="sw" style="background:${r.b.color}"></span>
-      <span class="bn ${r.b.isUs ? 'ref' : ''}" data-sel="${DRAW.esc(r.b.id)}" data-hit="1">${DRAW.esc(r.b.name)}</span>
+      <span class="tid" data-sel="${DRAW.esc(r.b.id)}" data-hit="1"><span class="bn ${r.b.isUs ? 'ref' : ''}">${DRAW.esc(r.b.name)}</span>${next(r.b)}</span>
       <input class="tcfin" type="number" inputmode="decimal" step="0.001" min="0.3" max="3" value="${r.b.tcf.toFixed(3)}" data-id="${DRAW.esc(r.b.id)}" aria-label="TCF ${DRAW.esc(r.b.name)}">
       <span class="tn dtg">${dtg}</span>
-      <span class="tn">${r.b.isUs ? '&ndash;' : fmt(r.should)}</span>
-      <span class="tn">${r.b.isUs ? '&ndash;' : fmt(r.actual)}</span>
+      <span class="tn sa"><span class="sh" title="Should">${r.b.isUs ? '&ndash;' : fmt(r.should)}</span><span class="ac" title="Actual">${r.b.isUs ? '&ndash;' : fmt(r.actual)}</span></span>
       <div class="chart net">${chart}</div>
     </div>`;
             })

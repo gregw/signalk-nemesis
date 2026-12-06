@@ -14,6 +14,8 @@
    Net, the handicap standing, is the default.
  + Boats: tap a strip chart to show its column full width, again for rows twice as tall,
    again to go back.
+ + TCF: Should above Actual in one cell (its heading sorts by Should, then Actual), and each
+   boat's next mark of the course under its name.
  + Fix: with our position, COG and SOG from NMEA 0183 (each sentence its own update, heading
    at 10 Hz), our own state often had a position but no COG or SOG: "Us" showed no speed,
    Geo pointed our hull north, and our VMG and the boats' Lead dropped out (Kanreki, Cabbage
