@@ -359,6 +359,30 @@ test('geo: pinch zooms about the fingers, drag pans, Fit follows us again', asyn
     await ctx.close();
 });
 
+test('time slider goes back to the race start when the oldest report is later', async () => {
+    const {ctx, page} = await open(TABLET);
+    let startT = null;
+    await page.route('**/nemesis/snapshot', async (route) => {
+        const r = await route.fetch();
+        const j = await r.json();
+        startT = j.start.t;
+        j.oldestT = j.start.t + 2 * 3600e3; // as a log that begins after the start
+        await route.fulfill({response: r, json: j});
+    });
+    await page.click('#timeBtn');
+    await page.waitForFunction(() => ND.model.snap && ND.model.snap.oldestT > ND.model.snap.start.t);
+    await page.$eval('#timeSlider', (sl) => {
+        sl.value = '0';
+        sl.dispatchEvent(new Event('input'));
+    });
+    assert.equal(await page.evaluate(() => ND.model.viewT), startT);
+    assert.match(await page.locator('#timeVal').textContent(), / · race \+0h00$/);
+    // Back from there: no earlier.
+    await page.click('#backBtn');
+    assert.equal(await page.evaluate(() => ND.model.viewT), startT);
+    await ctx.close();
+});
+
 test('time popup: look back an hour, then back to live', async () => {
     const {ctx, page} = await open(TABLET);
     await tab(page, 'boats');
