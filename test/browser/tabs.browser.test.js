@@ -608,6 +608,40 @@ test('Chart: a SOG/COG line per current boat as long as the period; TCF box corr
     await ctx.close();
 });
 
+test('Chart: an out-and-back course draws its return leg beside the outbound, both dashed', async () => {
+    const saved = (await snapshot()).course.map(({name, waypointId, lat, lon}) =>
+        waypointId ? {name, waypointId} : {name, lat, lon}
+    );
+    const us = (await snapshot()).own;
+    const A = {name: 'Out', lat: us.lat, lon: us.lon};
+    const B = {name: 'Back', lat: us.lat + 0.05, lon: us.lon + 0.05};
+    assert.equal((await srv.app.put(PUT_PATHS.setCourse, {marks: [A, B, A]})).status, 200);
+    const {ctx, page, errors} = await open(TABLET);
+    try {
+        await tab(page, 'geo');
+        await page.waitForFunction(() => document.querySelectorAll('#mapcontent line.course').length === 2);
+        const ls = await page.$$eval('#mapcontent line.course', (els) =>
+            els.map((l) =>
+                ['x1', 'y1', 'x2', 'y2']
+                    .map((k) => Number(l.getAttribute(k)))
+                    .concat(l.getAttribute('stroke-dasharray'))
+            )
+        );
+        // Parallel, opposite ways, 2 x 3 px apart, each dashed.
+        const [o, r] = ls;
+        const len = Math.hypot(o[2] - o[0], o[3] - o[1]);
+        const gap = Math.abs((o[2] - o[0]) * (r[1] - o[1]) - (o[3] - o[1]) * (r[0] - o[0])) / len;
+        assert.ok(Math.abs(gap - 6) < 0.5, `legs ${gap.toFixed(2)} px apart`);
+        assert.ok(Math.hypot(r[0] - o[2], r[1] - o[3]) < 7, 'the return starts where the outbound ends');
+        assert.deepEqual([o[4], r[4]], ['6 5', '6 5']);
+        await shot(page, 'tablet-course-out-back');
+        assert.deepEqual(errors, []);
+    } finally {
+        await ctx.close();
+        assert.equal((await srv.app.put(PUT_PATHS.setCourse, {marks: saved})).status, 200);
+    }
+});
+
 test("Geo: our full track back to the start as a thin line, and the selected boat's", async () => {
     const {ctx, page, errors} = await open(TABLET);
     await tab(page, 'geo');
@@ -861,7 +895,7 @@ test('Up = Course: each boat toward its own next mark of the named waypoints; CO
     assert.match(await page.locator('#tip').textContent(), /DTF \d+\.\dnm.*next (Mark A|Cape Byron)/);
     await page.locator('#tipClose').click();
     await tab(page, 'geo');
-    assert.equal(await page.locator('#mapcontent polyline[stroke-dasharray]').count(), 1, 'course line');
+    assert.equal(await page.locator('#mapcontent line.course').count(), 1, 'course line');
     for (const n of ['Mark A', 'Cape Byron Lighthouse Northern Approach'])
         assert.equal(await page.locator('#mapcontent text', {hasText: n}).count(), 1, n);
     await shot(page, 'phone-course');
@@ -902,7 +936,7 @@ test('Up = Course: each boat toward its own next mark of the named waypoints; CO
 
     // Geo shows the course whatever Up is, behind its Course box.
     await tab(page, 'geo');
-    const courseLine = () => page.locator('#mapcontent polyline[stroke-dasharray]').count();
+    const courseLine = () => page.locator('#mapcontent line.course').count();
     const markLabels = () => page.locator('#mapcontent text', {hasText: /Mark A|Cape Byron/}).count();
     assert.equal(await page.locator('#courseChk').isChecked(), true, 'on by default');
     assert.equal(await page.locator('#courseChk').isDisabled(), false);
