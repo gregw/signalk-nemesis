@@ -2,10 +2,12 @@
 /* global ND, UNITS, DERIVE, DRAW */
 /*
  * Vectors tab (wiki section 3.7): each boat's velocity with Up at the top, the origin
- * zero velocity (Relative, with us at the origin, went with the Mode menu, 2026-12-06). Comet tails join successive reports, tapering with
- * the age of each segment's endpoints. The selected boat's true velocity vectors are
- * drawn as dashed shafts, and with another boat selected only it and we are drawn, ours at
- * its report times. Auto-fit: origin plus all shown boats and tails, 10% margin.
+ * zero velocity (Relative, with us at the origin, went with the Mode menu, 2026-12-06). Each
+ * report is a hull, fading with age (the tails joining them went, 2026-12-07). The TCF box
+ * scales each boat's velocity by our TCF / its TCF, so speeds compare on corrected time; the
+ * Wind box draws a wind ladder. The selected boat's true velocity vectors are drawn as
+ * dashed shafts, and with another boat selected only it and we are drawn, ours at its
+ * report times. Auto-fit: origin plus all shown boats, 10% margin.
  *
  * Rendered content has pointer-events: none; taps hit-test in code against the
  * positions drawn (prototype lesson: never make re-rendered children gesture targets).
@@ -18,10 +20,24 @@
     let size = {w: 400, h: 400};
     let drawn = []; // [{id, ts}] the boats drawn and their point times, for browser tests
 
-    const kn = (p) => p && {x: UNITS.kn(p.x), y: UNITS.kn(p.y)};
+    const kn = (p, k = 1) => p && {x: UNITS.kn(p.x) * k, y: UNITS.kn(p.y) * k};
+
+    /*
+     * With the TCF box (decided 2026-12-07): our TCF over the boat's, as the Chart's TCF box
+     * scales its SOG/COG lines, so a boat that owes us time is drawn slower and two boats at
+     * the same distance from the origin are going equally fast on corrected time. Ours is 1;
+     * so is any boat with either TCF unknown.
+     */
+    function tcfRatio(b, view) {
+        if (!ND.prefs.velTcf || b.isUs) return 1;
+        const us = view.all.find((x) => x.isUs);
+        const tu = us && us.tcf > 0 ? us.tcf : 1;
+        return b.tcf > 0 ? tu / b.tcf : 1;
+    }
 
     function pointsFor(b, view) {
         const out = [];
+        const k = tcfRatio(b, view);
         const win = ND.inWindow(b.series, view);
         if (b.isUs) {
             let lastT = -Infinity;
@@ -29,12 +45,12 @@
                 // newest first, so the latest sample is always kept
                 if (!b.atReports && lastT - win[j].t < OWN_STEP_MS && j !== win.length - 1) continue;
                 lastT = win[j].t;
-                const p = kn(DERIVE.vectorPoint(win[j], null, 'abs', view.upRad));
+                const p = kn(DERIVE.vectorPoint(win[j], null, 'abs', view.upRad), k);
                 if (p) out.unshift({t: win[j].t, p});
             }
         } else {
             for (const r of win) {
-                const p = kn(DERIVE.vectorPoint(r, null, 'abs', view.upRad));
+                const p = kn(DERIVE.vectorPoint(r, null, 'abs', view.upRad), k);
                 if (p) out.push({t: r.t, p, src: r.src});
             }
         }
@@ -91,7 +107,7 @@
             if (!proj.length) continue;
             for (const q of proj) XY.push([q.p.x, q.p.y]);
             draw.push({b, proj});
-            drawn.push({id: b.id, ts: proj.map((q) => q.t)});
+            drawn.push({id: b.id, ts: proj.map((q) => q.t), ps: proj.map((q) => q.p)});
         }
 
         const CX = BW / 2;
@@ -132,6 +148,7 @@
         for (let rv = step; rv <= maxMag - step * 0.5; rv += step)
             s += ring(rv, '#aebfd4', 1.1, +rv.toFixed(2), '#5a7290');
         s += ring(maxMag, '#7f95b0', 1.4, +maxMag.toFixed(2) + 'kn', '#42566f');
+        s += ladder(view, oX, oY, step * scale, step, BW, BH);
 
         // Our heading relative to Up, for our hull when it sits at the origin (stopped).
         let usAng = -Math.PI / 2;
@@ -147,20 +164,6 @@
             const color = b.color;
             const spanMs = Math.max(1, view.now - proj[0].t);
             const selMul = b.id === view.sel ? 1.5 : 1;
-            const wMin = isUs ? 0.5 : 0.4;
-            const wMax = isUs ? 7.2 : 5.2;
-            const segs = [];
-            for (let i = 0; i < proj.length - 1; i++) {
-                if (proj[i + 1].t - proj[i].t > view.staleMs) continue; // break only on long gaps
-                const a = proj[i].p;
-                const c = proj[i + 1].p;
-                const f =
-                    (DERIVE.ageFrac(proj[i].t, view.now, spanMs) + DERIVE.ageFrac(proj[i + 1].t, view.now, spanMs)) / 2;
-                segs.push([sx(a.x), sy(a.y), sx(c.x), sy(c.y), f]);
-            }
-            // Fainter than on the Chart, so overlapping boats show through (2026-12-06); the
-            // Tails box hides the lines, leaving the hulls.
-            if (ND.prefs.vecTails) s += DRAW.taper(segs, color, wMin, wMax, 0.05, 0.5);
             if (b.id === view.sel) {
                 for (const q of proj) {
                     const f = q.newest ? 1 : DERIVE.ageFrac(q.t, view.now, spanMs);
@@ -215,10 +218,73 @@
         }
         s += '</g>';
         el.innerHTML = s;
-        $('vecTailsChk').checked = !!ND.prefs.vecTails;
+        $('velTcfChk').checked = !!ND.prefs.velTcf;
+        $('velWindChk').checked = !!ND.prefs.velWind;
+        $('velWindChk').disabled = view.twd == null;
+        $('velWindLbl').classList.toggle('off', view.twd == null);
         $('scaleLine').innerHTML =
             `ring ${+step.toFixed(2)}kn  max ~${+maxMag.toFixed(2)}kn` +
+            (ND.prefs.velTcf ? ' &middot; TCF corrected' : '') +
             (anyTracker ? ' &middot; ' + DRAW.TRACKER_KEY : '');
+    }
+
+    /*
+     * Wind ladder (decided 2026-12-07), with the Wind box and our smoothed TWD known: rungs
+     * across the wind at the ring step, the one through the origin solid. A hull on a rung
+     * is making that many kn toward the wind (+ = upwind; with Up = Downwind, + = downwind),
+     * so boats on one rung are making equal VMG to windward. With Up = Upwind or Downwind
+     * the rungs are level. oX, oY: the origin in px; stepPx: the step in px.
+     */
+    function ladder(view, oX, oY, stepPx, step, BW, BH) {
+        if (!ND.prefs.velWind || view.twd == null || !(stepPx > 4)) return '';
+        const axis = view.frame === 'downwind' ? view.twd + Math.PI : view.twd;
+        const b = axis - view.upRad; // on screen, clockwise from up
+        const ax = Math.sin(b);
+        const ay = -Math.cos(b);
+        const corners = [
+            [0, 0],
+            [BW, 0],
+            [0, BH],
+            [BW, BH]
+        ].map(([x, y]) => (x - oX) * ax + (y - oY) * ay);
+        const dp = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
+        let out = '<g class="ladder">';
+        for (let k = Math.ceil(Math.min(...corners) / stepPx); k <= Math.floor(Math.max(...corners) / stepPx); k++) {
+            const seg = clip(oX + k * stepPx * ax, oY + k * stepPx * ay, -ay, ax, BW, BH);
+            if (!seg) continue;
+            const [[x1, y1], [x2, y2]] = seg;
+            out += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#8fb3d9" stroke-width="${k === 0 ? 1.4 : 0.8}"${k === 0 ? '' : ' stroke-dasharray="5 4"'}/>`;
+            // Label at the rung's left end (top end if near vertical), just inside.
+            const [lx, ly] = Math.abs(x1 - x2) > 1 ? (x1 < x2 ? [x1, y1] : [x2, y2]) : y1 < y2 ? [x1, y1] : [x2, y2];
+            const v = k * step;
+            const label = (v > 0 ? '+' : '') + v.toFixed(dp);
+            out += `<text x="${Math.min(BW - 30, Math.max(4, lx + 4)).toFixed(1)}" y="${Math.min(BH - 4, Math.max(11, ly - 3)).toFixed(1)}" font-family="${FONT}" font-size="10" fill="#4f7fb3">${label}</text>`;
+        }
+        return out + '</g>';
+    }
+
+    /** The part of the line through (x, y) along (dx, dy) inside the box, or null. */
+    function clip(x, y, dx, dy, W, H) {
+        let lo = -Infinity;
+        let hi = Infinity;
+        for (const [p, d, max] of [
+            [x, dx, W],
+            [y, dy, H]
+        ]) {
+            if (Math.abs(d) < 1e-9) {
+                if (p < 0 || p > max) return null;
+                continue;
+            }
+            const a = (0 - p) / d;
+            const c = (max - p) / d;
+            lo = Math.max(lo, Math.min(a, c));
+            hi = Math.min(hi, Math.max(a, c));
+        }
+        if (!(hi - lo > 1)) return null;
+        return [
+            [x + lo * dx, y + lo * dy],
+            [x + hi * dx, y + hi * dy]
+        ];
     }
 
     /** Nearest drawn point to an svg position; current positions win over trail points. */
@@ -240,10 +306,14 @@
     }
 
     function init() {
-        $('vecTailsChk').addEventListener('change', (e) => {
-            ND.setPrefs({vecTails: e.target.checked});
-            ND.render(true);
-        });
+        for (const [id, key] of [
+            ['velTcfChk', 'velTcf'],
+            ['velWindChk', 'velWind']
+        ])
+            $(id).addEventListener('change', (e) => {
+                ND.setPrefs({[key]: e.target.checked});
+                ND.render(true);
+            });
         const el = $('polar');
         el.addEventListener('pointerdown', (ev) => {
             const r = el.getBoundingClientRect();

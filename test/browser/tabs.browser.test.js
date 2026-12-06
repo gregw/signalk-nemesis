@@ -192,6 +192,7 @@ test('TCF is toward the course whatever Up is', async () => {
         await page.selectOption('#upSel', up);
         await tab(page, 'tcf');
         assert.ok(await page.locator('#upSel').isDisabled(), 'Up disabled on TCF');
+        assert.equal(await page.locator('#upSel').inputValue(), 'course', 'and shows Course');
         await page.locator('#tcflist .brow[data-id]:not(.us) .sa .ac').nth(5).waitFor();
         await page.waitForTimeout(POLL * 2);
         return page.$$eval('#tcflist .brow[data-id]:not(.us)', (rows) =>
@@ -292,34 +293,48 @@ test('TCF: no explanation lines, only a problem (no start time) shown', async ()
     await ctx.close();
 });
 
-test('vectors: see-through boats; the Tails box hides the lines, leaving the hulls', async () => {
+test('vectors: see-through hulls, no tails; the TCF box scales each velocity by our TCF / its TCF', async () => {
     const {ctx, page, errors} = await open(TABLET);
     await tab(page, 'vectors');
     await page.locator('#polar polygon').nth(5).waitFor({state: 'attached'});
-    const count = () =>
-        page.evaluate(() => ({
-            tails: document.querySelectorAll('#polar path[fill="none"]').length,
-            hulls: document.querySelectorAll('#polar polygon').length,
-            old: document.querySelectorAll('#polar path:not([fill="none"])').length,
-            others: [...document.querySelectorAll('#polar polygon')].filter(
-                (p) => p.getAttribute('stroke') === '#fff' && Number(p.getAttribute('opacity')) === 0.65
-            ).length
-        }));
-    assert.equal(await page.isChecked('#vecTailsChk'), true, 'on by default');
-    const on = await count();
-    assert.ok(on.tails > 10 && on.hulls > 10 && on.others > 5, JSON.stringify(on));
-    await shot(page, 'tablet-vectors-tails');
-    await page.uncheck('#vecTailsChk');
-    await page.waitForFunction(() => document.querySelectorAll('#polar path[fill="none"]').length === 0);
-    const off = await count();
-    assert.equal(off.tails, 0);
-    assert.equal(off.hulls, on.hulls, 'the current hulls stay');
-    assert.equal(off.old, on.old, 'the older hulls stay');
-    await shot(page, 'tablet-vectors-notails');
+    const seen = await page.evaluate(() => ({
+        tails: document.querySelectorAll('#polar path[fill="none"]').length,
+        hulls: document.querySelectorAll('#polar polygon').length,
+        others: [...document.querySelectorAll('#polar polygon')].filter(
+            (p) => p.getAttribute('stroke') === '#fff' && Number(p.getAttribute('opacity')) === 0.65
+        ).length,
+        tails2: !!document.getElementById('vecTailsChk')
+    }));
+    assert.deepEqual([seen.tails, seen.tails2], [0, false], 'no tails, no Tails box');
+    assert.ok(seen.hulls > 10 && seen.others > 5, JSON.stringify(seen));
+    assert.equal(await page.isChecked('#velTcfChk'), false, 'off by default');
+    // One boat at 1.25 against our 1.0: every point 0.8 as far from the origin; ours unchanged.
+    const pts = () => page.evaluate(() => ND.tabs.vectors.drawn());
+    const id = (await pts()).find((d) => d.id !== ND_OWN && d.ps.some((p) => Math.hypot(p.x, p.y) > 2)).id;
+    assert.equal((await srv.app.put(PUT_PATHS.setTcf, {id, tcf: 1.25})).status, 200);
+    await page.waitForFunction((id) => ND.view.all.find((b) => b.id === id).tcf === 1.25, id);
+    const before = await pts();
+    await page.check('#velTcfChk');
+    await page.locator('#scaleLine', {hasText: 'TCF corrected'}).waitFor();
+    const after = await pts();
+    const pair = (ds, id) => ds.find((d) => d.id === id);
+    const [b0, b1] = [pair(before, id), pair(after, id)];
+    let n = 0;
+    b1.ts.forEach((t, i) => {
+        const k = b0.ts.indexOf(t);
+        if (k < 0) return;
+        n++;
+        assert.ok(Math.abs(b1.ps[i].x - 0.8 * b0.ps[k].x) < 1e-6 && Math.abs(b1.ps[i].y - 0.8 * b0.ps[k].y) < 1e-6);
+    });
+    assert.ok(n > 3, `compared ${n}`);
+    const u0 = pair(before, ND_OWN);
+    const u1 = pair(after, ND_OWN);
+    if (u0 && u1) assert.deepEqual(u1.ps.at(-1), u0.ps.at(-1), 'ours unchanged');
     await page.reload();
     await page.locator('#conn', {hasText: 'live'}).waitFor();
-    assert.equal(await page.isChecked('#vecTailsChk'), false, 'remembered');
-    await page.check('#vecTailsChk');
+    assert.equal(await page.isChecked('#velTcfChk'), true, 'remembered');
+    await page.uncheck('#velTcfChk');
+    assert.equal((await srv.app.put(PUT_PATHS.setTcf, {id, tcf: 1})).status, 200);
     assert.deepEqual(errors, []);
     await ctx.close();
 });
@@ -1264,6 +1279,14 @@ test('Up is kept per tab: Boats, Vectors and Chart each their own; disabled on T
     for (const t of ['tcf', 'course', 'data']) {
         await tab(page, t);
         assert.ok(await page.locator('#upSel').isDisabled(), `disabled on ${t}`);
+        if (t === 'tcf') {
+            assert.equal(await up(), 'course', 'TCF shows Course');
+            const st = await page.locator('#upSel').evaluate((e) => {
+                const c = getComputedStyle(e);
+                return {op: Number(c.opacity), border: c.borderTopStyle};
+            });
+            assert.ok(st.op < 0.6 && st.border === 'dashed', `looks disabled: ${JSON.stringify(st)}`);
+        }
     }
     await page.reload();
     await page.locator('#conn', {hasText: 'live'}).waitFor();

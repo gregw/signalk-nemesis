@@ -86,8 +86,10 @@
  + The Geo tab is renamed Chart. It draws a SOG/COG line from each boat for the period,
    TCF corrected when its TCF box is ticked, and each course leg dashed, a little to the
    right of its direction, so an out-and-back's return leg shows beside the outbound.
- + Vectors: boats and tails drawn see-through, so overlapping boats show; a Tails box
-   leaves only the hulls.
+ + Vectors: boats drawn see-through, so overlapping boats show. The tails are gone; a TCF
+   box scales each boat's velocity by our TCF / its TCF, and a Wind box draws a wind ladder
+   (rungs across the wind in kn made good toward it).
+ + Up is plainly greyed out where it does not apply, and says Course on TCF.
  + Chart: our whole track back to the race start as a thin line, and the selected boat's,
    besides the period's tails (new `/trails` endpoint). Our long track is kept at one point
    per thinning interval for the history hours, rebuilt from the journal, where compacted

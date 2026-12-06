@@ -101,7 +101,8 @@
         'vecTcf',
         'cogLines',
         'names',
-        'vecTails'
+        'velTcf',
+        'velWind'
     ];
     let exporting = false;
 

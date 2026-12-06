@@ -188,6 +188,13 @@ select {
     background: #fff;
     color: var(--ink);
 }
+/* Disabled (Up on TCF and Setup): plainly not a control. */
+select:disabled {
+    opacity: 0.45;
+    background: #eef1f5;
+    border-style: dashed;
+    cursor: not-allowed;
+}
 /* ---------- time popup ---------- */
 .timebtn {
     font-family: var(--mono);
