@@ -841,11 +841,15 @@ const ND = (() => {
     document.addEventListener('pointerdown', (ev) => {
         if (sel == null) return;
         const t = ev.target;
-        // Tabs, the top bar, sorting and chart layout keep it: the selection is across tabs.
+        // Tabs, the top bar, sorting, chart layout and the display controls above a plot
+        // (Vectors TCF and Wind, the Chart's buttons and View boxes) keep it: the selection
+        // is across tabs.
         if (
             t &&
             t.closest &&
-            t.closest('[data-hit], #tip, #map, #polar, #tabbar, .topbar, #timepop, [data-sort], [data-chart]')
+            t.closest(
+                '[data-hit], #tip, #map, #polar, #tabbar, .topbar, #timepop, [data-sort], [data-chart], .hbtns, #viewpop'
+            )
         )
             return;
         clearSel();
