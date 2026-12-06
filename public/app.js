@@ -59,7 +59,8 @@ const ND = (() => {
             boatsWide: 'vmg', // the column shown wide
             base: 'white',
             ladder: true, // Chart wind ladder
-            courseLine: true // Chart course
+            courseLine: true, // Chart course
+            vecTcf: false // Chart SOG/COG lines TCF corrected
         },
         REVIEW ? window.ND_STATIC_SOURCE.data.prefs || {} : loadPrefs()
     );

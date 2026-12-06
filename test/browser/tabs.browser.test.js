@@ -10,6 +10,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const {chromium} = require('playwright');
 const {startDevServer} = require('../sim/dev-server');
+const {PUT_PATHS} = require('../../index');
 
 const POLL = 300;
 const SHOT_DIR = process.env.SHOT_DIR;
@@ -478,6 +479,45 @@ test('a boat selected on one tab stays selected on the others', async () => {
     await page.click('#tcfhead [data-sort="dtf"]');
     assert.equal(await page.evaluate(() => ND.view.sel), id, 'kept by the top bar and sorting');
     await page.selectOption('#upSel', 'waypoint');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
+test('Chart: a SOG/COG line per current boat as long as the period; TCF box corrects it', async () => {
+    const {ctx, page, errors} = await open(TABLET);
+    await tab(page, 'geo');
+    await page.locator('#mapcontent line.vec').nth(5).waitFor({state: 'attached'});
+    // Each line: as far as the boat sails in the period at its SOG, along its COG.
+    const measure = () =>
+        page.evaluate(() => {
+            const v = ND.view;
+            const ppn = ND.tabs.geo.state().ppn;
+            return [...document.querySelectorAll('#mapcontent line.vec')].map((l) => {
+                const b = v.all.find((x) => x.id === l.dataset.id);
+                const px = Math.hypot(l.x2.baseVal.value - l.x1.baseVal.value, l.y2.baseVal.value - l.y1.baseVal.value);
+                return {id: b.id, us: !!b.isUs, px, want: ((b.cur.sogMs * v.periodMs) / 1000 / 1852) * ppn};
+            });
+        });
+    let ls = await measure();
+    const hulls = await page.locator('#mapcontent polygon').count();
+    assert.ok(ls.length > 10 && ls.length <= hulls, `lines ${ls.length}, hulls ${hulls}`);
+    for (const l of ls) assert.ok(Math.abs(l.px - l.want) <= Math.max(1, 0.02 * l.want), JSON.stringify(l));
+    await shot(page, 'tablet-chart-vectors');
+    // TCF corrected: x our TCF / its TCF. One boat at 1.25 against our 1.0: 0.8 as long.
+    const id = ls.find((l) => !l.us && l.want > 20).id;
+    assert.equal((await srv.app.put(PUT_PATHS.setTcf, {id, tcf: 1.25})).status, 200);
+    await page.waitForFunction((id) => ND.view.all.find((b) => b.id === id).tcf === 1.25, id);
+    const before = (await measure()).find((l) => l.id === id);
+    await page.check('#vecTcfChk');
+    await page.waitForTimeout(POLL * 2);
+    ls = await measure();
+    const after = ls.find((l) => l.id === id);
+    assert.ok(Math.abs(after.px / before.px - 0.8) < 0.02, `ratio ${after.px / before.px}`);
+    const us = ls.find((l) => l.us);
+    if (us) assert.ok(Math.abs(us.px - us.want) <= Math.max(1, 0.02 * us.want), 'ours unchanged');
+    assert.equal(await page.evaluate(() => ND.prefs.vecTcf), true);
+    await page.uncheck('#vecTcfChk');
+    assert.equal((await srv.app.put(PUT_PATHS.setTcf, {id, tcf: 1})).status, 200);
     assert.deepEqual(errors, []);
     await ctx.close();
 });

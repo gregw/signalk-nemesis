@@ -1,5 +1,5 @@
 'use strict';
-/* global ND, DERIVE, DRAW */
+/* global ND, DERIVE, DRAW, GEO */
 /*
  * Chart tab (id geo, named Geo until 2026-12-06): Web Mercator map rotated so Up is at the top, with the waypoint marker,
  * age-tapered tails over the period, and thin full tracks back to the race start (ours and
@@ -224,10 +224,38 @@
             const s = win[j];
             if (b.isUs && !b.atReports && j !== win.length - 1 && lastT - s.t < OWN_STEP_MS) continue;
             lastT = s.t;
-            pts.unshift({wx: mercX(s.lon), wy: mercY(s.lat), t: s.t, cogRad: s.cogRad, src: s.src});
+            pts.unshift({
+                wx: mercX(s.lon),
+                wy: mercY(s.lat),
+                t: s.t,
+                lat: s.lat,
+                lon: s.lon,
+                cogRad: s.cogRad,
+                sogMs: s.sogMs,
+                src: s.src
+            });
         }
         if (pts.length && view.now - pts[pts.length - 1].t <= view.staleMs) pts[pts.length - 1].newest = true;
         return pts;
+    }
+
+    /*
+     * SOG/COG vector of a boat's current report: from it along COG for as far as it sails in
+     * the period at SOG. With the TCF box, SOG x our TCF / its TCF, so lengths compare on
+     * corrected time (a boat that must sail faster to beat us on handicap gets a shorter
+     * line). The far end in screen px, or null without SOG and COG.
+     */
+    function vectorEnd(q, b, view) {
+        if (!Number.isFinite(q.sogMs) || !Number.isFinite(q.cogRad) || !Number.isFinite(q.lat)) return null;
+        const ratio = ND.prefs.vecTcf ? vecRatio(b, view) : 1;
+        const end = GEO.destination(q, q.cogRad, q.sogMs * ratio * (view.periodMs / 1000));
+        return projPx(mercX(end.lon), mercY(end.lat));
+    }
+    /** Our TCF over the boat's (1 for us, or with either unknown). */
+    function vecRatio(b, view) {
+        const us = view.all.find((x) => x.isUs);
+        const tu = us && us.tcf > 0 ? us.tcf : 1;
+        return b.tcf > 0 ? tu / b.tcf : 1;
     }
 
     /*
@@ -434,6 +462,9 @@
             const hi = b.id === view.sel ? ' class="hi"' : '';
             for (const q of proj) {
                 if (q.newest) {
+                    const e = vectorEnd(q, b, view);
+                    if (e)
+                        s += `<line class="vec" data-id="${DRAW.esc(b.id)}" x1="${q.px.toFixed(1)}" y1="${q.py.toFixed(1)}" x2="${e[0].toFixed(1)}" y2="${e[1].toFixed(1)}" stroke="${b.color}" stroke-width="${b.id === view.sel ? 2.4 : 1.2}" stroke-linecap="round" opacity="${b.id === view.sel ? 1 : 0.7}"/>`;
                     const th = Number.isFinite(q.cogRad) ? q.cogRad : 0;
                     const ang = Math.atan2(-Math.cos(th), Math.sin(th)); // north-up screen direction
                     const len = (b.isUs ? 13 : 11) * 2 * (b.id === view.sel ? 1.5 : 1);
@@ -458,6 +489,7 @@
         $('windChk').checked = !!ND.prefs.ladder;
         $('windChk').disabled = view.twd == null;
         $('windLbl').classList.toggle('off', view.twd == null);
+        $('vecTcfChk').checked = !!ND.prefs.vecTcf;
         $('courseChk').checked = !!ND.prefs.courseLine;
         $('courseChk').disabled = !view.course;
         $('courseLbl').classList.toggle('off', !view.course);
@@ -654,6 +686,10 @@
             ND.setPrefs({ladder: e.target.checked});
             redraw();
         });
+        $('vecTcfChk').addEventListener('change', (e) => {
+            ND.setPrefs({vecTcf: e.target.checked});
+            redraw();
+        });
         $('fitBtn').addEventListener('click', () => {
             if (lastView && fitTo(lastView)) {
                 follow = true;
@@ -669,7 +705,7 @@
     }
 
     // Exposed for browser tests: the current view state.
-    const state = () => ({center: {...center}, zoom, rotDeg, follow, W, H});
+    const state = () => ({center: {...center}, zoom, rotDeg, follow, W, H, ppn: pxPerNm()});
 
     ND.tabs.geo = {
         init,
