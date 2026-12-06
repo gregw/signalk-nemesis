@@ -134,7 +134,7 @@ test('sign convention: Boats lead chart agrees with TCF Actual (+ = they are ahe
     );
     await tab(page, 'tcf');
     const actual = await page.$$eval('#tcflist .brow[data-id]:not(.us)', (rows) =>
-        Object.fromEntries(rows.map((r) => [r.dataset.id, r.querySelectorAll('.tn:not(.dtg)')[1].textContent]))
+        Object.fromEntries(rows.map((r) => [r.dataset.id, r.querySelector('.sa .ac').textContent]))
     );
     let compared = 0;
     let ahead = 0;
@@ -153,11 +153,9 @@ test('sign convention: Boats lead chart agrees with TCF Actual (+ = they are ahe
     await page.locator(`#tcflist .brow[data-id="${id}"] .tcfin`).fill('1.05');
     await page.keyboard.press('Enter');
     const row = page.locator(`#tcflist .brow[data-id="${id}"]`);
-    await waitFor(
-        async () => num(await row.locator('.tn:not(.dtg)').first().textContent()) > 1,
-        'Should after TCF set'
-    );
-    const [should, act] = (await row.locator('.tn:not(.dtg)').allTextContents()).map(num);
+    await waitFor(async () => num(await row.locator('.sa .sh').textContent()) > 1, 'Should after TCF set');
+    const should = num(await row.locator('.sa .sh').textContent());
+    const act = num(await row.locator('.sa .ac').textContent());
     const net = num(await row.locator('.chart.net .cv').textContent());
     assert.ok(Math.abs(net - (act - should)) <= 0.15, `net ${net} = actual ${act} - should ${should}`);
     await page.locator(`#tcflist .brow[data-id="${id}"] .tcfin`).fill('1');
@@ -180,7 +178,7 @@ test('TCF: typing is not re-rendered by polls; Enter saves on the server and set
     assert.equal(await page.locator('#tcflist .tcfin[data-mark]').inputValue(), '1.1');
     await page.keyboard.press('Enter');
     await waitFor(async () => (await srvUser()).tcf[id] === 1.1, 'server saved TCF');
-    const should = page.locator(`#tcflist .brow[data-id="${id}"] .tn`).first();
+    const should = page.locator(`#tcflist .brow[data-id="${id}"] .sa .sh`);
     await waitFor(async () => num(await should.textContent()) > 1, 'Should for a higher rated boat');
     await shot(page, 'phone-tcf-entry');
     // Back to the default so other tests are unaffected.
@@ -438,6 +436,30 @@ test('TCF: headings sort, Net by default; tap again to reverse', async () => {
     assert.equal(await page.locator('#tcfhead [data-sort="dtf"] b').textContent(), 'DTF ▼');
     d = nums(await col(0));
     for (let i = 1; i < d.length; i++) assert.ok(d[i] <= d[i - 1], `DTF descending ${d}`);
+    // Should and Actual share a heading: Should, Actual, then each reversed.
+    const sa = page.locator('#tcfhead [data-sort="sa"]');
+    const seen = [];
+    for (let i = 0; i < 4; i++) {
+        await sa.click();
+        seen.push((await sa.textContent()).replace(/\s+/g, ' '));
+    }
+    assert.deepEqual(seen, ['Should ▼Actualnm', 'ShouldActual ▼nm', 'Should ▲Actualnm', 'ShouldActual ▲nm']);
+    // Each row: Should above Actual in one cell, the next mark of the course under the name.
+    const cell = await page.evaluate(() => {
+        const row = document.querySelector('#tcflist .brow[data-id]:not(.us)');
+        const r = (s) => row.querySelector(s).getBoundingClientRect();
+        return {
+            sh: r('.sa .sh'),
+            ac: r('.sa .ac'),
+            bn: r('.bn'),
+            nx: row.querySelector('.nx')?.textContent,
+            nxr: r('.nx')
+        };
+    });
+    assert.ok(cell.ac.top >= cell.sh.bottom - 1, 'Actual under Should');
+    assert.ok(cell.nxr.top >= cell.bn.bottom - 1, 'next mark under the name');
+    assert.match(cell.nx, /^→ \S/);
+    await shot(page, 'tablet-tcf-sa');
     await page.click('#tcfhead [data-sort="boat"]');
     const names = await page.locator('#tcflist .brow[data-id] .bn').allTextContents();
     assert.deepEqual(
