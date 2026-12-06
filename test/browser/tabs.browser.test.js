@@ -104,11 +104,15 @@ test('every tab renders on phone and tablet, without errors or page scroll', asy
         const dtg = await page.locator('#tcflist .dtg').allTextContents();
         assert.ok(dtg.length > 10 && dtg.every((d) => /^\d+(\.\d)?$/.test(d)), `DTF column: ${dtg.slice(0, 3)}`);
         // The Net chart is not squeezed out on a phone.
-        const w = await page
-            .locator('#tcflist .chart.net')
-            .first()
-            .evaluate((e) => e.getBoundingClientRect().width);
-        assert.ok(w >= 70, `Net chart ${w} px wide`);
+        // Measured in one evaluate: a re-render between finding and measuring detaches it.
+        let w = 0;
+        await waitFor(async () => {
+            w = await page.evaluate(() => {
+                const e = document.querySelector('#tcflist .chart.net');
+                return e ? e.getBoundingClientRect().width : 0;
+            });
+            return w >= 70;
+        }, 'the Net chart at least 70 px wide');
         assert.match(await page.locator('#startVal').textContent(), /signalk-racer/);
         assert.match(await page.locator('#tcfMethod').textContent(), /VMG to the waypoint over 10 min · elapsed 6h0\d/);
         await noPageScroll(page);
@@ -365,6 +369,38 @@ test('Boats: headings sort; Boat cycles name, SOG, COG, range, then reversed', a
     await page.locator('#blist .brow[data-id]').nth(3).waitFor();
     assert.equal(await page.locator('#bhead [data-sort="vmg"] b').textContent(), 'VMG ▲');
     await shot(page, 'phone-boats-sorted');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
+test('TCF: headings sort, Net by default; tap again to reverse', async () => {
+    const {ctx, page, errors} = await open(TABLET);
+    await tab(page, 'tcf');
+    await page.locator('#tcflist .brow[data-id]').nth(3).waitFor();
+    assert.equal(await page.locator('#tcfhead [data-sort="net"] b').textContent(), 'Net ▼');
+    const col = (i) =>
+        page.$$eval(
+            '#tcflist .brow[data-id]',
+            (rows, i) => rows.map((r) => r.querySelectorAll('.tn')[i].textContent),
+            i
+        );
+    const nums = (a) => a.map((v) => Number(v.replace('\u2212', '-'))).filter(Number.isFinite);
+    await page.click('#tcfhead [data-sort="dtf"]');
+    assert.equal(await page.locator('#tcfhead [data-sort="dtf"] b').textContent(), 'DTF ▲');
+    assert.equal(await page.locator('#tcfhead [data-sort="net"] b').textContent(), 'Net');
+    let d = nums(await col(0));
+    assert.ok(d.length > 5, 'DTFs');
+    for (let i = 1; i < d.length; i++) assert.ok(d[i] >= d[i - 1], `DTF ascending ${d}`);
+    await page.click('#tcfhead [data-sort="dtf"]');
+    assert.equal(await page.locator('#tcfhead [data-sort="dtf"] b').textContent(), 'DTF ▼');
+    d = nums(await col(0));
+    for (let i = 1; i < d.length; i++) assert.ok(d[i] <= d[i - 1], `DTF descending ${d}`);
+    await page.click('#tcfhead [data-sort="boat"]');
+    const names = await page.locator('#tcflist .brow[data-id] .bn').allTextContents();
+    assert.deepEqual(
+        names.slice(1),
+        [...names.slice(1)].sort((a, b) => a.localeCompare(b))
+    );
     assert.deepEqual(errors, []);
     await ctx.close();
 });

@@ -5,7 +5,7 @@
  * (saved on the server, PUT setTcf), then Should and Actual in nm at the boat's latest
  * report, and Net (the TCF corrected lead) as a strip chart over the period like the
  * Boats tab, so a boat whose latest report is a little old still shows its trend.
- * Sorted by the latest Net.
+ * Sorted by tapping a heading, by default the latest Net.
  * Also the race start time (signalk-racer or a manual override, PUT setStartTime) and
  * how Should is worked out (time owed, at a smoothed VMG to the waypoint).
  * Inputs are never re-rendered while focused (prototype lesson).
@@ -52,6 +52,37 @@
             `Should: time owed at the trailing boat's VMG to the waypoint over ${min} min${elapsed}`;
     }
 
+    // Sort by heading (ND.sortSpec), each one key: A-Z, highest TCF, nearest the finish,
+    // most Should, most Actual, most Net (the handicap standing). Our row takes its place
+    // (at 0) except by name.
+    const GROUPS = {
+        boat: [{key: 'name', dir: 1}],
+        tcf: [{key: 'tcf', dir: -1}],
+        dtf: [{key: 'dtf', dir: 1}],
+        should: [{key: 'should', dir: -1}],
+        actual: [{key: 'actual', dir: -1}],
+        net: [{key: 'net', dir: -1}]
+    };
+
+    function sortRows(rows, sp) {
+        const num = (v) => (v != null && Number.isFinite(v) ? v : null);
+        const val = {
+            name: (r) => r.b.name,
+            tcf: (r) => num(r.b.tcf),
+            dtf: (r) => num(r.dtf),
+            should: (r) => num(r.should),
+            actual: (r) => num(r.actual),
+            net: (r) => num(r.net)
+        }[sp.key];
+        rows.sort((x, y) => {
+            if (sp.key === 'name' && (x.b.isUs || y.b.isUs)) return x.b.isUs ? -1 : 1;
+            const a = val(x);
+            const c = val(y);
+            if (a == null || c == null) return a == null ? (c == null ? 0 : 1) : -1;
+            return sp.dir * (typeof a === 'string' ? a.localeCompare(c) : a - c);
+        });
+    }
+
     function render(view, force) {
         if (!force && focusedInput()) return;
         renderStart(view);
@@ -84,15 +115,18 @@
                 vmgMs: view.tcfVmgMs,
                 maxGapMs: view.staleMs
             });
+        // Distance to finish: along the course from the Course tab to its last mark,
+        // whatever Up is; none without a course.
+        const dtfOf = (b) => (b.cur ? (DERIVE.dtg(b.cur, view.course) ?? null) : null);
         const rows = view.visible.map((b) => {
-            if (b.isUs) return {b, net: 0, series: []};
+            if (b.isUs) return {b, net: 0, should: 0, actual: 0, dtf: dtfOf(b), series: []};
             const r = tcfAt(b, b.cur);
             if (r.reason && r.reason !== 'no data' && !reason) reason = r.reason;
             const series = ND.inWindow(b.series, view).map((s) => ({t: s.t, v: nm(tcfAt(b, s).net), src: s.src}));
-            return {b, ...r, series};
+            return {b, ...r, dtf: dtfOf(b), series};
         });
-        // Handicap standing: most ahead of us on corrected time first; us at 0; no data last.
-        rows.sort((x, y) => (y.net ?? -1e12) - (x.net ?? -1e12));
+        const sp = ND.sortSpec('sortTcf', GROUPS, 'net');
+        sortRows(rows, sp);
 
         // One chart height for the column (largest range in any row), each chart centred on its own data.
         let span = 0;
@@ -110,13 +144,23 @@
                 : ' (Should is toward the waypoint: compare with Up = Waypoint or Course)';
         $('tcfNote').innerHTML =
             ` &middot; vs us, toward ${DRAW.esc(view.upName)}${caveat}${reason ? ` &middot; <span class="err">Should: ${reason}</span>` : ''}`;
+        const h = (g, cls, label, sub, title) =>
+            `<button class="${cls} sorth" data-sort="${g}" title="${title}"><b>${label}${ND.sortMark(sp, g)}</b>${sub}</button>`;
+        const nmSub = '<span class="bh-sub">nm</span>';
         $('tcfhead').innerHTML =
-            `<span class="sp" style="width:10px"></span><span class="th-name"><b>Boat</b></span>` +
-            `<span class="th-tcf"><b>TCF</b></span>` +
-            `<span class="th-n"><b>DTF</b><span class="bh-sub">nm</span></span>` +
-            `<span class="th-n"><b>Should</b><span class="bh-sub">nm</span></span>` +
-            `<span class="th-n"><b>Actual</b><span class="bh-sub">nm</span></span>` +
-            `<span class="th-chart"><b>Net</b><span class="bh-sub">+ beats us</span><span class="bh-sub">${DRAW.fmtSpan(span, 'nm')}</span></span>`;
+            `<span class="sp" style="width:10px"></span>` +
+            h('boat', 'th-name', 'Boat', '', 'sort by name') +
+            h('tcf', 'th-tcf', 'TCF', '', 'sort by TCF') +
+            h('dtf', 'th-n', 'DTF', nmSub, 'sort by distance to finish') +
+            h('should', 'th-n', 'Should', nmSub, 'sort by Should') +
+            h('actual', 'th-n', 'Actual', nmSub, 'sort by Actual') +
+            h(
+                'net',
+                'th-chart',
+                'Net',
+                `<span class="bh-sub">+ beats us</span><span class="bh-sub">${DRAW.fmtSpan(span, 'nm')}</span>`,
+                'sort by Net'
+            );
         const scroll = list.scrollTop;
         list.innerHTML = rows
             .map((r) => {
@@ -126,9 +170,7 @@
                     ? ''
                     : DRAW.chip(p, fmtNet, p ? chipCls(p.v) : '') +
                       `<span class="spkwrap">${DRAW.spark(r.series, r.b.color, lo, hi, view.now, view.periodMs, view.staleMs, true)}</span>`;
-                // Distance to finish: along the course from the Course tab to its last mark,
-                // whatever Up is; none without a course.
-                const d = r.b.cur ? DERIVE.dtg(r.b.cur, view.course) : null;
+                const d = r.dtf;
                 const dtg = d == null ? '&ndash;' : nm(d).toFixed(nm(d) < 100 ? 1 : 0);
                 return `<div class="brow trow2 ${r.b.isUs ? 'us' : ''} ${r.b.isUs || r.b.cur ? '' : 'gone'}${view.sel === r.b.id ? ' hi' : ''}" data-id="${DRAW.esc(r.b.id)}">
       <span class="sw" style="background:${r.b.color}"></span>
@@ -189,6 +231,10 @@
     }
 
     function init() {
+        $('tcfhead').addEventListener('click', (e) => {
+            const h = e.target.closest('[data-sort]');
+            if (h) ND.clickSort('sortTcf', GROUPS, 'net', h.dataset.sort);
+        });
         const list = $('tcflist');
         list.addEventListener('change', (e) => {
             const inp = e.target.closest('.tcfin');
