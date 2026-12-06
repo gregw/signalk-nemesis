@@ -146,7 +146,9 @@ test('every tab renders on phone and tablet, without errors or page scroll', asy
 
 test('sign convention: Boats lead chart agrees with TCF Actual (+ = they are ahead)', async () => {
     const {ctx, page} = await open(TABLET);
+    await page.selectOption('#upSel', 'course'); // TCF is always toward the course
     await tab(page, 'boats');
+    await page.locator('#blist .brow[data-id]:not(.us) [data-chart="lead"] .cv').nth(5).waitFor();
     const leads = await page.$$eval('#blist .brow[data-id]:not(.us)', (rows) =>
         rows.map((r) => ({id: r.dataset.id, v: r.querySelectorAll('.chart')[1].querySelector('.cv')?.textContent}))
     );
@@ -179,6 +181,24 @@ test('sign convention: Boats lead chart agrees with TCF Actual (+ = they are ahe
     await page.locator(`#tcflist .brow[data-id="${id}"] .tcfin`).fill('1');
     await page.keyboard.press('Enter');
     await waitFor(async () => [undefined, 1].includes((await srvUser()).tcf[id]), 'TCF reset');
+    await ctx.close();
+});
+
+test('TCF is toward the course whatever Up is', async () => {
+    const {ctx, page, errors} = await open(TABLET);
+    const values = async (up) => {
+        await page.selectOption('#upSel', up);
+        await tab(page, 'tcf');
+        await page.locator('#tcflist .brow[data-id]:not(.us) .sa .ac').nth(5).waitFor();
+        await page.waitForTimeout(POLL * 2);
+        return page.$$eval('#tcflist .brow[data-id]:not(.us)', (rows) =>
+            Object.fromEntries(rows.map((r) => [r.dataset.id, r.querySelector('.sa .ac').textContent]))
+        );
+    };
+    const course = await values('course');
+    assert.ok(Object.values(course).filter((v) => v !== '–').length > 10);
+    for (const up of ['north', 'cog', 'waypoint']) assert.deepEqual(await values(up), course, up);
+    assert.deepEqual(errors, []);
     await ctx.close();
 });
 

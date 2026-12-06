@@ -39,6 +39,8 @@
    sort. Each other boat's row shows its range.
  + Boats with Up = North: SOG (or delta SOG) in place of VMG, and lead along our COG at the
    time shown, which the Lead heading names.
+ + TCF always works along the course from Setup, Course (Actual, and the VMC behind Should),
+   whatever Up is; with no course it says so.
  + The Absolute/Relative Mode menu is gone. The VMG heading steps through VMG and delta VMG,
    each both ways; delta VMG stays while other columns are sorted, until VMG is tapped again.
  + TCF: tap a heading (Boat, TCF, DTF, Should, Actual, Net) to sort by it, again to reverse.
