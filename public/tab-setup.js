@@ -94,7 +94,8 @@
         'boatsWide',
         'base',
         'ladder',
-        'courseLine'
+        'courseLine',
+        'vecTcf'
     ];
     let exporting = false;
 

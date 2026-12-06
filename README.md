@@ -49,7 +49,8 @@ The tabs (the **?** beside the title links to [Using the webapp](https://github.
 - **TCF**: time-on-time handicap. See who is beating us on corrected time; TCFs come from the
   CYCA results, or enter them.
 - **Vectors**: every boat's speed and direction, with Up at the top.
-- **Chart**: the boats on a map, with Up at the top, and our track (and the selected boat's)
+- **Chart**: the boats on a map, with Up at the top, each with a SOG/COG line as far as it
+  sails in the period (optionally TCF corrected), and our track (and the selected boat's)
   back to the start. The OSM and Sea maps need internet. The **Course** box shows the course, and with true wind the **Wind** box
   shows a wind ladder: lines across the wind, in nm upwind of us.
 - **⚙ Setup**, before the race:
