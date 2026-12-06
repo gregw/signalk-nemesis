@@ -846,6 +846,37 @@ test('Boats with Up = North: SOG in place of VMG, and lead along our COG now', a
     await ctx.close();
 });
 
+test('Boats: the Boat column is 103 px (91 on a phone), headings in line with the rows', async () => {
+    for (const [dev, want] of [
+        [TABLET, 103],
+        [PHONE, 91]
+    ]) {
+        const {ctx, page, errors} = await open(dev);
+        await page.selectOption('#showSel', 'all');
+        await tab(page, 'boats');
+        await page.locator('#blist .brow[data-id] .idcol').nth(3).waitFor();
+        const m = await page.evaluate(() => {
+            const r = (q) => document.querySelector(q).getBoundingClientRect();
+            return {
+                id: r('#blist .brow[data-id] .idcol').width,
+                head: r('#bhead .bh-id').width,
+                headX: r('#bhead .bh-id').left,
+                idX: r('#blist .brow[data-id] .idcol').left,
+                chartRight: r('#blist .brow[data-id] [data-chart="lead"]').right,
+                vw: document.documentElement.clientWidth,
+                sw: document.scrollingElement.scrollWidth
+            };
+        });
+        assert.equal(Math.round(m.id), want, JSON.stringify(m));
+        assert.equal(Math.round(m.head), want);
+        assert.ok(Math.abs(m.headX - m.idX) < 1, 'heading over the names');
+        assert.ok(m.chartRight <= m.vw && m.sw <= m.vw, `no sideways scroll: ${JSON.stringify(m)}`);
+        await shot(page, `${dev === PHONE ? 'phone' : 'tablet'}-boats-wider-names`);
+        assert.deepEqual(errors, []);
+        await ctx.close();
+    }
+});
+
 test('an old Relative mode setting carries over as delta VMG', async () => {
     const ctx = await browser.newContext(TABLET);
     await ctx.addInitScript(() => {

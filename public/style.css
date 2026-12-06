@@ -530,8 +530,8 @@ svg .hi {
     flex: 0 0 auto;
 }
 .bhead .bh-id {
-    flex: 0 0 86px;
-    width: 86px;
+    flex: 0 0 103px;
+    width: 103px;
     display: flex;
     flex-direction: column;
     gap: 1px;
@@ -626,8 +626,8 @@ svg .hi {
 }
 .brow .idcol {
     align-self: center;
-    flex: 0 0 86px;
-    width: 86px;
+    flex: 0 0 103px;
+    width: 103px;
     min-width: 0;
     display: flex;
     flex-direction: column;
@@ -908,8 +908,8 @@ svg .hi {
     }
     .brow .idcol,
     .bhead .bh-id {
-        flex: 0 0 76px;
-        width: 76px;
+        flex: 0 0 91px;
+        width: 91px;
     }
     .brow .idcol .bn {
         font-size: 14px;
