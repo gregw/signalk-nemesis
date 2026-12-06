@@ -89,6 +89,9 @@
  + Vectors: boats drawn see-through, so overlapping boats show. The tails are gone; a TCF
    box scales each boat's velocity by our TCF / its TCF, and a Wind box draws a wind ladder
    (rungs across the wind in kn made good toward it).
+ + TCF: Sailed over DTF, the distance each boat has sailed along its track since the start
+   (to its finish once finished), so a finished fleet shows who went the longer way. Each
+   report in `/tracks` carries it (`sd`, metres). Tracker boats read short.
  + Up is plainly greyed out where it does not apply, and says Course on TCF.
  + Chart: our whole track back to the race start as a thin line, and the selected boat's,
    besides the period's tails (new `/trails` endpoint). Our long track is kept at one point

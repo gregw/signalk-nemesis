@@ -621,3 +621,41 @@ test('Upwind and Downwind without wind: nothing, never a guess', () => {
     assert.equal(D.lead(b, us[0], 'upwind', WP), null);
     assert.equal(D.frameDir('upwind', null), null);
 });
+
+test('sailedStep: distance sailed since the start (worked values)', () => {
+    const MIN = 60e3;
+    // Due north at 6 kn: 0.1 nm a minute. The start at 10 min, between the 9 and 11 min fixes.
+    const walk = (rs, startT) => {
+        const w = {};
+        return rs.map((r) => D.sailedStep(w, r, startT));
+    };
+    const fix = (min, nm) => at(min * MIN, north(nm), 0);
+    let sd = walk([fix(0, 0), fix(9, 0.9), fix(11, 1.1), fix(20, 2.0), fix(30, 3.0)], 10 * MIN);
+    near(sd[0], 0, 0, 'before the start');
+    near(sd[1], 0, 0, 'still before');
+    near(sd[2] / NM, 0.1, 1e-4, 'only the half of the leg after the start');
+    near(sd[3] / NM, 1.0, 1e-4, '9 minutes on');
+    near(sd[4] / NM, 2.0, 1e-4, 'and 10 more');
+    assert.equal(D.sailedStep({}, fix(0, 0), null), null, 'no start: unknown');
+    // Our 1 s samples zig-zagging 5 m either side of a straight course: counted every 30 s,
+    // so the jitter does not add up (all 600 1 m-ish legs would add 6 km); between counted
+    // points, the straight line from the last one.
+    const rs = [];
+    for (let s = 0; s <= 600; s++) {
+        const p = at(s * 1000, north((s / 3600) * 6), 0);
+        p.lon = ((s % 2 ? 5 : -5) / (geo.EARTH_RADIUS_M * DEG)) * 1;
+        rs.push(p);
+    }
+    sd = walk(rs, 0);
+    near(sd.at(-1) / NM, 1.0, 0.005, '10 minutes at 6 kn, jitter and all');
+    assert.ok(
+        sd.every((v, i) => !i || v >= sd[i - 1] - 15),
+        'never far back'
+    );
+    // A fix with no position keeps the distance so far; a repeat time adds nothing.
+    const w = {};
+    D.sailedStep(w, fix(0, 0), 0);
+    const one = D.sailedStep(w, fix(1, 0.1), 0);
+    assert.equal(D.sailedStep(w, {t: 2 * MIN, lat: null, lon: 0}, 0), one);
+    assert.equal(D.sailedStep(w, fix(1, 0.2), 0), one);
+});

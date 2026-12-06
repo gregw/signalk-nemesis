@@ -889,14 +889,16 @@ svg .hi {
     overflow: hidden;
     text-overflow: ellipsis;
 }
-/* Should over Actual, in one cell. */
-.tn.sa {
+/* Should over Actual, and Sailed over DTF, in one cell each. */
+.tn.sa,
+.tn.sd {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
     line-height: 1.25;
 }
-.tn.sa .ac {
+.tn.sa .ac,
+.tn.sd .dtg {
     color: var(--ink);
 }
 .tcfin {
@@ -1039,6 +1041,16 @@ svg .hi {
     .thead .th-n b,
     .thead .th-tcf b {
         font-size: 12px;
+    }
+    /* Two-line cells: room for Sailed and Expected in their headings. */
+    .tn.sd,
+    .tn.sa,
+    .thead .th-n.th-sa {
+        flex: 0 1 50px;
+        min-width: 46px;
+    }
+    .thead .th-n.th-sa b {
+        font-size: 11px;
     }
 }
 

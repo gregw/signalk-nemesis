@@ -840,7 +840,38 @@
         return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * pw;
     }
 
+    /*
+     * Distance sailed since the start (m), walked report by report in time order (decided
+     * 2026-12-07), by the plugin (lib/finishes.js) and a review page (static-source.js)
+     * alike. w: the walk so far ({} to begin), updated; returns r's distance, or null with
+     * no start. Legs join counted points at least SAILED_STEP_MS apart, so GPS jitter at 1 s
+     * does not add up; a point between them gets the distance so far plus its straight line
+     * from the last counted point. Before the start 0; the leg across the start counts only
+     * its share after the start. Sparse fixes (a tracker every 10 minutes, a boat out of
+     * AIS range) cut the corners between them, so they read short.
+     */
+    const SAILED_STEP_MS = 30e3;
+    function sailedStep(w, r, startT, stepMs = SAILED_STEP_MS) {
+        if (!fin(startT)) return null;
+        if (!r || !fin(r.t) || !fin(r.lat) || !fin(r.lon)) return fin(w.sd) ? w.sd : null;
+        const a = w.anchor;
+        if (!a || r.t <= startT) {
+            w.anchor = r;
+            w.sd = 0;
+            return 0;
+        }
+        if (r.t <= a.t) return w.sd;
+        let d = G.distance(a, r);
+        if (a.t < startT) d *= (r.t - startT) / (r.t - a.t);
+        if (r.t - a.t < stepMs) return w.sd + d;
+        w.sd += d;
+        w.anchor = r;
+        return w.sd;
+    }
+
     const DERIVE = {
+        SAILED_STEP_MS,
+        sailedStep,
         OWN_VMC_MIN_MS,
         indexAtOrBefore,
         stateAt,

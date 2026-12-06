@@ -37,13 +37,16 @@
         $('tcfErr').classList.toggle('hidden', !why);
     }
 
-    // Sort by heading (ND.sortSpec): A-Z, highest TCF, nearest the finish, most Should then
-    // most Actual (one heading), most Net (the handicap standing). Our row takes its place
-    // (at 0) except by name.
+    // Sort by heading (ND.sortSpec): A-Z, highest TCF, nearest the finish then furthest
+    // sailed (one heading, with each reversed), most Should then most Actual (one heading),
+    // most Net (the handicap standing). Our row takes its place (at 0) except by name.
     const GROUPS = {
         boat: [{key: 'name', dir: 1}],
         tcf: [{key: 'tcf', dir: -1}],
-        dtf: [{key: 'dtf', dir: 1}],
+        dtf: [
+            {key: 'dtf', dir: 1},
+            {key: 'sailed', dir: -1}
+        ],
         sa: [
             {key: 'should', dir: -1},
             {key: 'actual', dir: -1}
@@ -57,6 +60,7 @@
             name: (r) => r.b.name,
             tcf: (r) => num(r.b.tcf),
             dtf: (r) => num(r.dtf),
+            sailed: (r) => num(r.b.sailed),
             should: (r) => num(r.should),
             actual: (r) => num(r.actual),
             net: (r) => num(r.net)
@@ -133,7 +137,10 @@
             `<span class="sp" style="width:10px"></span>` +
             h('boat', 'th-name', 'Boat', '', 'sort by name') +
             h('tcf', 'th-tcf', 'TCF', '', 'sort by TCF') +
-            h('dtf', 'th-n', 'DTF', nmSub, 'sort by distance to finish') +
+            `<button class="th-n th-sa sorth" data-sort="dtf" title="sort by distance to finish, then sailed, then each reversed">` +
+            `<b>Sailed${sp.g === 'dtf' && sp.key === 'sailed' ? ND.sortMark(sp, 'dtf') : ''}</b>` +
+            `<b>DTF${sp.g === 'dtf' && sp.key === 'dtf' ? ND.sortMark(sp, 'dtf') : ''}</b>` +
+            `${nmSub}</button>` +
             `<button class="th-n th-sa sorth" data-sort="sa" title="sort by Expected, then Actual, then each reversed">` +
             `<b>Expected${sp.g === 'sa' && sp.key === 'should' ? ND.sortMark(sp, 'sa') : ''}</b>` +
             `<b>Actual${sp.g === 'sa' && sp.key === 'actual' ? ND.sortMark(sp, 'sa') : ''}</b>` +
@@ -161,13 +168,12 @@
                     ? ''
                     : DRAW.chip(p, fmtNet, p ? chipCls(p.v) : '') +
                       `<span class="spkwrap">${DRAW.spark(r.series, r.b.color, lo, hi, view.now, view.periodMs, view.staleMs, true)}</span>`;
-                const d = r.dtf;
-                const dtg = d == null ? '&ndash;' : nm(d).toFixed(nm(d) < 100 ? 1 : 0);
+                const dist = (m) => (m == null ? '&ndash;' : nm(m).toFixed(nm(m) < 100 ? 1 : 0));
                 return `<div class="brow trow2 ${r.b.isUs ? 'us' : ''} ${r.b.isUs || r.b.cur ? '' : 'gone'}${view.sel === r.b.id ? ' hi' : ''}" data-id="${DRAW.esc(r.b.id)}">
       <span class="sw" style="background:${r.b.color}"></span>
       <span class="tid" data-sel="${DRAW.esc(r.b.id)}" data-hit="1"><span class="bn ${r.b.isUs ? 'ref' : ''}">${DRAW.esc(r.b.name)}</span>${next(r.b)}</span>
       <input class="tcfin" type="number" inputmode="decimal" step="0.001" min="0.3" max="3" value="${r.b.tcf.toFixed(3)}" data-id="${DRAW.esc(r.b.id)}" aria-label="TCF ${DRAW.esc(r.b.name)}"${ND.REVIEW ? ' disabled' : ''}>
-      <span class="tn dtg">${dtg}</span>
+      <span class="tn sd"><span class="sl" title="Sailed since the start">${dist(r.b.sailed)}</span><span class="dtg" title="DTF">${dist(r.dtf)}</span></span>
       <span class="tn sa"><span class="sh" title="Expected">${r.b.isUs ? '&ndash;' : fmt(r.should)}</span><span class="ac" title="Actual">${r.b.isUs ? '&ndash;' : fmt(r.actual)}</span></span>
       <div class="chart net" data-chart="net">${chart}</div>
     </div>`;

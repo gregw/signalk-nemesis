@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {Finishes} = require('../lib/finishes');
 const {tmpdir} = require('./sim/tmpdir');
+const geo = require('../lib/geo');
 
 const KN = 1852 / 3600;
 const DEG = Math.PI / 180;
@@ -84,4 +85,30 @@ test('the held mark of each walked report, for /tracks; the race start', () => {
     g.setCourse(COURSE, 5 * 60e3);
     g.update('b', rs);
     assert.equal(g.markOf(rs[0]), 0);
+});
+
+test('the distance sailed of each walked report, with or without a course; none before a start is known', () => {
+    const rs = track();
+    const f = new Finishes(tmpdir());
+    f.setCourse([], null);
+    f.update('b', rs);
+    assert.equal(f.sailedOf(rs[1]), null, 'no start');
+    f.setCourse([], 0); // a start, no course: walked all the same
+    f.update('b', rs);
+    let want = 0;
+    rs.forEach((r, i) => {
+        if (i) want += geo.distance(rs[i - 1], r);
+        assert.ok(Math.abs(f.sailedOf(r) - want) < 1e-6, `report ${i}: ${f.sailedOf(r)} vs ${want}`);
+    });
+    // Walked once: a second snapshot with the same start does not walk again.
+    f.allow(0);
+    f.update('b', rs);
+    assert.ok(Math.abs(f.sailedOf(rs.at(-1)) - want) < 1e-6);
+    // A new start walks again; clear forgets.
+    f.allow(Infinity);
+    f.setCourse(COURSE, 5 * 60e3);
+    f.update('b', rs);
+    assert.equal(f.sailedOf(rs[0]), 0);
+    f.clear();
+    assert.equal(f.sailedOf(rs[1]), null);
 });
