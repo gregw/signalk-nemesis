@@ -95,14 +95,30 @@ function fakeApp({dataDir, selfId = 'urn:mrn:imo:mmsi:503999999', selfPaths = {}
             const r = matchRoute(routes, method, fullPath);
             if (!r) return {status: 404, body: {error: 'no route ' + method + ' ' + fullPath}};
             return new Promise((resolve) => {
+                // json() for most routes; setHeader, write and end for streamed ones (body: the text).
+                const chunks = [];
                 const res = {
                     statusCode: 200,
+                    headers: {},
+                    headersSent: false,
                     status(c) {
                         this.statusCode = c;
                         return this;
                     },
+                    setHeader(k, v) {
+                        this.headers[k.toLowerCase()] = v;
+                    },
                     json(b) {
-                        resolve({status: this.statusCode, body: b});
+                        resolve({status: this.statusCode, body: b, headers: this.headers});
+                    },
+                    write(c) {
+                        this.headersSent = true;
+                        chunks.push(c);
+                        return true;
+                    },
+                    end(c) {
+                        if (c) chunks.push(c);
+                        resolve({status: this.statusCode, body: chunks.join(''), headers: this.headers});
                     }
                 };
                 Promise.resolve(r.handler({params: r.params, query, body}, res)).catch((e) =>

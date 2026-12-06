@@ -1,0 +1,123 @@
+'use strict';
+/*
+ * GET /export, end to end on the recorded races: one HTML file with the webapp inlined and
+ * the data from the race start baked in, answering as the plugin does (static-source.js).
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {replayTo} = require('./sim/replay');
+const {tmpdir} = require('./sim/tmpdir');
+const {handicapFeed} = require('./sim/cyca-sim');
+const {recordedId} = require('../lib/recorded-race');
+const {create} = require('../public/static-source');
+
+const API = '/signalk/v1/api/nemesis';
+
+/** The data baked into an exported page. */
+function dataOf(html) {
+    const a = html.indexOf('window.ND_STATIC = ');
+    assert.ok(a > 0, 'data in the page');
+    const b = html.indexOf(';\n</script>', a);
+    return JSON.parse(html.slice(a + 'window.ND_STATIC = '.length, b));
+}
+
+test('export: one self-contained page, data from the start, answering /tracks as the plugin', async (t) => {
+    const {app, plugin, now} = await replayTo(6);
+    t.after(() => plugin.stop());
+    await plugin.whenReady();
+    const prefs = {up: 'course', mode: 'abs', show: 'all', periodMin: 60};
+    const r = await app.call('GET', API + '/export', {query: {prefs: JSON.stringify(prefs)}});
+    assert.equal(r.status, 200, JSON.stringify(r.body).slice(0, 200));
+    assert.equal(r.headers['content-type'], 'text/html; charset=utf-8');
+    assert.match(r.headers['content-disposition'], /^attachment; filename="nemesis-[a-z0-9-]+-\d{8}-\d{4}Z\.html"$/);
+    const html = r.body;
+    assert.ok(html.startsWith('<!DOCTYPE html>') || html.startsWith('<!doctype html>'));
+    assert.doesNotMatch(html, /<script src=|<link rel="stylesheet"/, 'everything inlined');
+    assert.match(html, /<style>/);
+    for (const f of ['app.js', 'tab-geo.js', 'static-source.js'])
+        assert.ok(html.includes(fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8').slice(0, 200)), f);
+    // The data comes before static-source.js, which reads it.
+    assert.ok(html.indexOf('window.ND_STATIC = ') < html.indexOf('ND_STATIC_SOURCE = create'));
+
+    const d = dataOf(html);
+    assert.equal(d.version, 1);
+    assert.deepEqual(d.prefs, prefs);
+    assert.ok(Math.abs(d.toT - now) < 5000);
+    const snap = (await app.call('GET', API + '/snapshot')).body;
+    assert.equal(d.fromT, Math.max(snap.start.t - 3600e3, snap.oldestT), 'an hour before the start');
+    assert.equal(d.snapshot.oldestT, d.fromT);
+    assert.equal(d.snapshot.boats.length, snap.boats.length);
+    const ids = Object.keys(d.boats);
+    assert.ok(ids.length > 20, `boats ${ids.length}`);
+    for (const id of ids) {
+        const rows = d.boats[id];
+        for (let i = 1; i < rows.length - 1; i++) assert.ok(rows[i][0] - rows[i - 1][0] >= 30e3, `${id} thinned`);
+        assert.equal(rows[0].length, 6);
+    }
+    assert.ok(d.own.length > 300, `own ${d.own.length} (the simulator: one a minute for 6 h)`);
+    assert.ok(d.own[0][0] <= snap.start.t + 600e3, 'our track from the start');
+
+    // The static source answers like the plugin, at the thinning step.
+    const src = create(d);
+    for (const q of ['periodS=3600', `periodS=1800&toT=${now - 3 * 3600e3}`]) {
+        const live = (await app.call('GET', API + '/tracks', {query: Object.fromEntries(new URLSearchParams(q))})).body;
+        const st = await src.get('/tracks?' + q);
+        assert.ok(Math.abs(st.toT - live.toT) < 5000, q);
+        assert.deepEqual(Object.keys(st.boats).sort(), Object.keys(live.boats).sort(), `same boats ${q}`);
+        for (const [id, rs] of Object.entries(st.boats)) {
+            const lv = live.boats[id];
+            assert.ok(rs.length <= lv.length && rs.length >= Math.min(lv.length, 2), `${id} ${q}`);
+            assert.ok(Math.abs(rs.at(-1).t - lv.at(-1).t) <= 30e3, `${id} latest ${q}`);
+        }
+    }
+    assert.ok((await src.get('/trails')).own.length > 100);
+});
+
+test('export at a past time: nothing after it; bad input refused', async (t) => {
+    const {app, plugin, now} = await replayTo(6);
+    t.after(() => plugin.stop());
+    await plugin.whenReady();
+    const toT = now - 2 * 3600e3;
+    const d = dataOf((await app.call('GET', API + '/export', {query: {toT: String(toT)}})).body);
+    assert.equal(d.toT, toT);
+    for (const rows of Object.values(d.boats)) assert.ok(rows.at(-1)[0] <= toT);
+    assert.ok(d.own.at(-1)[0] <= toT);
+    for (const b of d.snapshot.boats) assert.ok(b.latest.t <= toT, `${b.name} latest`);
+    assert.equal(d.snapshot.now, toT);
+    assert.equal((await app.call('GET', API + '/export', {query: {toT: 'x'}})).status, 400);
+    assert.equal((await app.call('GET', API + '/export', {query: {prefs: '[1]'}})).status, 400);
+    assert.equal((await app.call('GET', API + '/export', {query: {prefs: '{'}})).status, 400);
+});
+
+test('export reads the whole race from CYCA first, beside what the plugin has', async (t) => {
+    const dataDir = tmpdir();
+    fs.writeFileSync(
+        path.join(dataDir, 'cyca-state.json'),
+        JSON.stringify({version: 1, raceId: recordedId('tollgate'), tcfsDone: [recordedId('tollgate')]})
+    );
+    const {app, plugin} = await replayTo(4, {
+        race: 'tollgate2026',
+        recorded: 'tollgate',
+        dataDir,
+        selfName: 'Kanreki',
+        fetch: handicapFeed()
+    });
+    t.after(() => plugin.stop());
+    await plugin.whenReady();
+    const cycaRows = (d) =>
+        Object.values(d.boats)
+            .flat()
+            .filter((r) => r[5] === 'cyca');
+    const without = dataOf((await app.call('GET', API + '/export', {query: {cyca: '0'}})).body);
+    const withCyca = dataOf((await app.call('GET', API + '/export')).body);
+    const a = cycaRows(without);
+    const b = cycaRows(withCyca);
+    assert.ok(b.length > a.length * 2, `tracker fixes ${a.length} -> ${b.length}`);
+    const start = withCyca.snapshot.start.t;
+    assert.ok(Math.min(...b.map((r) => r[0])) - start < 20 * 60e3, 'from the start');
+    // Kept by the plugin too: the next export has them without reading CYCA.
+    const again = dataOf((await app.call('GET', API + '/export', {query: {cyca: '0'}})).body);
+    assert.equal(cycaRows(again).length, b.length);
+});

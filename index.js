@@ -32,6 +32,7 @@ const {UserState, validTcf} = require('./lib/user-state');
 const {buildSnapshot, buildTracks, OWN_ID} = require('./lib/snapshot');
 const {fetchTcfs} = require('./lib/cyca-handicap');
 const {AutoTcfs} = require('./lib/cyca-auto-tcf');
+const exporter = require('./lib/export');
 const {StartTime, RacerStartAdapter} = require('./lib/start-time');
 const {Journal} = require('./lib/journal');
 const {CycaState} = require('./lib/cyca-state');
@@ -306,6 +307,7 @@ module.exports = function (app, deps = {}) {
             store,
             own,
             trail,
+            setName,
             userState,
             waypoints: new WaypointSource(app, cfg, {ownAt: (t) => own.at(t)}),
             ais,
@@ -630,27 +632,46 @@ module.exports = function (app, deps = {}) {
         router.get(prefix + '/snapshot', (req, res) => {
             const s = running(res);
             if (!s) return;
-            const waypoint = s.waypoints.get();
+            res.json(snapshotOf(s, s.clock(), viewOf(s)));
+        });
+
+        // The review page: one HTML file with the webapp and the data from the race start to
+        // toT (default now) baked in (lib/export.js). With a CYCA race picked, every CYCA
+        // boat's track is first read from the start (cyca=0 skips it). prefs: the webapp's
+        // settings (JSON). One export at a time.
+        router.get(prefix + '/export', async (req, res) => {
+            const s = running(res);
+            if (!s) return;
+            if (s.exporting) return res.status(409).json({error: 'an export is already running'});
             const now = s.clock();
-            const snap = buildSnapshot({
-                store: viewOf(s),
-                own: s.own,
-                userState: s.userState,
-                waypoint,
-                start: s.startTime.get(),
-                names: s.cfg.names,
-                configured: s.cfg.configuredIds,
-                namedWaypoints: s.waypoints.namedList(),
-                waypointNames: s.cfg.waypointNames,
-                tcfVmgMs: s.cfg.tcfVmgSeconds * 1000,
-                staleMs: s.cfg.staleSeconds * 1000,
-                now
-            });
-            snap.cyca = cycaSummary(s, now);
-            // Our vessel name, so the webapp can show it in place of "Us".
-            snap.ownName = selfName(app);
-            snap.course = resolveCourse(s.course.marks, s.waypoints.waypoints());
-            res.json(snap);
+            const toT = req.query.toT == null || req.query.toT === '' ? now : Math.min(Number(req.query.toT), now);
+            if (!Number.isFinite(toT)) return res.status(400).json({error: 'bad toT'});
+            let prefs = {};
+            if (typeof req.query.prefs === 'string' && req.query.prefs) {
+                try {
+                    prefs = req.query.prefs.length <= 8192 ? JSON.parse(req.query.prefs) : null;
+                } catch (e) {
+                    prefs = null;
+                }
+                if (!prefs || typeof prefs !== 'object' || Array.isArray(prefs))
+                    return res.status(400).json({error: 'bad prefs'});
+            }
+            s.exporting = true;
+            try {
+                const data = await exportData(s, {toT, now, prefs, cyca: req.query.cyca !== '0'});
+                if (state !== s) return res.status(503).json({error: 'plugin restarted'});
+                if (data.error) return res.status(data.status).json({error: data.error});
+                res.setHeader('Content-Type', 'text/html; charset=utf-8');
+                res.setHeader('Content-Disposition', `attachment; filename="${data.fileName}"`);
+                await exporter.writeHtml(data.data, (c) => res.write(c));
+                res.end();
+            } catch (e) {
+                app.error(`Export failed: ${e.message}`);
+                if (!res.headersSent) res.status(500).json({error: e.message});
+                else res.end();
+            } finally {
+                s.exporting = false;
+            }
         });
 
         router.get(prefix + '/tracks', (req, res) => {
@@ -822,6 +843,94 @@ module.exports = function (app, deps = {}) {
             boat = {id, track: kept.map(pt)};
         }
         return {fromT: st.t, toT, own, boat};
+    }
+
+    /** The snapshot at `now` from a store view (the live one, or one cut at an export time). */
+    function snapshotOf(s, now, view) {
+        const snap = buildSnapshot({
+            store: view,
+            own: s.own,
+            userState: s.userState,
+            waypoint: s.waypoints.get(),
+            start: s.startTime.get(),
+            names: s.cfg.names,
+            configured: s.cfg.configuredIds,
+            namedWaypoints: s.waypoints.namedList(),
+            waypointNames: s.cfg.waypointNames,
+            tcfVmgMs: s.cfg.tcfVmgSeconds * 1000,
+            staleMs: s.cfg.staleSeconds * 1000,
+            now
+        });
+        snap.cyca = cycaSummary(s, now);
+        // Our vessel name, so the webapp can show it in place of "Us".
+        snap.ownName = selfName(app);
+        snap.course = resolveCourse(s.course.marks, s.waypoints.waypoints());
+        return snap;
+    }
+
+    /**
+     * Reads every CYCA boat's track from fromT to toT into the store (as the backfill does,
+     * through the adapter's queue): the whole race for an export. Our own entry is skipped.
+     * Resolves the number of fixes added.
+     */
+    async function fillWholeRace(s, fromT, toT) {
+        let total = 0;
+        for (const e of cycaEntries(s)) {
+            if (state !== s) break;
+            const id = 'cyca:' + e.entryId;
+            if (!(s.store.get(id) && s.store.get(id).name) && e.name) s.setName(id, e.name);
+            const known = (t) => {
+                const b = s.store.get(id);
+                return !!b && b.track.atOrBefore(t)?.t === t;
+            };
+            const added = await s.cyca.fillTrack(e.entryId, fromT, toT, known);
+            if (added > 0) total += added;
+        }
+        if (total) s.filled++;
+        return total;
+    }
+
+    // An hour before the start is kept: the webapp's windows reach back before the period.
+    const EXPORT_LEAD_MS = 3600e3;
+
+    async function exportData(s, {toT, now, prefs, cyca}) {
+        const st = s.startTime.get();
+        const startT = st && st.t < toT ? st.t : null;
+        if (cyca && s.cycaState.raceId !== null && s.cyca.race && Number.isFinite(s.cyca.race.startT))
+            await fillWholeRace(s, Math.min(startT ?? Infinity, s.cyca.race.startT), toT);
+        const view = viewOf(s);
+        let oldest = Infinity;
+        for (const b of view.all()) if (b.track.items.length) oldest = Math.min(oldest, b.track.items[0].t);
+        const fromT = Math.max(
+            startT != null ? startT - EXPORT_LEAD_MS : -Infinity,
+            Number.isFinite(oldest) ? oldest : toT
+        );
+        const rows = exporter.exportRows({view, own: s.own, trail: s.trail, fromT, toT});
+        if (rows.rows > exporter.MAX_ROWS)
+            return {error: `too much data (${rows.rows} rows): export a shorter time`, status: 413};
+        const snapshot = snapshotOf(s, toT, exporter.cutView(view, toT));
+        snapshot.oldestT = fromT;
+        const listing = snapshot.cyca && snapshot.cyca.listing;
+        const name = (listing && listing.name) || (snapshot.ownName ? snapshot.ownName : 'race');
+        const stamp = new Date(toT).toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
+        const slug = String(name)
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-|-$/g, '')
+            .slice(0, 40);
+        return {
+            fileName: `nemesis-${slug || 'race'}-${stamp}Z.html`,
+            data: {
+                version: exporter.VERSION,
+                exportedAt: now,
+                fromT,
+                toT,
+                prefs,
+                snapshot,
+                boats: rows.boats,
+                own: rows.own
+            }
+        };
     }
 
     function viewOf(s) {
