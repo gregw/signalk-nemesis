@@ -226,3 +226,50 @@ test('the snapshot carries our vessel name (null when the server has none)', asy
     assert.equal((await b.app.call('GET', API + '/snapshot')).body.ownName, null);
     b.plugin.stop();
 });
+
+test('trails: our track and one boat back to the race start, past the 6 h own window, after a restart', async () => {
+    const {app, plugin, now, dataDir} = await replayTo(12);
+    await plugin.whenReady();
+    const get = async (a, query) => (await a.call('GET', API + '/trails', {query})).body;
+    const snap = (await app.call('GET', API + '/snapshot')).body;
+    const start = snap.start.t;
+    const t = await get(app, {});
+    assert.equal(t.fromT, start);
+    // One point per 2 min (thinSeconds) from the start, though full rate is kept only 6 h.
+    assert.ok(t.own.length > 300 && t.own.length <= 12 * 30 + 2, `own points ${t.own.length}`);
+    assert.ok(t.own[0][0] - start < 5 * 60e3, 'from the start');
+    assert.ok(now - t.own[t.own.length - 1][0] < 5 * 60e3, 'to now');
+    for (let i = 1; i < t.own.length; i++) assert.ok(t.own[i][0] - t.own[i - 1][0] >= 120e3);
+    assert.equal(t.boat, null);
+    // A boat: its reports from the start, at most one a minute.
+    const id = snap.boats.find((b) => b.latest).id;
+    const b = await get(app, {id});
+    assert.equal(b.boat.id, id);
+    assert.ok(b.boat.track.length > 50, `boat points ${b.boat.track.length}`);
+    assert.ok(b.boat.track.every((p) => p[0] >= start && p[0] <= now && p.length === 3));
+    for (let i = 1; i < b.boat.track.length; i++) assert.ok(b.boat.track[i][0] - b.boat.track[i - 1][0] >= 60e3);
+    // Up to a time in the past.
+    const back = await get(app, {toT: String(now - 6 * 3600e3)});
+    assert.ok(back.own.every((p) => p[0] <= now - 6 * 3600e3) && back.own.length > 150);
+    assert.equal((await app.call('GET', API + '/trails', {query: {toT: 'x'}})).status, 400);
+    plugin.stop();
+
+    // Rebuilt from the journal by a fresh process.
+    const {fakeApp} = require('./sim/fake-app');
+    const app2 = fakeApp({dataDir});
+    const plugin2 = require('../index')(app2);
+    plugin2.signalKApiRoutes(app2.apiRouter);
+    plugin2.start({});
+    await plugin2.whenReady();
+    assert.equal((await app2.put(PUT_PATHS.setStartTime, {startTime: new Date(start).toISOString()})).status, 200);
+    const t2 = await get(app2, {toT: String(now)});
+    assert.ok(Math.abs(t2.own.length - t.own.length) <= 2, `after restart ${t2.own.length} vs ${t.own.length}`);
+    plugin2.stop();
+});
+
+test('trails: none without a start time', async () => {
+    const {app, plugin} = await replayTo(2, {racerStart: false});
+    const t = (await app.call('GET', API + '/trails')).body;
+    assert.deepEqual([t.fromT, t.own, t.boat], [null, [], null]);
+    plugin.stop();
+});

@@ -77,7 +77,7 @@ test('segments roll over with the clock and load oldest first', async () => {
     );
 });
 
-test('old segments are compacted: reports thinned per boat, own state dropped, names kept', async () => {
+test('old segments are compacted: reports thinned per boat, own state to thinned positions, names kept', async () => {
     const clock = {now: T0};
     const {j, dir} = make(clock);
     await j.load(() => {});
@@ -94,6 +94,12 @@ test('old segments are compacted: reports thinned per boat, own state dropped, n
     assert.deepEqual(fs.readdirSync(dir), [`seg-${T0}.thin.jsonl`]);
     const recs = await loadAll(j);
     assert.equal(recs.filter((r) => r.k === 'o').length, 0);
+    const own = recs.filter((r) => r.k === 'p');
+    assert.deepEqual(
+        own.map((r) => (r.t - T0) / MIN),
+        [0, 2, 4, 6, 8]
+    );
+    assert.deepEqual(own[0], {k: 'p', t: T0, lat: -33, lon: 151});
     assert.equal(recs.filter((r) => r.k === 'n').length, 2);
     // Names and types after the reports: replay needs the boat before its name.
     const firstN = recs.findIndex((r) => r.k === 'n');

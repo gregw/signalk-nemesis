@@ -1,8 +1,9 @@
 'use strict';
 /* global ND, DERIVE, DRAW */
 /*
- * Geo tab: Web Mercator map rotated so Up is at the top, with the waypoint marker and
- * age-tapered tails. Absolute: pan and zoom freely; it follows us until the first pan or
+ * Geo tab: Web Mercator map rotated so Up is at the top, with the waypoint marker,
+ * age-tapered tails over the period, and thin full tracks back to the race start (ours and
+ * the selected boat's). Absolute: pan and zoom freely; it follows us until the first pan or
  * zoom, and Fit re-frames (and follows again). Relative: centred on us, fitted to every
  * shown boat. A gesture in Relative mode switches to Absolute.
  *
@@ -243,6 +244,66 @@
         return pts;
     }
 
+    /*
+     * Full tracks back to the race start (GET /trails): ours, and the selected boat's, as
+     * thin lines under the period's tails. Fetched again when the view time, the selection
+     * or the start changes, and live once a minute; a failed fetch is retried after 10 s.
+     */
+    const TRAILS_REFRESH_MS = 60e3;
+    const TRAILS_RETRY_MS = 10e3;
+    let trails = null; // {key, own: [[t, lat, lon]], boat: {id, track} | null, failed}
+    let trailsAt = 0;
+    let trailsBusy = false;
+
+    function wantTrails(view) {
+        const toT = ND.model.viewT;
+        const sel = view.sel && view.sel !== ND.OWN_ID ? view.sel : '';
+        const st = view.snap.start ? view.snap.start.t : null;
+        const key = `${toT ?? 'live'}|${sel}|${st}`;
+        const age = Date.now() - trailsAt;
+        const due =
+            !trails ||
+            trails.key !== key ||
+            (trails.failed && age > TRAILS_RETRY_MS) ||
+            (toT == null && age > TRAILS_REFRESH_MS);
+        if (!due || trailsBusy) return;
+        trailsBusy = true;
+        const q = [toT != null ? `toT=${Math.round(toT)}` : '', sel ? `id=${encodeURIComponent(sel)}` : '']
+            .filter(Boolean)
+            .join('&');
+        ND.api
+            .get('/trails' + (q ? '?' + q : ''))
+            .then(
+                (r) => (trails = {key, own: r.own || [], boat: r.boat || null}),
+                () => (trails = {key, own: trails && trails.key === key ? trails.own : [], boat: null, failed: true})
+            )
+            .finally(() => {
+                trailsAt = Date.now();
+                trailsBusy = false;
+                redraw();
+            });
+    }
+
+    /** A full track as thin polylines, broken across gaps of more than 30 min. */
+    function fullTrack(pts, color, width) {
+        let out = '';
+        let line = [];
+        const flush = () => {
+            if (line.length > 1)
+                out += `<polyline class="full" points="${line.join(' ')}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linejoin="round" opacity="0.6"/>`;
+            line = [];
+        };
+        let lastT = null;
+        for (const [t, lat, lon] of pts) {
+            if (lastT != null && t - lastT > 30 * 60e3) flush();
+            lastT = t;
+            const [x, y] = projPx(mercX(lon), mercY(lat));
+            line.push(x.toFixed(1) + ',' + y.toFixed(1));
+        }
+        flush();
+        return out;
+    }
+
     function fitTo(view) {
         const pts = [];
         for (const b of view.visible) {
@@ -282,6 +343,7 @@
         lastView = view;
         measure();
         if (!view.snap) return;
+        wantTrails(view);
         rotDeg = r2d(view.upRad);
         const boats = [];
         const allW = [];
@@ -358,6 +420,12 @@
             // Up = Course with the course hidden: just our next mark.
             if (!course && view.usNow) s += markAt(view.wp.marks[view.wp.mark(view.usNow)], true);
         } else if (view.wp) s += markAt(view.wp, true);
+        if (trails) {
+            const usB = view.all.find((b) => b.isUs);
+            if (usB) s += fullTrack(trails.own, usB.color, 1.2);
+            const selB = trails.boat && view.all.find((b) => b.id === trails.boat.id && b.id === view.sel);
+            if (selB) s += fullTrack(trails.boat.track, selB.color, 1.2);
+        }
         hits = [];
         let anyTracker = false;
         const z = (x) => (x.b.id === view.sel ? 2 : x.b.isUs ? 1 : 0); // us, then the selection, on top
