@@ -45,7 +45,7 @@
    doubles the row height, then goes back. With rows twice as tall, on TCF or Boats, the
    Limit chart ranges limit doubles.
  + The time popup opens at the very top of the page, with an × to close it. ‹ and › either
-   side of the time button step 10 minutes back and forward.
+   side of the time button step 10 minutes back and forward (sized for a finger).
  + Strip charts read left to right, the newest at the right, with the value at the right edge.
  + Boats: the Sort menu is gone; tap a heading to sort. Boat steps through name, SOG, COG
    and range, then each reversed; VMG and Lead sort by that column. A triangle marks the
