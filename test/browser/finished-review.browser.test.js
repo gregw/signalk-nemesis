@@ -114,6 +114,10 @@ async function openPage(browser, periodMin, afterH) {
     page.on('pageerror', (e) => errors.push(e.message));
     await page.route(/^https?:/, (r) => r.abort());
     await page.goto('file://' + file);
+    // It opens at the race start: to the export time.
+    await page.click('#timeBtn');
+    await page.click('#liveBtn');
+    await page.click('#timeClose');
     return {page, errors, calOfficial};
 }
 

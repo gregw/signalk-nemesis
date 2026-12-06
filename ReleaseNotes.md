@@ -34,6 +34,7 @@
    (Up's choices read "↑ Course" and so on), two lines on a phone and one on a wide screen.
  + Up is kept per tab: Boats, Vectors and Chart each remember their own. It is disabled on
    TCF and Setup, which do not use it. Review pages keep each tab's Up.
+ + Review page: opens at the race start; End goes to the export time.
  + Review page: our VMG chart is drawn with Show = Nemeses (our state at each shown boat's
    report times was missing, leaving one point).
  + TCF: tapping a Net chart hides TCF, DTF and Expected/Actual for wider charts, then

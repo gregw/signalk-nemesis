@@ -1002,6 +1002,9 @@ const ND = (() => {
         $('liveBtn').textContent = 'End';
         $('liveBtn').title = 'the export time';
         const d = window.ND_STATIC_SOURCE.data;
+        // It opens at the race start (decided 2026-12-06); End goes to the export time.
+        const st = d.snapshot && d.snapshot.start ? d.snapshot.start.t : null;
+        if (Number.isFinite(st) && st < d.toT) M.viewT = st;
         const race = d.snapshot && d.snapshot.cyca && d.snapshot.cyca.listing && d.snapshot.cyca.listing.name;
         document.title = 'Nemesis Delta review' + (race ? ': ' + race : '');
     }
