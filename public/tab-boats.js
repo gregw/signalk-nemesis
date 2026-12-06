@@ -124,6 +124,7 @@
             if (pinUs && (x.b.isUs || y.b.isUs)) return x.b.isUs ? -1 : 1;
             const a = val(x);
             const c = val(y);
+            if (sp.key === 'name') return ND.cmpNames(x.b, y.b, sp.dir);
             if (a == null || c == null) return a == null ? (c == null ? 0 : 1) : -1;
             return sp.dir * (typeof a === 'string' ? a.localeCompare(c) : a - c);
         });

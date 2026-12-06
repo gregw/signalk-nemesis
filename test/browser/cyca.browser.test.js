@@ -85,6 +85,10 @@ test('pick the race, link from a suggestion, unlink, No AIS; state survives relo
     const first = page.locator('#cycalist .crow.attn').first();
     const name = await first.locator('.cname b').textContent();
     await shot(page, 'cyca-tablet');
+    // The Pick AIS list: named boats first, then those known only by MMSI.
+    const opts = await first.locator('select option').allTextContents();
+    const named = opts.slice(1).map((o) => !/^\d+ \(/.test(o));
+    assert.ok(named.indexOf(false) < 0 || named.slice(named.indexOf(false)).every((n) => !n), opts.join('|'));
     await first.locator('button.cand.rec').first().click();
     const row = page.locator('#cycalist .crow', {has: page.locator('.cname b', {hasText: name})});
     await row.locator('.linked').waitFor();
