@@ -263,6 +263,7 @@
      * thin lines under the period's tails. Fetched again when the view time, the selection
      * or the start changes, and live once a minute; a failed fetch is retried after 10 s.
      */
+    const COURSE_OFFSET_PX = 3; // course legs drawn this far right of their direction
     const TRAILS_REFRESH_MS = 60e3;
     const TRAILS_RETRY_MS = 10e3;
     let trails = null; // {key, own: [[t, lat, lon]], boat: {id, track} | null, failed}
@@ -414,14 +415,21 @@
         if (course) {
             // The course, whatever Up is: a dashed line through the marks; our next mark is
             // the strong one with Up = Course, else the waypoint Up points to.
+            // Each leg its own dashed line, COURSE_OFFSET_PX to the right of its direction:
+            // an out-and-back course's return leg lies beside the outbound, not on it, where
+            // the two sets of dashes out of step would read as one solid line.
             const ms = course.marks;
-            const pts = ms.map((m) =>
-                projPx(mercX(m.lon), mercY(m.lat))
-                    .map((v) => v.toFixed(1))
-                    .join(',')
-            );
-            if (ms.length > 1)
-                s += `<polyline points="${pts.join(' ')}" fill="none" stroke="#c77a85" stroke-width="1.5" stroke-dasharray="6 5"/>`;
+            const pts = ms.map((m) => projPx(mercX(m.lon), mercY(m.lat)));
+            for (let k = 1; k < pts.length; k++) {
+                const [x1, y1] = pts[k - 1];
+                const [x2, y2] = pts[k];
+                const len = Math.hypot(x2 - x1, y2 - y1);
+                if (len < 1) continue; // a mark listed twice in a row
+                // Right of travel on screen (y down): (-dy, dx) normalised.
+                const ox = (-(y2 - y1) / len) * COURSE_OFFSET_PX;
+                const oy = ((x2 - x1) / len) * COURSE_OFFSET_PX;
+                s += `<line class="course" x1="${(x1 + ox).toFixed(1)}" y1="${(y1 + oy).toFixed(1)}" x2="${(x2 + ox).toFixed(1)}" y2="${(y2 + oy).toFixed(1)}" stroke="#c77a85" stroke-width="1.5" stroke-dasharray="6 5"/>`;
+            }
             const ours = view.frame === 'course' && view.usNow ? course.mark(view.usNow) : -1;
             ms.forEach((m, k) => (s += markAt(m, k === ours)));
         }
