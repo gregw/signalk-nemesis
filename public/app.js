@@ -682,7 +682,13 @@ const ND = (() => {
     document.addEventListener('pointerdown', (ev) => {
         if (sel == null) return;
         const t = ev.target;
-        if (t && t.closest && t.closest('[data-hit], #tip, #map, #polar')) return;
+        // Tabs, the top bar, sorting and chart layout keep it: the selection is across tabs.
+        if (
+            t &&
+            t.closest &&
+            t.closest('[data-hit], #tip, #map, #polar, #tabbar, .topbar, #timepop, [data-sort], [data-chart]')
+        )
+            return;
         clearSel();
     });
 

@@ -414,6 +414,28 @@ test('Boats: tapping a chart widens its column, then doubles the rows, then back
     await ctx.close();
 });
 
+test('a boat selected on one tab stays selected on the others', async () => {
+    const {ctx, page, errors} = await open(PHONE);
+    await tab(page, 'boats');
+    const row = page.locator('#blist .brow[data-id]:not(.us)').first();
+    const id = await row.getAttribute('data-id');
+    await row.locator('.bn').click();
+    await page.locator('#tip').waitFor({state: 'visible'});
+    await page.locator('#tipClose').click();
+    for (const t of ['tcf', 'geo', 'vectors', 'boats']) {
+        await tab(page, t);
+        assert.equal(await page.evaluate(() => ND.view.sel), id, `selected on ${t}`);
+    }
+    await tab(page, 'tcf');
+    await page.locator(`#tcflist .brow.hi[data-id="${id}"]`).waitFor();
+    await page.selectOption('#modeSel', 'rel');
+    await page.click('#tcfhead [data-sort="dtf"]');
+    assert.equal(await page.evaluate(() => ND.view.sel), id, 'kept by the top bar and sorting');
+    await page.selectOption('#modeSel', 'abs');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
 test('TCF: headings sort, Net by default; tap again to reverse', async () => {
     const {ctx, page, errors} = await open(TABLET);
     await tab(page, 'tcf');
