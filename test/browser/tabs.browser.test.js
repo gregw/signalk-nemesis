@@ -293,6 +293,43 @@ test('TCF: no explanation lines, only a problem (no start time) shown', async ()
     await ctx.close();
 });
 
+test('display boxes keep the selected boat: Vectors TCF and Wind, the Chart View boxes', async () => {
+    const {ctx, page, errors} = await open(TABLET);
+    await tab(page, 'vectors');
+    await page.locator('#polar polygon').nth(5).waitFor({state: 'attached'});
+    const other = await page.evaluate(() => ND.view.visible.find((b) => !b.isUs && b.cur).id);
+    await page.evaluate((id) => ND.select(id), other);
+    const sel = () => page.evaluate(() => ND.view.sel);
+    await page.waitForFunction((id) => ND.view.sel === id, other);
+    for (const lbl of ['#velTcfLbl', '#velWindLbl', '#velTcfLbl', '#velWindLbl']) {
+        await page.click(lbl);
+        await page.waitForTimeout(POLL);
+        assert.equal(await sel(), other, `still selected after ${lbl}`);
+    }
+    await tab(page, 'geo');
+    await page.click('#viewBtn');
+    await page.click('#namesLbl');
+    await page.click('#namesLbl');
+    assert.equal(await sel(), other, 'still selected after View, Names');
+    // Elsewhere still clears it.
+    await tab(page, 'tcf');
+    await page.evaluate(() =>
+        document.getElementById('tcflist').dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}))
+    );
+    await page.waitForFunction(() => ND.view.sel == null);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
+test('Up lists North, Course, Waypoint, COG, Upwind, Downwind, then the marks of the course', async () => {
+    const {ctx, page, errors} = await open(PHONE);
+    const opts = await page.$$eval('#upSel option', (os) => os.map((o) => o.value));
+    assert.deepEqual(opts.slice(0, 6), ['north', 'course', 'waypoint', 'cog', 'upwind', 'downwind']);
+    assert.ok(opts.length > 6 && opts.slice(6).every((v) => v.startsWith('wpt:')), JSON.stringify(opts));
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
 test('vectors: see-through hulls, no tails; the TCF box scales each velocity by our TCF / its TCF', async () => {
     const {ctx, page, errors} = await open(TABLET);
     await tab(page, 'vectors');
