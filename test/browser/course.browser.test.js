@@ -110,7 +110,7 @@ test('seeded, add, move, remove, import a route; Up = Course follows', async () 
     // Up = Course uses the edited course; the Up picker offers its marks.
     await page.selectOption('#upSel', 'course');
     const ups = await page.$$eval('#upSel option[data-wpt]', (os) => os.map((o) => o.textContent));
-    assert.ok(ups.includes('WPT Gold Coast') && ups.includes('WPT Byron'), JSON.stringify(ups));
+    assert.ok(ups.includes('↑ WPT Gold Coast') && ups.includes('↑ WPT Byron'), JSON.stringify(ups));
 
     // Import a route: confirm the replacement.
     page.once('dialog', (d) => d.accept());

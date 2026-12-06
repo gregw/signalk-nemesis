@@ -387,7 +387,7 @@ test('Up: a named waypoint picked by hand; one no longer found stays picked and 
     await page.locator('#conn', {hasText: 'live'}).waitFor();
     await page.waitForTimeout(POLL * 2);
     assert.equal(await page.locator('#upSel').inputValue(), 'wpt:Gone');
-    assert.equal(await page.locator('#upSel option:checked').textContent(), 'WPT Gone (not found)');
+    assert.equal(await page.locator('#upSel option:checked').textContent(), '↑ WPT Gone (not found)');
     assert.match(await page.locator('#bhead').textContent(), /no waypoint/);
     assert.deepEqual(errors, []);
     await ctx.close();

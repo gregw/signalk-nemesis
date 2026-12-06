@@ -25,27 +25,30 @@
                 </div>
                 <div class="sub" id="conn">connecting</div>
             </div>
-            <div class="ctl-group">
-                <span class="ctl-label">Mode</span>
-                <select id="modeSel">
+            <button class="timebtn" id="timeBtn" title="race time and period">
+                <span id="timeBtnVal">time</span> &#9662;
+            </button>
+            <div class="ctls">
+                <select id="showSel" aria-label="Show" title="which boats are shown">
+                    <option value="nemeses">Nemeses</option>
+                    <option value="sailing">Sailing</option>
+                    <option value="all">All</option>
+                    <option value="inrange">AIS in range</option>
+                    <option value="none">None</option>
+                </select>
+                <select id="upSel" aria-label="Up" title="what the charts measure toward (Up)">
+                    <option value="waypoint">&#8593; Waypoint</option>
+                    <option value="course">&#8593; Course</option>
+                    <option value="cog">&#8593; COG</option>
+                    <option value="north">&#8593; North</option>
+                    <option value="upwind">&#8593; Upwind</option>
+                    <option value="downwind">&#8593; Downwind</option>
+                </select>
+                <select id="modeSel" aria-label="Mode" title="absolute, or relative to us">
                     <option value="abs">Absolute</option>
                     <option value="rel">Relative</option>
                 </select>
             </div>
-            <div class="ctl-group">
-                <span class="ctl-label">Up</span>
-                <select id="upSel">
-                    <option value="waypoint">Waypoint</option>
-                    <option value="course">Course</option>
-                    <option value="cog">COG</option>
-                    <option value="north">North</option>
-                    <option value="upwind">Upwind</option>
-                    <option value="downwind">Downwind</option>
-                </select>
-            </div>
-            <button class="timebtn" id="timeBtn" title="race time and period">
-                <span id="timeBtnVal">time</span> &#9662;
-            </button>
         </header>
 
         <div class="timepop hidden" id="timepop">
@@ -81,19 +84,6 @@
                 >
                     Clear history
                 </button>
-            </div>
-        </div>
-
-        <div class="selbar">
-            <div class="ctl-group">
-                <span class="ctl-label">Show</span>
-                <select id="showSel">
-                    <option value="nemeses">Nemeses</option>
-                    <option value="sailing">Sailing</option>
-                    <option value="all">All</option>
-                    <option value="inrange">AIS in range</option>
-                    <option value="none">None</option>
-                </select>
             </div>
         </div>
 
