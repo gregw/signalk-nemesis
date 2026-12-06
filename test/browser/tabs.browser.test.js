@@ -297,8 +297,9 @@ test('time popup: look back an hour, then back to live', async () => {
     await page.click('#timeBtn');
     await page.locator('#timepop').waitFor({state: 'visible'});
     for (let i = 0; i < 6; i++) await page.click('#backBtn');
-    await page.locator('#timeBtnVal', {hasText: 'ago'}).waitFor();
-    assert.match(await page.locator('#timeBtnVal').textContent(), /\+5h0\d · 1h0\d ago/);
+    // Looking back: the race time of the view (no "ago"), the button marked as not live.
+    await page.locator('#timeBtn.past').waitFor();
+    assert.match(await page.locator('#timeBtnVal').textContent(), /^\+5h0\d · \d+m$/);
     await waitFor(async () => (await page.evaluate(() => ND.model.tracksKey)).startsWith('at:'), 'history fetched');
     assert.ok((await page.locator('#blist .spk .dot').count()) > 5, 'charts drawn from history');
     await shot(page, 'tablet-history');
@@ -404,7 +405,7 @@ test('Up = Course: each boat toward its own next mark of the named waypoints; CO
     assert.match(await page.locator('#modeLine').textContent(), /course → Mark A \(not found: Gone\) up$/);
     await tab(page, 'boats');
     const head = await page.locator('#bhead').textContent();
-    assert.match(head, /VMG→crs/);
+    assert.match(head, /VMG/);
     assert.doesNotMatch(head, /no course/);
     assert.ok((await page.locator('#blist .spk .dot').count()) > 5, 'charts along the course');
     const nexts = await page.locator('#blist .brow[data-id] .rd.nm').allTextContents();

@@ -49,9 +49,7 @@ test('Clear history empties the boats after a confirm; Unlink all removes the ol
     await page.goto(srv.url + '?poll=' + POLL);
     await page.locator('#conn', {hasText: 'live'}).waitFor();
     await page.selectOption('#showSel', 'all');
-    const count = async () => Number((await page.textContent('#fleetCount')).split('/')[1]);
-    await page.waitForFunction(() => /\/\s*[1-9]/.test(document.querySelector('#fleetCount')?.textContent || ''));
-    assert.ok((await count()) > 20);
+    await page.waitForFunction(() => (ND.view ? ND.view.all.length : 0) > 20);
 
     await page.click('#timeBtn');
     await page.click('#clearHist');

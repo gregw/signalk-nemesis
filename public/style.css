@@ -76,6 +76,22 @@ button {
 .brand .name span {
     color: var(--accent);
 }
+/* The wiki link: a small ring beside the title, taking no height. */
+.brand .help {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    margin-left: 6px;
+    vertical-align: 3px;
+    border-radius: 50%;
+    border: 1px solid var(--steel-lt);
+    color: var(--steel);
+    font-size: 11px;
+    letter-spacing: 0;
+    text-decoration: none;
+}
 .brand .sub {
     font-family: var(--mono);
     font-size: 10px;
@@ -121,15 +137,6 @@ select {
     max-width: 12em;
     text-overflow: ellipsis;
 }
-.fleetc {
-    font-size: 14px;
-    color: var(--steel);
-    margin-left: auto;
-}
-.fleetc b {
-    color: var(--ink);
-}
-
 /* ---------- time popup ---------- */
 .timebtn {
     font-family: var(--mono);
@@ -293,36 +300,6 @@ select {
     gap: 6px;
     align-items: center;
     margin-left: auto;
-}
-.info {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    border: 1px solid var(--steel-lt);
-    background: #fff;
-    color: var(--steel);
-    font-size: 11px;
-    font-style: italic;
-    font-weight: 700;
-    cursor: help;
-    flex: 0 0 auto;
-}
-.infopop {
-    display: none;
-    position: fixed;
-    z-index: 200;
-    max-width: min(440px, calc(100vw - 16px));
-    background: var(--ink);
-    color: #eef2f6;
-    font-size: 14px;
-    line-height: 1.5;
-    padding: 12px 15px;
-    border-radius: 8px;
-    box-shadow: 0 6px 20px rgba(20, 30, 45, 0.35);
-    pointer-events: none;
 }
 .seg {
     display: inline-flex;

@@ -344,7 +344,7 @@ const ND = (() => {
         const all = [];
         all.push({
             id: OWN_ID,
-            name: 'Us',
+            name: (s && s.ownName) || 'Us',
             isUs: true,
             nemesis: false,
             tcf: s ? s.tcfUs || 1 : 1,
@@ -519,7 +519,6 @@ const ND = (() => {
         renderTime();
         const view = buildView();
         lastView = view;
-        $('fleetCount').textContent = view.visible.length + '/' + view.all.length;
         // The CYCA tab asks for the navigator: a CYCA boat with a candidate AIS match.
         const cyca = document.querySelector('#tabbar button[data-tab="cyca"]');
         if (cyca) cyca.classList.toggle('attn', !!(M.snap && M.snap.cyca && M.snap.cyca.needsAction));
@@ -553,8 +552,7 @@ const ND = (() => {
         const now = nowT();
         const start = M.snap && M.snap.start ? M.snap.start.t : null;
         const rel = start != null ? '+' + fmtElapsed(now - start) : fmtClock(now);
-        const back = M.viewT != null ? ' · ' + fmtElapsed(liveNow() - M.viewT) + ' ago' : '';
-        $('timeBtnVal').textContent = rel + back + ' · ' + prefs.periodMin + 'm';
+        $('timeBtnVal').textContent = rel + ' · ' + prefs.periodMin + 'm';
         $('timeBtn').classList.toggle('past', M.viewT != null);
         $('timeVal').textContent =
             new Date(now).toLocaleString([], {weekday: 'short', hour: '2-digit', minute: '2-digit'}) +
@@ -768,40 +766,6 @@ const ND = (() => {
         });
     }
 
-    const INFO_TEXT = {
-        boats: "Tap a boat's icon to mark or unmark it as a nemesis. Tap a name for details. 'Show' picks which boats appear on every view: Nemeses, Sailing, All, AIS in range (an AIS report within the 'Stale after' time; a tracker fix does not count) or None (just us). Each row has two strip charts over the period, newest on the left: VMG toward Up, and lead toward Up (how far ahead of us they are; + = they are ahead). In Relative mode VMG is theirs minus ours, so + = they are faster. Every chart in a column shares one height, shown under the column title, but each is centred on its own data.",
-        vectors:
-            'Velocity vectors with the chosen Up at the top. Each hull points the way that boat is moving; distance from the centre is speed. The centre is zero speed (Absolute) or our boat (Relative: their velocity minus ours). Comet tails join successive reports over the period, thick = now. Tap a boat to draw its true velocity vectors from the centre.',
-        tcf: "Time-on-time handicap against us. Enter each boat's TCF (default 1.000; saved on the boat's server), or, with a CYCA race picked, 'IRC TCFs from CYCA' sets them all from its results (on its AIS boat when linked, or of the same name; else on its CYCA boat only). DTF is the distance to finish along the course from the Course tab. Should = how far a boat must be ahead of us to be level on corrected time if the race ended at its report: the time owed over the elapsed time since the start (elapsed x the TCF ratio - 1), as a distance at the VMG to the waypoint of the boat that would be trailing. If it owes us time, at our VMG (Should +: it must be ahead); if we owe it time, at its VMG (Should -: it may be behind). VMGs are smoothed over the period set in the plugin config. Actual = how far it really is ahead toward Up. Net = Actual - Should, charted over the period (newest on the left) so an older report still shows the trend; + (orange) means it is beating us on handicap. Should is toward the waypoint, so it compares strictly with Actual only when Up = Waypoint.",
-        course: "The course for Up = Course: its marks in order, the last being the finish. Add waypoints (made in Freeboard-SK or another chart app) and move them up and down, or import a route, which replaces the course. A mark passed twice, on the way out and again on the way back, is listed twice. Each boat's next mark is the closest one ahead of it whose leg (from the previous mark) points within 100 degrees of the way it is sailing, so the two passes are not confused. Waypoint marks follow the waypoint if it is moved; route points that are not waypoints stay where they were. The course is kept on the boat's server for every screen.",
-        cyca: "The CYCA race tracker, for boats beyond AIS range (it needs internet). Pick the race at the top: races we are entered in say so. Positions come every 10 minutes. Below, link each CYCA boat to its AIS boat so the two show as one; the plugin suggests AIS boats that were in the same place at the same times over the last hour (a highlighted button is a clear match). Links are kept for the next race; Unlink if one is wrong. 'No AIS' quiets a boat for this race. The tab is highlighted while a CYCA boat has a likely AIS match not yet linked.",
-        geo: 'Boats on the water, rotated so Up is at the top; the ringed WPT is the waypoint. Drag to pan, pinch or wheel to zoom (in Relative mode this switches to Absolute). Relative centres on us and fits all shown boats. Fit reframes. The Course box shows the course from the Course tab, whatever Up is. When our true wind is known, the Wind box shows the wind ladder: rungs across the wind, one through us, labelled in nm toward the wind (+ = upwind; with Up = Downwind, + = downwind), about 12 across the view. With Up = Upwind or Downwind the rungs are level. OSM and Sea basemaps need internet; White works offline.'
-    };
-    function bindInfo() {
-        const pop = $('infoPop');
-        let openFor = null;
-        document.addEventListener('click', (e) => {
-            const ic = e.target.closest && e.target.closest('.info');
-            if (!ic || openFor === ic) {
-                pop.style.display = 'none';
-                openFor = null;
-                return;
-            }
-            openFor = ic;
-            pop.textContent = INFO_TEXT[ic.dataset.info] || '';
-            pop.style.display = 'block';
-            const r = ic.getBoundingClientRect();
-            const pw = pop.offsetWidth;
-            const ph = pop.offsetHeight;
-            let x = r.left;
-            let y = r.bottom + 6;
-            if (x + pw > window.innerWidth - 8) x = window.innerWidth - 8 - pw;
-            if (y + ph > window.innerHeight - 8) y = r.top - 6 - ph;
-            pop.style.left = Math.max(8, x) + 'px';
-            pop.style.top = Math.max(8, y) + 'px';
-        });
-    }
-
     function start() {
         document.querySelector('#tabbar').addEventListener('click', (e) => {
             const t = e.target.closest('button[data-tab]');
@@ -813,7 +777,6 @@ const ND = (() => {
         bindSelect('showSel', 'show');
         bindSelect('sortSel', 'sort');
         bindTime();
-        bindInfo();
         for (const t of Object.values(tabs)) if (t.init) t.init();
         // Resync immediately when the tablet wakes or the tab becomes visible.
         document.addEventListener('visibilitychange', () => {

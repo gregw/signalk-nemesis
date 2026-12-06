@@ -11,7 +11,18 @@
     <body>
         <header class="topbar">
             <div class="brand">
-                <div class="name">NEMESIS<span> DELTA</span></div>
+                <div class="name">
+                    NEMESIS<span> DELTA</span
+                    ><a
+                        class="help"
+                        id="helpLink"
+                        href="https://github.com/gregw/signalk-nemesis/wiki/Using-the-webapp"
+                        target="_blank"
+                        rel="noopener"
+                        title="how to use it (the wiki, needs internet)"
+                        >?</a
+                    >
+                </div>
                 <div class="sub" id="conn">connecting</div>
             </div>
             <div class="ctl-group">
@@ -84,7 +95,6 @@
                     <option value="none">None</option>
                 </select>
             </div>
-            <span class="fleetc"><b>Boats</b> <span id="fleetCount">0/0</span></span>
         </div>
 
         <nav class="tabbar" id="tabbar">
@@ -99,7 +109,6 @@
         <main class="stage">
             <section class="tabpane" id="pane-boats">
                 <div class="plothead">
-                    <button class="info" data-info="boats" aria-label="about this view">i</button>
                     <div class="mode"><b>Boats</b></div>
                     <div class="ctl-group">
                         <span class="ctl-label">Sort</span>
@@ -116,7 +125,6 @@
             </section>
             <section class="tabpane hidden" id="pane-vectors">
                 <div class="plothead">
-                    <button class="info" data-info="vectors" aria-label="about this view">i</button>
                     <div class="mode" id="modeLine"></div>
                     <div class="mode" id="scaleLine"></div>
                 </div>
@@ -124,7 +132,6 @@
             </section>
             <section class="tabpane hidden" id="pane-tcf">
                 <div class="plothead">
-                    <button class="info" data-info="tcf" aria-label="about this view">i</button>
                     <div class="mode"><b>TCF</b> <span id="tcfNote"></span></div>
                     <button
                         class="mapbtn hidden"
@@ -153,7 +160,6 @@
             </section>
             <section class="tabpane hidden" id="pane-geo">
                 <div class="plothead">
-                    <button class="info" data-info="geo" aria-label="about this view">i</button>
                     <div class="mode" id="mapLine">Geographic</div>
                     <div class="hbtns">
                         <div class="seg" id="baseSeg">
@@ -190,7 +196,6 @@
             </section>
             <section class="tabpane hidden" id="pane-course">
                 <div class="plothead">
-                    <button class="info" data-info="course" aria-label="about this view">i</button>
                     <div class="mode"><b>Course</b></div>
                 </div>
                 <div class="startbar">
@@ -209,7 +214,6 @@
             </section>
             <section class="tabpane hidden" id="pane-cyca">
                 <div class="plothead">
-                    <button class="info" data-info="cyca" aria-label="about this view">i</button>
                     <div class="mode"><b>CYCA tracker</b></div>
                 </div>
                 <div class="startbar">
@@ -231,7 +235,6 @@
         </main>
 
         <div class="tip" id="tip"></div>
-        <div class="infopop" id="infoPop"></div>
 
         <script src="units.js"></script>
         <script src="geo.js"></script>

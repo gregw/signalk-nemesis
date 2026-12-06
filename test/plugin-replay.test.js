@@ -217,3 +217,12 @@ test('configured boats: name used in the snapshot for that MMSI only, nemesis an
     assert.equal(app.getPath('vessels.urn:mrn:imo:mmsi:500018921.name'), 'Ambition', 'Signal K data unchanged');
     plugin.stop();
 });
+
+test('the snapshot carries our vessel name (null when the server has none)', async () => {
+    const a = await replayTo(1, {selfName: 'Kanreki'});
+    assert.equal((await a.app.call('GET', API + '/snapshot')).body.ownName, 'Kanreki');
+    a.plugin.stop();
+    const b = await replayTo(1);
+    assert.equal((await b.app.call('GET', API + '/snapshot')).body.ownName, null);
+    b.plugin.stop();
+});

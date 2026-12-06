@@ -65,8 +65,8 @@ async function rungs(page) {
 test('Upwind: Boats labels, and Geo turned with a ladder of about 12 whole-step rungs', async () => {
     const {ctx, page, errors} = await open(srv, {tab: 'boats', up: 'upwind'});
     const head = await page.locator('#bhead').textContent();
-    assert.match(head, /VMG upwind/);
-    assert.match(head, /Lead upwind/);
+    // The headings say VMG and Lead; Up (upwind) is in the Up selector.
+    assert.match(head, /VMG.*Lead/);
     assert.doesNotMatch(head, /no wind/);
     // Charts drawn for us and others (values, not just empty boxes).
     assert.ok((await page.locator('#blist .brow[data-id] svg polyline, #blist .brow[data-id] svg path').count()) > 4);
