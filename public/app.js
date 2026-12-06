@@ -60,7 +60,8 @@ const ND = (() => {
             base: 'white',
             ladder: true, // Chart wind ladder
             courseLine: true, // Chart course
-            vecTcf: false // Chart SOG/COG lines TCF corrected
+            vecTcf: false, // Chart SOG/COG lines TCF corrected
+            vecTails: true // Vectors: the lines joining each boat's reports
         },
         REVIEW ? window.ND_STATIC_SOURCE.data.prefs || {} : loadPrefs()
     );

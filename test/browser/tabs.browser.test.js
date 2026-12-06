@@ -269,6 +269,38 @@ test('TCF: no explanation lines, only a problem (no start time) shown', async ()
     await ctx.close();
 });
 
+test('vectors: see-through boats; the Tails box hides the lines, leaving the hulls', async () => {
+    const {ctx, page, errors} = await open(TABLET);
+    await tab(page, 'vectors');
+    await page.locator('#polar polygon').nth(5).waitFor({state: 'attached'});
+    const count = () =>
+        page.evaluate(() => ({
+            tails: document.querySelectorAll('#polar path[fill="none"]').length,
+            hulls: document.querySelectorAll('#polar polygon').length,
+            old: document.querySelectorAll('#polar path:not([fill="none"])').length,
+            others: [...document.querySelectorAll('#polar polygon')].filter(
+                (p) => p.getAttribute('stroke') === '#fff' && Number(p.getAttribute('opacity')) === 0.65
+            ).length
+        }));
+    assert.equal(await page.isChecked('#vecTailsChk'), true, 'on by default');
+    const on = await count();
+    assert.ok(on.tails > 10 && on.hulls > 10 && on.others > 5, JSON.stringify(on));
+    await shot(page, 'tablet-vectors-tails');
+    await page.uncheck('#vecTailsChk');
+    await page.waitForFunction(() => document.querySelectorAll('#polar path[fill="none"]').length === 0);
+    const off = await count();
+    assert.equal(off.tails, 0);
+    assert.equal(off.hulls, on.hulls, 'the current hulls stay');
+    assert.equal(off.old, on.old, 'the older hulls stay');
+    await shot(page, 'tablet-vectors-notails');
+    await page.reload();
+    await page.locator('#conn', {hasText: 'live'}).waitFor();
+    assert.equal(await page.isChecked('#vecTailsChk'), false, 'remembered');
+    await page.check('#vecTailsChk');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
 test('vectors: tapping a boat selects it, draws its velocity shafts, popup inside the viewport', async () => {
     const {ctx, page} = await open(PHONE);
     await tab(page, 'vectors');

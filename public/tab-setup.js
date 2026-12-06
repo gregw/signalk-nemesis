@@ -95,7 +95,8 @@
         'base',
         'ladder',
         'courseLine',
-        'vecTcf'
+        'vecTcf',
+        'vecTails'
     ];
     let exporting = false;
 
