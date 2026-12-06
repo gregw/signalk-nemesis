@@ -194,7 +194,9 @@
                     : '';
             const mk =
                 s && view.wp && view.wp.isCourse
-                    ? `<span class="nx" title="next mark">&#8594; ${DRAW.esc(view.wp.marks[view.wp.mark(s)].name || '?')}</span>`
+                    ? view.wp.finished(s)
+                        ? '<span class="nx fin" title="finished">finished</span>'
+                        : `<span class="nx" title="next mark">&#8594; ${DRAW.esc(view.wp.marks[view.wp.mark(s)].name || '?')}</span>`
                     : '';
             const next = rng || mk ? `<span class="rd nm">${rng}${mk}</span>` : '';
             const [vLo, vHi] = centred(r.vExt, vSpan);

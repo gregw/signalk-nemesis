@@ -407,6 +407,16 @@ const ND = (() => {
         if (crs) {
             crs.pickSeries(M.us);
             for (const series of M.boats.values()) crs.pickSeries(series);
+            // The plugin's finish times hold however long ago they were (lib/finishes.js).
+            if (s) {
+                // Our live state from the snapshot follows on from our series.
+                const k = s.own ? DERIVE.indexAtOrBefore(M.us, s.own.t) : -1;
+                if (k >= 0) crs.pickAfter(s.own, M.us[k]);
+                if (s.own) crs.setFinished([s.own], s.ownFinishT);
+                crs.setFinished(M.us, s.ownFinishT);
+                for (const b of s.boats)
+                    if (b.finishT != null && M.boats.has(b.id)) crs.setFinished(M.boats.get(b.id), b.finishT);
+            }
         }
         let {upName} = upChoice(s);
         const ctx = {frame, wp, us: M.us, staleMs: st, usGapMs: US_GAP_MS};
@@ -423,7 +433,8 @@ const ND = (() => {
         const usNow = live && s && s.own ? s.own : DERIVE.stateAt(M.us, now, st);
         if (frame === 'course') {
             // Our next mark, and any configured mark the server did not find (a gap in the course).
-            if (wp && usNow) upName += ' \u2192 ' + (wp.marks[wp.mark(usNow)].name || '?');
+            if (wp && usNow)
+                upName += wp.finished(usNow) ? ' (finished)' : ' \u2192 ' + (wp.marks[wp.mark(usNow)].name || '?');
             const missing = ((s && s.course) || []).filter((m) => !m.found).map((m) => m.name);
             if (missing.length) upName += ` (not found: ${missing.join(', ')})`;
         }

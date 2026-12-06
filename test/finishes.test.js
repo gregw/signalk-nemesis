@@ -1,0 +1,69 @@
+'use strict';
+/* lib/finishes.js: each track's finish time, walked incrementally, recorded and kept. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {Finishes} = require('../lib/finishes');
+const {tmpdir} = require('./sim/tmpdir');
+
+const KN = 1852 / 3600;
+const DEG = Math.PI / 180;
+const S = {lat: -33.864, lon: 151.245, name: 'Start'};
+const A = {lat: -33.0, lon: 151.5, name: 'A'};
+const F = {lat: -33.84, lon: 151.27, name: 'Finish'};
+const COURSE = [S, A, F];
+const at = (min, lat, lon, cogDeg) => ({t: min * 60e3, lat, lon, cogRad: cogDeg * DEG, sogMs: 6 * KN});
+// Round A, south to the finish, over it, into the harbour.
+const track = () => [
+    at(0, -33.1, 151.45, 30),
+    at(10, -33.0, 151.5, 200),
+    at(200, -33.82, 151.28, 200),
+    at(205, -33.85, 151.26, 220),
+    at(215, -33.87, 151.23, 230)
+];
+
+test('a finish is found, kept after the track is trimmed, and saved across a restart', async () => {
+    const dir = tmpdir();
+    const f = new Finishes(dir);
+    f.setCourse(COURSE);
+    const rs = track();
+    assert.equal(f.update('b', rs.slice(0, 3)), null, 'not yet');
+    const t = f.update('b', rs);
+    assert.ok(t > rs[2].t && t < rs[3].t, `crossed between 200 and 205 min: ${t / 60e3}`);
+    // The oldest reports trimmed: the walk starts again, but the finish stays.
+    assert.equal(f.update('b', rs.slice(3)), t);
+    await f.save();
+    const g = new Finishes(dir);
+    g.setCourse(COURSE);
+    assert.equal(g.update('b', rs.slice(4)), t, 'kept across a restart');
+    assert.ok(fs.existsSync(path.join(dir, 'finishes.json')));
+    // A different course forgets it; so does clear.
+    g.setCourse([A, F]);
+    assert.equal(g.update('b', rs.slice(4)), null);
+    const h = new Finishes(dir);
+    h.setCourse(COURSE);
+    assert.equal(h.update('b', rs), t);
+    h.clear();
+    assert.equal(h.update('b', rs.slice(4)), null, 'cleared');
+});
+
+test('walked incrementally within a budget; a report inserted among them walks again', () => {
+    const f = new Finishes(tmpdir());
+    f.setCourse(COURSE);
+    const rs = track();
+    f.allow(2);
+    assert.equal(f.update('b', rs), null, 'two reports walked so far');
+    f.allow(1);
+    assert.equal(f.update('b', rs), null, 'three');
+    f.allow(2);
+    const t = f.update('b', rs);
+    assert.ok(t != null, 'finished once the walk is past the line');
+    // A backfilled report among the walked ones: walked again, same finish.
+    const more = [...rs.slice(0, 2), at(100, -33.4, 151.4, 200), ...rs.slice(2)];
+    f.allow(Infinity);
+    assert.equal(f.update('b', more), t);
+    // Tracks no longer held lose their walk, not their finish.
+    f.keep(new Set());
+    assert.equal(f.update('b', []), t);
+});

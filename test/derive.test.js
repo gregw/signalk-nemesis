@@ -199,7 +199,36 @@ test('course: the finish is never left once reached from the leg before it', () 
         rs.map((r) => c.mark(r)),
         [1, 2, 2, 2, 2, 2]
     );
-    near(D.dtg(rs[5], c), geo.distance(rs[5], F), 1e-6, 'DTF only to the finish');
+    assert.deepEqual(
+        rs.map((r) => c.finished(r)),
+        [false, false, false, true, true, true]
+    );
+    // Over the line between 200 and 205 min (205 is already past it), by distance to the mark.
+    const da = geo.distance(rs[2], F);
+    const db = geo.distance(rs[3], F);
+    near(c.finishT(rs[5]), rs[2].t + (5 * 60e3 * da) / (da + db), 1, 'finish time');
+    assert.equal(D.dtg(rs[5], c), 0, 'nothing left to sail');
+
+    // A tracker stops at the line: within half a mile, sailing for it, is finished.
+    const c2 = D.makeCourse([S, A, F]);
+    const near1 = p(203, -33.835, 151.274, 210); // about 0.35 nm short, sailing for it
+    c2.pickSeries([rs[0], rs[1], rs[2], near1]);
+    assert.ok(c2.finished(near1));
+    assert.ok(c2.finishT(near1) > near1.t && c2.finishT(near1) < near1.t + 10 * 60e3);
+
+    // The plugin's finish time applied to a series the webapp holds (setFinished).
+    const c3 = D.makeCourse([S, A, F]);
+    const late = rs.slice(4); // both past the finish
+    c3.pickSeries(late);
+    assert.equal(c3.mark(late[0]), 0, 'without its finish in the window: the start again');
+    c3.setFinished(late, c.finishT(rs[5]));
+    assert.deepEqual(
+        late.map((r) => [c3.mark(r), c3.finished(r)]),
+        [
+            [2, true],
+            [2, true]
+        ]
+    );
 });
 
 test('upDir per frame', () => {

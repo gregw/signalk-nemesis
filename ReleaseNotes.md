@@ -44,6 +44,10 @@
    once reached. A wobbly COG no longer flips a boat to a mark far back along the course,
    spiking Lead and its chart scale, and sailing on past the finish no longer counts the
    whole course again.
+ + Finishes: each boat's finish time, and ours, is recorded (the CYCA results' official time
+   when a race is picked, else from the track) and kept across restarts. A finished boat
+   shows 'finished', has nothing left to sail and no VMG; between two finished boats there
+   is no lead, and Expected stops growing at the later finish.
  + Boats with Up = North: SOG (or delta SOG) in place of VMG, and lead along our COG at the
    time shown, which the Lead heading names.
  + TCF always works along the course from Setup, Course (Actual, and the VMC behind Expected),

@@ -31,6 +31,9 @@ const {WaypointSource} = require('./lib/waypoint');
 const {UserState, validTcf} = require('./lib/user-state');
 const {buildSnapshot, buildTracks, OWN_ID} = require('./lib/snapshot');
 const {fetchTcfs} = require('./lib/cyca-handicap');
+const {fetchFinishTimes} = require('./lib/cyca-finish-times');
+// Official finish times are read from the CYCA results this often while a race is picked.
+const OFFICIAL_FINISH_MS = 5 * 60e3;
 const {AutoTcfs} = require('./lib/cyca-auto-tcf');
 const exporter = require('./lib/export');
 const VERSION = require('./package.json').version;
@@ -45,6 +48,10 @@ const {mappingRows} = require('./lib/cyca-mapping');
 const {BackfillPlanner} = require('./lib/cyca-backfill');
 const {nameKey} = require('./lib/cyca-feed');
 const {CourseStore, resolveCourse, routeToMarks, routeList, waypointList} = require('./lib/course');
+const {Finishes} = require('./lib/finishes');
+// Reports walked for finishes per snapshot (lib/finishes.js): the first walk of a long
+// history is spread over several polls.
+const FINISH_WALK_BUDGET = 20000;
 
 const PLUGIN_ID = 'signalk-nemesis';
 const API_PREFIX = '/nemesis';
@@ -333,6 +340,7 @@ module.exports = function (app, deps = {}) {
             cfg,
             store,
             own,
+            finishes: new Finishes(app.getDataDirPath(), (e) => app.error(`Saving finishes failed: ${e.message}`)),
             trail,
             setName,
             userState,
@@ -548,6 +556,7 @@ module.exports = function (app, deps = {}) {
                 s.store.clear();
                 s.own.clear();
                 s.trail.clear();
+                s.finishes.clear();
                 s.ais.forgetNames(); // the store's names went with its boats
                 s.backfillPlanner.reset();
                 await s.journal.clear();
@@ -918,7 +927,67 @@ module.exports = function (app, deps = {}) {
         snap.ownName = selfName(app);
         snap.course = resolveCourse(s.course.marks, s.waypoints.waypoints());
         snap.version = VERSION;
+        addFinishes(s, snap, view, now);
         return snap;
+    }
+
+    /**
+     * Each boat's finish time (boats[].finishT) and ours (ownFinishT), when at or before now,
+     * from lib/finishes.js over the course in the snapshot.
+     */
+    function addFinishes(s, snap, view, now) {
+        const f = s.finishes;
+        const off = officialFinishes(s);
+        f.setCourse(snap.course.filter((m) => m.found));
+        f.allow(FINISH_WALK_BUDGET);
+        const ids = new Set([OWN_ID]);
+        // CYCA's official time where it has one (the line is not at the finish mark), else ours.
+        const ownOff = off && off.byName.get(nameKey(selfName(app) || ''));
+        const ownT = f.update(OWN_ID, s.own.between(-Infinity, now)) ?? null;
+        const ownFin = ownOff ?? ownT;
+        if (ownFin != null && ownFin <= now) snap.ownFinishT = ownFin;
+        const tracks = new Map(view.all().map((b) => [b.id, b.track.items]));
+        const upToNow = (items) =>
+            !items.length || items[items.length - 1].t <= now ? items : items.filter((r) => r.t <= now);
+        for (const b of snap.boats) {
+            ids.add(b.id);
+            const det = f.update(b.id, upToNow(tracks.get(b.id) || []));
+            const entry = b.cycaId ? Number(b.cycaId.slice('cyca:'.length)) : null;
+            const t = (off && entry !== null && off.byEntry.get(entry)) ?? det;
+            if (t != null && t <= now) b.finishT = t;
+        }
+        f.keep(ids);
+    }
+
+    /**
+     * The selected race's official finish times, {byEntry: Map(entryId -> t), byName:
+     * Map(name key -> t)}, or null. Read in the background (one request at a time) when the
+     * race changes and every OFFICIAL_FINISH_MS; never blocks a snapshot.
+     */
+    function officialFinishes(s) {
+        const raceId = s.cycaState.raceId;
+        const o = s.officialFin || (s.officialFin = {raceId: null, at: 0, busy: false, data: null});
+        if (raceId === null) return null;
+        if (o.raceId !== raceId) Object.assign(o, {raceId, at: 0, data: null});
+        const now = Date.now();
+        if (!o.busy && now - o.at >= OFFICIAL_FINISH_MS) {
+            const feedId = raceId < 0 ? s.recorded.feedRaceIdOf(raceId) : raceId;
+            o.at = now;
+            if (feedId !== null) {
+                o.busy = true;
+                fetchFinishTimes({fetch: s.cyca.fetch, raceId: feedId})
+                    .then((r) => {
+                        if (!r.ok || o.raceId !== raceId) return;
+                        o.data = {
+                            byEntry: new Map(r.finishes.map((f) => [f.entryId, f.t])),
+                            byName: new Map(r.finishes.map((f) => [nameKey(f.name), f.t]))
+                        };
+                    })
+                    .catch(() => {})
+                    .finally(() => (o.busy = false));
+            }
+        }
+        return o.data;
     }
 
     /**

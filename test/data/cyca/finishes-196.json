@@ -1,0 +1,91 @@
+{
+ "source": "feeds.cycaracing.com /v2/races/196 and /v2/races/196/categories/1134/results/at/live, fetched 2026-12-06; trimmed to the fields used",
+ "race": {
+  "raceId": 196,
+  "timeZone": "Australia/Sydney",
+  "startDateTime": "2026-12-04T17:00:00",
+  "startDateUtc": "2026-12-04T06:00:00",
+  "categories": [
+   {
+    "id": 1134,
+    "name": "Line Honours",
+    "type": "Line Honours",
+    "isDefault": true,
+    "decidesWinner": false,
+    "totalDivisionsText": "",
+    "divisions": [
+     ""
+    ]
+   },
+   {
+    "id": 1133,
+    "name": "IRC",
+    "type": "Handicap",
+    "isDefault": false,
+    "decidesWinner": true,
+    "totalDivisionsText": "1,2",
+    "divisions": [
+     "1",
+     "2"
+    ]
+   }
+  ]
+ },
+ "results": [
+  {
+   "raceEntryId": 19338,
+   "nameRace": "Tribeca LOYAL",
+   "status": "Finished",
+   "isFinished": true,
+   "isRacing": false,
+   "elapsedTime": "2026-12-05T11:11:59",
+   "finishDateTime": "0001-01-01T00:00:00",
+   "distanceToGo": 0,
+   "raceStartDate": "2026-12-04T17:00:00"
+  },
+  {
+   "raceEntryId": 19187,
+   "nameRace": "Kanreki",
+   "status": "Finished",
+   "isFinished": true,
+   "isRacing": false,
+   "elapsedTime": "2026-12-05T17:20:08",
+   "finishDateTime": "0001-01-01T00:00:00",
+   "distanceToGo": 0,
+   "raceStartDate": "2026-12-04T17:00:00"
+  },
+  {
+   "raceEntryId": 19179,
+   "nameRace": "Disko Trooper (DH)",
+   "status": "Finished",
+   "isFinished": true,
+   "isRacing": false,
+   "elapsedTime": "2026-12-05T21:46:03",
+   "finishDateTime": "0001-01-01T00:00:00",
+   "distanceToGo": 0,
+   "raceStartDate": "2026-12-04T17:00:00"
+  },
+  {
+   "raceEntryId": 19261,
+   "nameRace": "Wyuna",
+   "status": "Finished",
+   "isFinished": true,
+   "isRacing": false,
+   "elapsedTime": "2026-12-05T23:45:56",
+   "finishDateTime": "0001-01-01T00:00:00",
+   "distanceToGo": 0,
+   "raceStartDate": "2026-12-04T17:00:00"
+  },
+  {
+   "raceEntryId": 19374,
+   "nameRace": "Abracadabra",
+   "status": "Retired - at Port",
+   "isFinished": false,
+   "isRacing": false,
+   "elapsedTime": "0001-01-01T00:00:00",
+   "finishDateTime": "0001-01-01T00:00:00",
+   "distanceToGo": 0,
+   "raceStartDate": "2026-12-04T17:00:00"
+  }
+ ]
+}
