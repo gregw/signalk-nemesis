@@ -1,0 +1,136 @@
+'use strict';
+/*
+ * The data source of an exported review page: answers the webapp's reads (/snapshot,
+ * /tracks, /trails) from the data baked into the page (lib/export.js), with the same
+ * meaning as the plugin's endpoints, so the tabs work unchanged. "Now" is the export time.
+ * Nemesis marks can be changed, in memory only; every other write is refused.
+ *
+ * Data (version 1), rows without keys to keep the page small:
+ *   {version, exportedAt, fromT, toT, prefs, snapshot,
+ *    boats: {id: [[t, lat, lon, cogRad, sogMs, src], ...]},   in time order
+ *    own: [[t, lat, lon, cogRad, sogMs, twdRad], ...]}          in time order
+ * Loaded in the page (window.ND_STATIC_SOURCE) and in node for tests (module.exports).
+ */
+(function (root) {
+    const TRAIL_STEP_MS = 60e3; // as GET /trails: a boat's full track, at most a point a minute
+    const OWN_TRAIL_STEP_MS = 120e3; // ours, one point per thinning interval (default 2 min)
+
+    const report = (r) => ({t: r[0], lat: r[1], lon: r[2], cogRad: r[3], sogMs: r[4], src: r[5]});
+    const ownSample = (o) => ({t: o[0], lat: o[1], lon: o[2], cogRad: o[3], sogMs: o[4], twdRad: o[5] ?? null});
+
+    /** First index with rows[i][0] >= t, or > t when after (rows in time order). */
+    function bound(rows, t, after = false) {
+        let lo = 0;
+        let hi = rows.length;
+        while (lo < hi) {
+            const m = (lo + hi) >> 1;
+            if (rows[m][0] < t || (after && rows[m][0] === t)) lo = m + 1;
+            else hi = m;
+        }
+        return lo;
+    }
+    /** Rows with from <= t <= to. */
+    function between(rows, from, to) {
+        return rows.slice(bound(rows, from), bound(rows, to, true));
+    }
+    function thinned(rows, stepMs) {
+        const out = [];
+        let last = -Infinity;
+        for (const r of rows) {
+            if (r[0] - last < stepMs) continue;
+            last = r[0];
+            out.push([r[0], r[1], r[2]]);
+        }
+        return out;
+    }
+    function query(path) {
+        const i = path.indexOf('?');
+        const q = new URLSearchParams(i < 0 ? '' : path.slice(i + 1));
+        const num = (k) => (q.get(k) == null || q.get(k) === '' ? null : Number(q.get(k)));
+        return {route: i < 0 ? path : path.slice(0, i), q, num};
+    }
+    function fail(status, message) {
+        const e = new Error(message);
+        e.status = status;
+        return e;
+    }
+
+    function create(data) {
+        if (!data || data.version !== 1) throw new Error('not a version 1 review page');
+        const boats = data.boats || {};
+        const own = data.own || [];
+        const toT = data.toT;
+        const nemesis = new Map(); // changed here, in memory
+
+        function snapshot() {
+            const s = JSON.parse(JSON.stringify(data.snapshot));
+            s.now = toT;
+            for (const b of s.boats) if (nemesis.has(b.id)) b.nemesis = nemesis.get(b.id);
+            return s;
+        }
+
+        // As GET /tracks: the window [toT - periodS, toT] (toT at most the export time),
+        // reports newer than sinceT; our samples in the window.
+        function tracks(num, q) {
+            const periodMs = Math.min(Math.max(0, num('periodS') ?? 3600) * 1000, 24 * 3600e3);
+            const to = Math.min(num('toT') ?? toT, toT);
+            const from = to - periodMs;
+            const since = num('sinceT');
+            const lo = since != null && since >= from ? since + 1 : from;
+            const ids = q.get('ids') ? new Set(q.get('ids').split(',')) : null;
+            const out = {};
+            for (const [id, rows] of Object.entries(boats)) {
+                if (ids && !ids.has(id)) continue;
+                const rs = between(rows, lo, to);
+                if (rs.length) out[id] = rs.map(report);
+            }
+            return {
+                now: toT,
+                fromT: lo,
+                toT: to,
+                periodMs,
+                boats: out,
+                ownAtReports: [],
+                own: between(own, lo, to).map(ownSample)
+            };
+        }
+
+        // As GET /trails: ours and one boat's full track from the start to toT.
+        function trails(num, q) {
+            const to = Math.min(num('toT') ?? toT, toT);
+            const st = data.snapshot.start;
+            if (!st || st.t >= to) return {fromT: null, toT: to, own: [], boat: null};
+            const id = q.get('id');
+            const rows = id && boats[id];
+            return {
+                fromT: st.t,
+                toT: to,
+                own: thinned(between(own, st.t, to), OWN_TRAIL_STEP_MS),
+                boat: rows ? {id, track: thinned(between(rows, st.t, to), TRAIL_STEP_MS)} : null
+            };
+        }
+
+        return {
+            static: true,
+            data,
+            async get(path) {
+                const {route, q, num} = query(path);
+                if (route === '/snapshot') return snapshot();
+                if (route === '/tracks') return tracks(num, q);
+                if (route === '/trails') return trails(num, q);
+                throw fail(404, 'not in a review page');
+            },
+            async put(command, value) {
+                if (command === 'setNemesis' && value && typeof value.id === 'string') {
+                    nemesis.set(value.id, !!value.nemesis);
+                    return {state: 'COMPLETED', statusCode: 200};
+                }
+                throw fail(405, 'a review page is read only');
+            }
+        };
+    }
+
+    const api = {create};
+    if (typeof module !== 'undefined' && module.exports) module.exports = api;
+    else if (root.ND_STATIC) root.ND_STATIC_SOURCE = create(root.ND_STATIC);
+})(typeof window !== 'undefined' ? window : globalThis);
