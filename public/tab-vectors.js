@@ -260,8 +260,8 @@
             const v = k * step;
             const label = (v > 0 ? '+' : '') + v.toFixed(dp);
             out += `<text x="${Math.min(BW - 30, Math.max(4, lx + 4)).toFixed(1)}" y="${Math.min(BH - 4, Math.max(11, ly - 3)).toFixed(1)}" font-family="${FONT}" font-size="10" fill="#4f7fb3">${label}</text>`;
-            // Arrows toward the wind on the rung through the origin.
-            if (k === 0) out += DRAW.windArrows(x1, y1, x2, y2, up * ax, up * ay);
+            // Arrows the way the wind blows on the rung through the origin.
+            if (k === 0) out += DRAW.windArrows(x1, y1, x2, y2, -up * ax, -up * ay);
         }
         return out + '</g>';
     }

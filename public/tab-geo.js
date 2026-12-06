@@ -175,8 +175,8 @@
             const tx = Math.min(W - 30, Math.max(4, lx + 4));
             const ty = Math.min(H - 4, Math.max(11, ly - 3));
             out += `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-family="${FONT}" font-size="9" fill="#6f8fb3">${k === 0 ? 'us' : (nm > 0 ? '+' : '') + nm.toFixed(dp)}</text>`;
-            // Arrows toward the wind on the rung through us.
-            if (k === 0) out += DRAW.windArrows(x1, y1, x2, y2, up * ax, up * ay);
+            // Arrows the way the wind blows on the rung through us.
+            if (k === 0) out += DRAW.windArrows(x1, y1, x2, y2, -up * ax, -up * ay);
         }
         return out;
     }

@@ -77,10 +77,10 @@ async function arrows(page, sel) {
     );
 }
 
-test('Wind arrows on the central rung point toward the wind: up with Up = Upwind, down with Downwind; Chart and Vectors', async () => {
+test('Wind arrows on the central rung point the way the wind blows: down with Up = Upwind, up with Downwind; Chart and Vectors', async () => {
     for (const [up, uy] of [
-        ['upwind', -1],
-        ['downwind', 1]
+        ['upwind', 1],
+        ['downwind', -1]
     ]) {
         const {ctx, page, errors} = await open(srv, {tab: 'geo', up, velWind: true});
         await page.waitForTimeout(POLL * 3);
@@ -94,13 +94,13 @@ test('Wind arrows on the central rung point toward the wind: up with Up = Upwind
         assert.equal(as.length, 3, `three on Vectors, ${up}`);
         for (const a of as) assert.ok(Math.abs(a.uy - uy) < 0.01, `Vectors ${up}: ${JSON.stringify(a)}`);
         await shot(page, `phone-vectors-arrows-${up}`);
-        // North up: along the wind's bearing, toward it.
+        // North up: away from the wind's bearing, the way it blows.
         await page.selectOption('#upSel', 'north');
         await page.waitForTimeout(POLL * 2);
         const twd = await page.evaluate(() => ND.view.twd);
         for (const a of await arrows(page, '#polar .ladder')) {
             assert.ok(
-                Math.abs(a.ux - Math.sin(twd)) < 0.01 && Math.abs(a.uy + Math.cos(twd)) < 0.01,
+                Math.abs(a.ux + Math.sin(twd)) < 0.01 && Math.abs(a.uy - Math.cos(twd)) < 0.01,
                 JSON.stringify(a)
             );
         }
