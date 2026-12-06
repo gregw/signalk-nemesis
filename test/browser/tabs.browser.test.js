@@ -1136,6 +1136,9 @@ async function snapshot() {
 
 test('Limit chart ranges: lead and Net at most 5 nm per hour of period, speed 10 kn; untick to fit all', async () => {
     const {ctx, page, errors} = await open(TABLET);
+    // Ten minutes back, so the data does not move between the readings compared below.
+    await page.click('#timeBack');
+    await page.waitForFunction(() => ND.model.viewT != null);
     // The shortest period: 10 min, so lead and Net at most 0.83 nm high.
     await page.evaluate(() => {
         const ps = document.getElementById('periodSlider');
@@ -1557,6 +1560,39 @@ test('Show = Sailing: hides known non sailing types and moored boats, keeps neme
     const all = new Set(await ids());
     assert.ok(all.has('600000002'), 'All still shows everything');
     assert.ok(all.size > shown.size);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
+test('the boat popup has a Nemesis box: tick to mark, untick to clear; none for us', async () => {
+    const {ctx, page, errors} = await open(PHONE);
+    await tab(page, 'boats');
+    const row = page.locator('#blist .brow[data-id]:not(.us)').first();
+    const id = await row.getAttribute('data-id');
+    const nemOnServer = async () => (await snapshot()).boats.find((b) => b.id === id).nemesis;
+    const was = await nemOnServer();
+    await row.locator('.bn').tap();
+    const box = page.locator('#tip #tipNem');
+    await box.waitFor();
+    assert.equal(await box.isChecked(), was);
+    const bb = await page.locator('#tip .tipnem').boundingBox();
+    assert.ok(bb.height >= 24, `big enough to tap: ${bb.height}`);
+    await page.locator('#tip .tipnem').tap();
+    for (let i = 0; i < 50 && (await nemOnServer()) === was; i++) await page.waitForTimeout(100);
+    assert.equal(await nemOnServer(), !was, 'saved on the server');
+    assert.equal(await page.evaluate(() => ND.view.sel), id, 'still selected');
+    assert.equal(await page.locator('#tip').isVisible(), true, 'popup still open');
+    await page.waitForFunction(
+        ([id, want]) => document.querySelector(`#blist .bico[data-nem="${id}"]`)?.classList.contains('nem') === want,
+        [id, !was]
+    );
+    await page.locator('#tip .tipnem').tap();
+    for (let i = 0; i < 50 && (await nemOnServer()) !== was; i++) await page.waitForTimeout(100);
+    assert.equal(await nemOnServer(), was, 'back as it was');
+    // Our own popup has no box.
+    await page.locator('#blist .brow.us .bn').tap();
+    await page.locator('#tip').waitFor({state: 'visible'});
+    assert.equal(await page.locator('#tip #tipNem').count(), 0);
     assert.deepEqual(errors, []);
     await ctx.close();
 });

@@ -804,7 +804,7 @@ const ND = (() => {
         const el = tip();
         el.innerHTML =
             `<span class="tipx" id="tipClose">&times;</span>` +
-            `<b>${DRAW.esc(b.name)}</b>${b.nemesis ? ' &#9876;' : ''}` +
+            `<b>${DRAW.esc(b.name)}</b><span id="tipNemMark">${b.nemesis ? ' &#9876;' : ''}</span>` +
             (b.aisName ? ` <span class="tipt">AIS: ${DRAW.esc(b.aisName)}</span>` : '') +
             '<br>' +
             `SOG ${UNITS.fmt(UNITS.kn(s.sogMs), 1)}kn  COG ${pad3(UNITS.deg(s.cogRad))}&deg;<br>` +
@@ -812,7 +812,11 @@ const ND = (() => {
             // On a course, the mark this report is sailing to (its own pick).
             (wp && wp.isCourse ? `next ${DRAW.esc(wp.marks[wp.mark(s)].name || '?')}<br>` : '') +
             rel +
-            `<span class="tipt">${new Date(s.t).toLocaleTimeString()} (${UNITS.fmtAge(view.now - s.t)} ago)</span>`;
+            `<span class="tipt">${new Date(s.t).toLocaleTimeString()} (${UNITS.fmtAge(view.now - s.t)} ago)</span>` +
+            // Mark or clear it as a nemesis here, as its icon on Boats (decided 2026-12-07).
+            (b.isUs
+                ? ''
+                : `<br><label class="tipnem"><input type="checkbox" id="tipNem"${b.nemesis ? ' checked' : ''}>Nemesis</label>`);
         el.style.display = 'block';
         // Clamp fully inside the viewport, measured after display.
         const m = 8;
@@ -833,6 +837,14 @@ const ND = (() => {
             e.preventDefault();
             el.style.display = 'none'; // closes the popup, keeps the highlight
         });
+        const nem = $('tipNem');
+        if (nem)
+            nem.addEventListener('change', () => {
+                const snapB = M.snap && M.snap.boats.find((x) => x.id === id);
+                // Only when it differs: a poll may have changed it since the popup opened.
+                if (snapB && !!snapB.nemesis !== nem.checked) toggleNemesis(id);
+                $('tipNemMark').innerHTML = nem.checked ? ' &#9876;' : '';
+            });
     }
 
     const pad3 = (deg) => (deg == null ? '---' : String(Math.round(deg) % 360).padStart(3, '0'));

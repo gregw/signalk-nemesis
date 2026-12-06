@@ -1213,3 +1213,18 @@ svg .hi {
     color: var(--accent);
     font-weight: 600;
 }
+
+/* The nemesis box in the boat popup: big enough for a finger. */
+.tip .tipnem {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    padding: 4px 0;
+    cursor: pointer;
+}
+.tip .tipnem input {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+}
