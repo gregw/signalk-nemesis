@@ -175,6 +175,7 @@ test('North up: the ladder lies across the wind, + upwind; the Wind box hides it
     assert.ok(fit.right <= fit.vw && fit.sw <= fit.vw, `header fits: ${JSON.stringify(fit)}`);
     await shot(page, 'phone-geo-north-ladder');
 
+    await page.locator('#viewBtn').tap(); // the View popup holds the tick boxes
     await page.locator('#windLbl').tap();
     await page.waitForTimeout(POLL);
     assert.equal((await rungs(page)).length, 0, 'unticked: no ladder');

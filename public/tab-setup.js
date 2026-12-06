@@ -98,6 +98,8 @@
         'ladder',
         'courseLine',
         'vecTcf',
+        'cogLines',
+        'names',
         'vecTails'
     ];
     let exporting = false;

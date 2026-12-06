@@ -63,6 +63,8 @@ const ND = (() => {
             courseLine: true, // Chart course
             vecTcf: false, // Chart SOG/COG lines TCF corrected
             vecTails: true, // Vectors: the lines joining each boat's reports
+            cogLines: true, // Chart: each boat's SOG/COG line ahead (View, COG indicator)
+            names: false, // Chart: boat names beside the hulls (View, Names)
             chartLimits: true // Boats and TCF: cap chart ranges (DRAW.LEAD_NM_PER_H, DRAW.SPEED_SPAN_KN)
         },
         REVIEW ? window.ND_STATIC_SOURCE.data.prefs || {} : loadPrefs()
@@ -77,6 +79,8 @@ const ND = (() => {
     if (!['nemeses', 'sailing', 'all', 'inrange', 'none'].includes(prefs.show)) prefs.show = 'nemeses';
     if (typeof prefs.ladder !== 'boolean') prefs.ladder = true;
     if (typeof prefs.courseLine !== 'boolean') prefs.courseLine = true;
+    if (typeof prefs.cogLines !== 'boolean') prefs.cogLines = true;
+    if (typeof prefs.names !== 'boolean') prefs.names = false;
     // Up 'course' used to mean our COG (now 'cog'); 'course' is now the course of marks.
     if (!prefs.upV) {
         if (prefs.up === 'course') prefs.up = 'cog';
