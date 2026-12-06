@@ -4,7 +4,8 @@
  * Boats tab (wiki section 5): one row per shown boat with a nemesis toggle, name over
  * SOG/COG, and two strip charts over the period, newest on the right: VMG toward Up and
  * lead toward Up. Sign: + = they are doing better than us (wiki section 8).
- * Every chart is centred on its own data; a column shares one window height.
+ * Every chart is centred on its own data; a column shares one window height. Tapping a
+ * chart widens its column, then doubles the row height, then goes back (layout()).
  */
 (() => {
     const $ = (id) => document.getElementById(id);
@@ -186,8 +187,8 @@
           <span class="bn ${b.isUs ? 'ref' : ''}">${DRAW.esc(b.name)}</span>
           <span class="rd">${hdr}</span>${next}
         </div>
-        <div class="chart">${vCv}<span class="spkwrap">${vChart}</span></div>
-        <div class="chart">${dCv}<span class="spkwrap">${dChart}</span></div>
+        <div class="chart" data-chart="vmg">${vCv}<span class="spkwrap">${vChart}</span></div>
+        <div class="chart" data-chart="lead">${dCv}<span class="spkwrap">${dChart}</span></div>
       </div>`;
         });
         if (rows.length <= 1) html.push('<div class="empty">No other boats to show. Try Show: All.</div>');
@@ -199,11 +200,31 @@
         $('bhead').innerHTML =
             `<span class="sp" style="width:30px"></span>` +
             `<button class="bh-id sorth" data-sort="boat" title="sort: name, SOG, COG, range, then each reversed"><b>${sp.g === 'boat' ? KEY_LABEL[sp.key] : 'Boat'}${mark('boat')}</b><span class="bh-sub">${sub}</span></button>` +
-            `<button class="bh-col sorth" data-sort="vmg" title="sort by VMG"><b>${view.mode === 'rel' ? '&Delta;' : ''}VMG${mark('vmg')}</b>${rng(noWp || fmtSpan(vSpan, 'kn'))}</button>` +
-            `<button class="bh-col sorth" data-sort="lead" title="sort by lead"><b>Lead${mark('lead')}</b>${rng(noWp || fmtSpan(dSpan, 'nm'))}</button>`;
+            `<button class="bh-col sorth" data-col="vmg" data-sort="vmg" title="sort by VMG"><b>${view.mode === 'rel' ? '&Delta;' : ''}VMG${mark('vmg')}</b>${rng(noWp || fmtSpan(vSpan, 'kn'))}</button>` +
+            `<button class="bh-col sorth" data-col="lead" data-sort="lead" title="sort by lead"><b>Lead${mark('lead')}</b>${rng(noWp || fmtSpan(dSpan, 'nm'))}</button>`;
+        layout();
         const scroll = list.scrollTop; // preserve scroll across re-renders
         list.innerHTML = html.join('');
         list.scrollTop = scroll;
+    }
+
+    /*
+     * Tapping a chart steps the layout: its column full width (the other column hidden),
+     * then also every row twice as tall, then back to normal. Kept in prefs.
+     */
+    function layout() {
+        const st = ND.prefs.boatsChart;
+        const pane = $('pane-boats');
+        pane.classList.toggle('wide', st >= 1);
+        pane.classList.toggle('tall', st === 2);
+        pane.dataset.wide = st >= 1 ? ND.prefs.boatsWide : '';
+    }
+    function stepChart(col) {
+        const st = ND.prefs.boatsChart;
+        ND.prefs.boatsChart = st >= 2 ? 0 : st + 1;
+        if (st === 0) ND.prefs.boatsWide = col;
+        ND.savePrefs();
+        layout();
     }
 
     function init() {
@@ -215,8 +236,13 @@
             const n = e.target.closest('[data-nem]');
             if (n) return ND.toggleNemesis(n.dataset.nem);
             const s = e.target.closest('[data-sel]');
-            if (s) ND.select(s.dataset.sel, e.clientX, e.clientY);
+            if (s) return ND.select(s.dataset.sel, e.clientX, e.clientY);
+            const c = e.target.closest('[data-chart]');
+            if (c) stepChart(c.dataset.chart);
         });
+        if (ND.prefs.boatsChart !== 1 && ND.prefs.boatsChart !== 2) ND.prefs.boatsChart = 0;
+        if (ND.prefs.boatsWide !== 'lead') ND.prefs.boatsWide = 'vmg';
+        layout();
     }
 
     ND.tabs.boats = {init, render};
