@@ -143,6 +143,21 @@ test('4 h after, a 60 min window with no report in it: still finished, from wher
         await row.locator('.nx.fin').waitFor();
         assert.equal((await row.locator('.dtg').textContent()).trim(), '0.0');
         assert.equal((await page.locator('#tcflist .brow.us .dtg').textContent()).trim(), '0.0');
+        // Sailed: held at what each had sailed at its finish, hours later. Ours: the leg to
+        // our last sample before the finish; CAL's: from 0.8 nm down the leg to its last fix.
+        const sailed = async (r) => Number((await r.locator('.sl').textContent()).trim());
+        const usSd = (Math.floor((usFin - T0) / 30e3) * 30 * V) / 1852;
+        const calSd = (Math.floor((calFin - 120e3 - T0) / 600e3) * 600 * V) / 1852;
+        assert.ok(Math.abs((await sailed(page.locator('#tcflist .brow.us'))) - usSd) < 0.06, `ours ${usSd}`);
+        assert.ok(Math.abs((await sailed(row)) - calSd) < 0.06, `CAL ${calSd}`);
+        // Sort: DTF, then furthest sailed first (ours, the longer way).
+        await page.click('#tcfhead [data-sort="dtf"]');
+        await page.click('#tcfhead [data-sort="dtf"]');
+        assert.equal((await page.locator('#tcfhead [data-sort="dtf"] b').first().textContent()).trim(), 'Sailed ▼');
+        assert.deepEqual(await page.$$eval('#tcflist .brow[data-id]', (rs) => rs.map((r) => r.dataset.id)), [
+            'self',
+            'cyca:1'
+        ]);
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();

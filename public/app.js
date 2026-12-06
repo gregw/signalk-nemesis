@@ -457,7 +457,8 @@ const ND = (() => {
             tcf: s ? s.tcfUs || 1 : 1,
             color: DRAW.US_COLOR,
             series: usSeries,
-            cur: usNow
+            cur: usNow,
+            sailed: sailedAt(M.us, now, s && s.ownFinishT, s && s.ownFinishFix)
         });
         for (const b of s ? s.boats : []) {
             const series = upTo(M.boats.get(b.id) || [], now);
@@ -473,6 +474,7 @@ const ND = (() => {
                 color: DRAW.colorFor(b.id),
                 series,
                 cur: stateOrHeld(series, now, st, b.finishT, b.finishFix),
+                sailed: sailedAt(series, now, b.finishT, b.finishFix),
                 // At its finish, when its last report before it came earlier (a tracker
                 // stops short of the line): the end of its charts.
                 atFinish: atFinishOf(series, b, now)
@@ -558,6 +560,18 @@ const ND = (() => {
         const k = DERIVE.indexAtOrBefore(series, b.finishT);
         if (k >= 0 && series[k].t === b.finishT) return null; // a report at the finish itself
         return heldAfterFinish(series, b.finishT, b.finishT, b.finishFix);
+    }
+    /*
+     * Distance sailed since the start at t (m), from the plugin's walk (sd on each report):
+     * its latest report at or before t, or at or before its finish once finished (then
+     * where the plugin says it finished, when that is later). Null when not known.
+     */
+    function sailedAt(series, t, finishT, fix) {
+        const end = isT(finishT) && finishT <= t ? finishT : t;
+        const k = DERIVE.indexAtOrBefore(series, end);
+        let p = k >= 0 ? series[k] : null;
+        if (end !== t && fix && (!p || p.t < fix.t)) p = fix;
+        return p && isT(p.sd) ? p.sd : null;
     }
     /** A boat's state at t: its fresh sample, else held after its finish (above). */
     function stateOrHeld(series, t, maxAgeMs, finishT, fix) {

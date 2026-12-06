@@ -69,12 +69,24 @@
         const nemesis = new Map(); // changed here, in memory
         // As the plugin's walk (lib/finishes.js): each row's held next mark, from its whole
         // track, so a report first in a /tracks window carries it (mk). Walked once, lazily.
+        // Each row's distance sailed since the start (sd) too, from the same walk as the
+        // plugin's (DERIVE.sailedStep), over the export's thinned rows.
         let held = null;
+        const sailed = new WeakMap();
         function heldMarks() {
             if (held) return held;
             held = new WeakMap();
             const D = typeof module !== 'undefined' && module.exports ? require('./derive.js') : root.DERIVE;
             const snap = data.snapshot || {};
+            const startT = snap.start ? snap.start.t : null;
+            if (D && Number.isFinite(startT)) {
+                const sail = (rows, conv) => {
+                    const w = {};
+                    for (const row of rows) sailed.set(row, D.sailedStep(w, conv(row), startT));
+                };
+                for (const rows of Object.values(boats)) sail(rows, report);
+                sail(own, ownSample);
+            }
             const marks = (snap.course || []).filter((m) => m.found);
             const course =
                 D && marks.length > 1 ? D.makeCourse(marks, {startT: snap.start ? snap.start.t : null}) : null;
@@ -91,6 +103,8 @@
         const withMk = (row, p) => {
             const m = heldMarks().get(row);
             if (m != null) p.mk = m;
+            const sd = sailed.get(row);
+            if (sd != null) p.sd = sd;
             return p;
         };
 
@@ -98,6 +112,16 @@
             const s = JSON.parse(JSON.stringify(data.snapshot));
             s.now = toT;
             for (const b of s.boats) if (nemesis.has(b.id)) b.nemesis = nemesis.get(b.id);
+            // A finish fix without its distance sailed: the walk's at that time.
+            heldMarks();
+            const sdAt = (rows, fix) => {
+                if (!fix || Number.isFinite(fix.sd) || !rows) return;
+                const row = rows[bound(rows, fix.t, true) - 1];
+                const sd = row && sailed.get(row);
+                if (sd != null) fix.sd = sd;
+            };
+            for (const b of s.boats) sdAt(boats[b.id], b.finishFix);
+            sdAt(own, s.ownFinishFix);
             return s;
         }
 

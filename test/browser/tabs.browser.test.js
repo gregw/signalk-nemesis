@@ -605,6 +605,31 @@ test('Boats: tapping a chart widens its column, then doubles the rows, then back
     await ctx.close();
 });
 
+test('TCF: Sailed over DTF in one cell; no heading overlaps another, on a phone and a wide screen', async () => {
+    for (const dev of [PHONE, TABLET]) {
+        const {ctx, page, errors} = await open(dev);
+        await tab(page, 'tcf');
+        await page.locator('#tcflist .brow[data-id] .sl').nth(5).waitFor();
+        const r = await page.evaluate(() => {
+            const box = (e) => e.getBoundingClientRect();
+            const bs = [...document.querySelectorAll('#tcfhead b')].map((b) => {
+                const x = box(b);
+                return {t: b.textContent, l: x.left, r: x.right, top: x.top, bot: x.bottom};
+            });
+            const row = document.querySelector('#tcflist .brow[data-id]:not(.us)');
+            return {bs, sl: box(row.querySelector('.sl')), dtg: box(row.querySelector('.sd .dtg'))};
+        });
+        for (const a of r.bs)
+            for (const b of r.bs) {
+                if (a === b || a.bot <= b.top || b.bot <= a.top) continue;
+                assert.ok(a.r <= b.l + 0.5 || b.r <= a.l + 0.5, `${a.t} overlaps ${b.t}`);
+            }
+        assert.ok(r.sl.bottom <= r.dtg.top + 1, 'Sailed above DTF');
+        assert.deepEqual(errors, []);
+        await ctx.close();
+    }
+});
+
 test('TCF: tapping a Net chart hides TCF, DTF and Expected/Actual for wider charts, then doubles the rows, then back', async () => {
     const {ctx, page, errors} = await open(PHONE);
     await tab(page, 'tcf');
@@ -620,7 +645,7 @@ test('TCF: tapping a Net chart hides TCF, DTF and Expected/Actual for wider char
                 name: row.querySelector('.tid').getBoundingClientRect().width,
                 head: document.querySelector('#tcfhead .th-name').getBoundingClientRect().width,
                 tcf: shown('.tcfin'),
-                dtf: shown('.tn.dtg'),
+                dtf: shown('.tn.sd'),
                 sa: shown('.tn.sa'),
                 heads: [...document.querySelectorAll('#tcfhead .th-tcf, #tcfhead .th-n')].filter(
                     (e) => getComputedStyle(e).display !== 'none'
@@ -812,23 +837,29 @@ test('TCF: headings sort, Net by default; tap again to reverse', async () => {
     await tab(page, 'tcf');
     await page.locator('#tcflist .brow[data-id]').nth(3).waitFor();
     assert.equal(await page.locator('#tcfhead [data-sort="net"] b').textContent(), 'Net ▼');
-    const col = (i) =>
-        page.$$eval(
-            '#tcflist .brow[data-id]',
-            (rows, i) => rows.map((r) => r.querySelectorAll('.tn')[i].textContent),
-            i
-        );
     const nums = (a) => a.map((v) => Number(v.replace('\u2212', '-'))).filter(Number.isFinite);
-    await page.click('#tcfhead [data-sort="dtf"]');
-    assert.equal(await page.locator('#tcfhead [data-sort="dtf"] b').textContent(), 'DTF ▲');
+    const dtfs = () =>
+        page.$$eval('#tcflist .brow[data-id]', (rows) => rows.map((r) => r.querySelector('.dtg').textContent));
+    const sails = () =>
+        page.$$eval('#tcflist .brow[data-id]', (rows) => rows.map((r) => r.querySelector('.sl').textContent));
+    const dtfHead = page.locator('#tcfhead [data-sort="dtf"]');
+    // Sailed over DTF share a heading: DTF, Sailed (furthest first), then each reversed.
+    await dtfHead.click();
+    assert.deepEqual(await dtfHead.locator('b').allTextContents(), ['Sailed', 'DTF ▲']);
     assert.equal(await page.locator('#tcfhead [data-sort="net"] b').textContent(), 'Net');
-    let d = nums(await col(0));
+    let d = nums(await dtfs());
     assert.ok(d.length > 5, 'DTFs');
     for (let i = 1; i < d.length; i++) assert.ok(d[i] >= d[i - 1], `DTF ascending ${d}`);
-    await page.click('#tcfhead [data-sort="dtf"]');
-    assert.equal(await page.locator('#tcfhead [data-sort="dtf"] b').textContent(), 'DTF ▼');
-    d = nums(await col(0));
+    await dtfHead.click();
+    assert.deepEqual(await dtfHead.locator('b').allTextContents(), ['Sailed ▼', 'DTF']);
+    d = nums(await sails());
+    assert.ok(d.length > 5 && d.some((v) => v > 1), `Sailed: ${d}`);
+    for (let i = 1; i < d.length; i++) assert.ok(d[i] <= d[i - 1], `Sailed descending ${d}`);
+    await dtfHead.click();
+    assert.deepEqual(await dtfHead.locator('b').allTextContents(), ['Sailed', 'DTF ▼']);
+    d = nums(await dtfs());
     for (let i = 1; i < d.length; i++) assert.ok(d[i] <= d[i - 1], `DTF descending ${d}`);
+    await dtfHead.click();
     // Should and Actual share a heading: Should, Actual, then each reversed.
     const sa = page.locator('#tcfhead [data-sort="sa"]');
     const seen = [];

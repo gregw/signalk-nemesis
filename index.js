@@ -760,7 +760,8 @@ module.exports = function (app, deps = {}) {
                     toT: toT ?? now,
                     sinceT,
                     ids,
-                    markOf: (r) => s.finishes.markOf(r)
+                    markOf: (r) => s.finishes.markOf(r),
+                    sailedOf: (r) => s.finishes.sailedOf(r)
                 })
             );
         });
@@ -952,7 +953,7 @@ module.exports = function (app, deps = {}) {
         const ownFin = ownOff ?? ownT;
         if (Number.isFinite(ownFin) && ownFin <= now) {
             snap.ownFinishT = ownFin;
-            const fix = finishFix(ownItems, ownFin);
+            const fix = finishFix(ownItems, ownFin, f);
             if (fix) snap.ownFinishFix = fix;
         }
         const tracks = new Map(view.all().map((b) => [b.id, b.track.items]));
@@ -967,7 +968,7 @@ module.exports = function (app, deps = {}) {
             const t = o ?? det;
             if (Number.isFinite(t) && t <= now) {
                 b.finishT = t;
-                const fix = finishFix(tracks.get(b.id) || [], t);
+                const fix = finishFix(tracks.get(b.id) || [], t, f);
                 if (fix) b.finishFix = fix;
             }
         }
@@ -977,9 +978,10 @@ module.exports = function (app, deps = {}) {
     /*
      * Where a boat finished: its last report at or before its finish time (a tracker stops
      * short of the line), else its first after. The webapp holds it however long after the
-     * finish it is looked at, when no later report is in its window. Binary search.
+     * finish it is looked at, when no later report is in its window. Binary search. With
+     * its distance sailed (sd, m) from the walk (f, lib/finishes.js) when it has one.
      */
-    function finishFix(items, t) {
+    function finishFix(items, t, f) {
         let lo = 0;
         let hi = items.length;
         while (lo < hi) {
@@ -988,7 +990,11 @@ module.exports = function (app, deps = {}) {
             else hi = m;
         }
         const r = items[lo - 1] || items[0];
-        return r && Number.isFinite(r.lat) && Number.isFinite(r.lon) ? pickReport(r) : null;
+        if (!r || !Number.isFinite(r.lat) || !Number.isFinite(r.lon)) return null;
+        const p = pickReport(r);
+        const sd = f ? f.sailedOf(r) : null;
+        if (sd != null) p.sd = sd;
+        return p;
     }
 
     /**

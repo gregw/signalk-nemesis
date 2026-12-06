@@ -44,9 +44,11 @@ test('tracks: the window ending at toT (never past the export time), sinceT, ids
     assert.equal(t.fromT, T0 + 60 * MIN);
     const rs = t.boats['503000001'];
     assert.deepEqual([rs.length, rs[0].t, rs.at(-1).t], [31, T0 + 60 * MIN, T0 + 90 * MIN]);
-    assert.deepEqual(rs[0], {t: T0 + 60 * MIN, lat: -33.8 + 60 / 1000, lon: 151.3, cogRad: 0.5, sogMs: 4, src: 'cyca'});
+    const {sd, ...r0} = rs[0];
+    assert.ok(sd > 0, 'with its distance sailed');
+    assert.deepEqual(r0, {t: T0 + 60 * MIN, lat: -33.8 + 60 / 1000, lon: 151.3, cogRad: 0.5, sogMs: 4, src: 'cyca'});
     assert.equal(t.own.length, 181);
-    assert.deepEqual(Object.keys(t.own[0]), ['t', 'lat', 'lon', 'cogRad', 'sogMs', 'twdRad']);
+    assert.deepEqual(Object.keys(t.own[0]), ['t', 'lat', 'lon', 'cogRad', 'sogMs', 'twdRad', 'sd']);
     const back = await src.get(`/tracks?periodS=600&toT=${T0 + 30 * MIN}`);
     assert.deepEqual([back.boats['503000001'][0].t, back.boats['503000001'].at(-1).t], [T0 + 20 * MIN, T0 + 30 * MIN]);
     const late = await src.get(`/tracks?periodS=600&toT=${T0 + 500 * MIN}`);
@@ -91,6 +93,25 @@ test('trails: from the start to toT, ours every 2 min, a boat every minute', asy
     assert.equal((await src.get('/trails')).boat, null);
     const before = await src.get(`/trails?toT=${T0 - 1}`);
     assert.deepEqual([before.fromT, before.own], [null, []]);
+});
+
+test('tracks: each row carries its distance sailed since the start (sd), as the plugin', async () => {
+    const d = data();
+    const t = await create(d).get('/tracks?periodS=600');
+    const rs = t.boats['503000001'];
+    // 0.001 deg of latitude a minute, from the start at T0: about 111.2 m each.
+    const geo = require('../lib/geo');
+    const leg = geo.distance({lat: -33.8, lon: 151.3}, {lat: -33.801, lon: 151.3});
+    for (const r of rs) {
+        const min = (r.t - T0) / MIN;
+        assert.ok(Math.abs(r.sd - min * leg) < 0.5, `${min} min: ${r.sd} vs ${min * leg}`);
+    }
+    assert.ok(t.own.every((o) => Number.isFinite(o.sd)));
+    delete d.snapshot.start;
+    assert.ok(
+        (await create(d).get('/tracks?periodS=600')).boats['503000001'].every((r) => !('sd' in r)),
+        'no start'
+    );
 });
 
 test('refuses data it does not know', () => {
