@@ -74,7 +74,8 @@ const names = (page) => page.$$eval('#courselist .mname b', (bs) => bs.map((b) =
 
 test('seeded, add, move, remove, import a route; Up = Course follows', async () => {
     const {ctx, page, errors} = await open(TABLET);
-    await page.click('#tabbar button[data-tab="course"]');
+    await page.click('#tabbar button[data-tab="setup"]');
+    await page.click('#subbar button[data-tab="course"]');
     await page.locator('#courselist .mrow').first().waitFor();
     assert.deepEqual(await names(page), ['Coffs', 'Byron']);
     assert.match(await page.textContent('#courseStatus'), /from the plugin config/);
@@ -130,7 +131,8 @@ test('seeded, add, move, remove, import a route; Up = Course follows', async () 
 
 test('phone: six tabs fit and the course rows stay inside the screen', async () => {
     const {ctx, page, errors} = await open(PHONE);
-    await page.click('#tabbar button[data-tab="course"]');
+    await page.click('#tabbar button[data-tab="setup"]');
+    await page.click('#subbar button[data-tab="course"]');
     await page.locator('#courselist .mrow').first().waitFor();
     const m = await page.evaluate(() => ({
         vw: innerWidth,
