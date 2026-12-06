@@ -769,13 +769,14 @@ const ND = (() => {
     function setTab(t) {
         if (t === 'setup') t = SETUP.includes(prefs.setupTab) ? prefs.setupTab : 'course';
         if (!TABS.includes(t)) t = 'boats';
+        if (REVIEW && SETUP.includes(t)) t = 'about'; // a review page has only About of Setup
         prefs.tab = t;
         if (SETUP.includes(t)) prefs.setupTab = t;
         savePrefs();
         for (const btn of document.querySelectorAll('#tabbar button'))
             btn.classList.toggle('on', btn.dataset.tab === t || (btn.dataset.tab === 'setup' && SETUP.includes(t)));
         for (const id of TABS) $('pane-' + id).classList.toggle('hidden', id !== t);
-        if (SETUP.includes(t)) {
+        if (SETUP.includes(t) && !REVIEW) {
             const bar = $('subbar');
             $('pane-' + t).prepend(bar);
             for (const btn of bar.querySelectorAll('button')) btn.classList.toggle('on', btn.dataset.tab === t);
@@ -898,8 +899,15 @@ const ND = (() => {
     // A review page: no Setup tab, "End" for the export time, read-only TCFs (tab-tcf.js).
     function reviewMode() {
         document.body.classList.add('review');
+        // No Setup: its tab is About alone, without the Setup sub-tab bar.
         const gear = document.querySelector('#tabbar button[data-tab="setup"]');
-        if (gear) gear.remove();
+        if (gear) {
+            gear.dataset.tab = 'about';
+            gear.innerHTML = '&#9432;';
+            gear.setAttribute('aria-label', 'About');
+            gear.title = 'About';
+        }
+        $('subbar').remove();
         $('liveBtn').textContent = 'End';
         $('liveBtn').title = 'the export time';
         const d = window.ND_STATIC_SOURCE.data;
@@ -909,8 +917,8 @@ const ND = (() => {
 
     function start() {
         if (REVIEW) reviewMode();
-        for (const bar of ['#tabbar', '#subbar'])
-            document.querySelector(bar).addEventListener('click', (e) => {
+        for (const bar of ['#tabbar', '#subbar'].map((q) => document.querySelector(q)).filter(Boolean))
+            bar.addEventListener('click', (e) => {
                 const t = e.target.closest('button[data-tab]');
                 if (t && t.dataset.tab !== prefs.tab) setTab(t.dataset.tab);
             });

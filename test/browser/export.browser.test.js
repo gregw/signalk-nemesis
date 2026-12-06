@@ -94,6 +94,14 @@ test('the review page works from a file with no network: time, views, nemeses; n
     assert.equal(await page.inputValue('#showSel'), 'all');
     assert.equal(await page.inputValue('#upSel'), 'course');
     assert.equal(await page.locator('#tabbar button[data-tab="setup"]').count(), 0, 'no Setup');
+    // Its tab is About alone.
+    await page.click('#tabbar button[data-tab="about"]');
+    await page.locator('#pane-about').waitFor();
+    assert.equal(await page.locator('#subbar').count(), 0, 'no Setup sub-tabs');
+    assert.match(await page.locator('#aboutVer').textContent(), /^signalk-nemesis \d/);
+    assert.equal(await page.locator('#pane-about a', {hasText: 'Wiki'}).count(), 1);
+    await shot(page, 'review-about');
+    await page.click('#tabbar button[data-tab="geo"]');
     assert.equal(await page.locator('#liveBtn').textContent(), 'End');
     // It opens on the Chart, framing the whole course and our whole track.
     assert.equal(await page.locator('#tabbar button[data-tab="geo"].on').count(), 1, 'Chart tab');
