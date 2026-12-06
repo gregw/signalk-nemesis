@@ -106,8 +106,17 @@ test('the review page works from a file with no network: time, views, nemeses; n
     await shot(page, 'review-about');
     await page.click('#tabbar button[data-tab="geo"]');
     assert.equal(await page.locator('#liveBtn').textContent(), 'End');
-    // It opens on the Chart, framing the whole course and our whole track.
+    // It opens at the race start, on the Chart.
+    await page.waitForFunction(() => ND.model.snap);
+    const opened = await page.evaluate(() => [ND.model.viewT, ND.model.snap.start && ND.model.snap.start.t]);
+    assert.ok(opened[1] != null && opened[0] === opened[1], `opens at the start: ${opened}`);
+    assert.match(await page.locator('#timeBtn').getAttribute('class'), /past/);
     assert.equal(await page.locator('#tabbar button[data-tab="geo"].on').count(), 1, 'Chart tab');
+    // At End, framing the whole course and our whole track.
+    await page.click('#timeBtn');
+    await page.click('#liveBtn');
+    await page.click('#timeClose');
+    await page.locator('#timeBtn:not(.past)').waitFor();
     await page.locator('#mapcontent polyline.full').first().waitFor({state: 'attached'});
     await page.waitForTimeout(POLL * 2);
     const framed = await page.evaluate(() => {

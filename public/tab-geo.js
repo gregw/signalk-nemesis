@@ -381,10 +381,11 @@
         const us = view.usNow;
         if (ND.REVIEW && !moved) {
             // A review page opens on the whole course and our whole track, not following us;
-            // framed again until our track has arrived or the reader pans or zooms.
+            // framed again until our track has arrived or the reader pans or zooms (it opens
+            // at the race start, with no track yet: framed again once the time moves on).
             if (!fitted && fitTo(view, true)) {
                 follow = false;
-                if (trails && !trails.failed) fitted = true;
+                if (trails && !trails.failed && trails.own.length > 1) fitted = true;
             }
         } else if (!fitted && fitTo(view)) fitted = true;
         if (follow && us) {
