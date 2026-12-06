@@ -309,6 +309,22 @@ test('time popup: look back an hour, then back to live', async () => {
     await ctx.close();
 });
 
+test('time popup opens at the very top of the page and its x closes it (phone)', async () => {
+    const {ctx, page, errors} = await open(PHONE);
+    await page.click('#timeBtn');
+    const pop = page.locator('#timepop');
+    await pop.waitFor({state: 'visible'});
+    const r = await pop.boundingBox();
+    assert.ok(r.y <= 8, `popup top ${r.y}`);
+    assert.ok(r.x >= 0 && r.x + r.width <= 390, `popup inside the screen ${r.x}..${r.x + r.width}`);
+    await shot(page, 'phone-timepop');
+    await page.click('#timeClose');
+    await pop.waitFor({state: 'hidden'});
+    assert.equal(await page.locator('#timeBtn.on').count(), 0);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
 test('relative mode: boats show deltas, vectors centre on us', async () => {
     const {ctx, page} = await open(TABLET);
     await page.selectOption('#modeSel', 'rel');
