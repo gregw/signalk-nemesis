@@ -1,0 +1,77 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {create} = require('../public/static-source');
+
+const T0 = 1796364300000; // 2026-12-04 17:05 AEDT
+const MIN = 60e3;
+
+function data() {
+    const boat = [];
+    for (let m = 0; m <= 120; m += 1)
+        boat.push([T0 + m * MIN, -33.8 + m / 1000, 151.3, 0.5, 4, m % 10 ? 'ais' : 'cyca']);
+    const own = [];
+    for (let s = 0; s <= 120 * 60; s += 10) own.push([T0 + s * 1000, -33.81, 151.31 + s / 1e6, 0.4, 3.9, 2.1]);
+    return {
+        version: 1,
+        exportedAt: T0 + 200 * MIN,
+        fromT: T0,
+        toT: T0 + 90 * MIN,
+        prefs: {up: 'course'},
+        snapshot: {now: 0, start: {t: T0, src: 'override'}, boats: [{id: '503000001', nemesis: false}]},
+        boats: {503000001: boat},
+        own
+    };
+}
+
+test('snapshot: now is the export time; nemesis marks change in memory only', async () => {
+    const d = data();
+    const src = create(d);
+    assert.equal(src.static, true);
+    const s = await src.get('/snapshot');
+    assert.equal(s.now, d.toT);
+    assert.equal((await src.put('setNemesis', {id: '503000001', nemesis: true})).statusCode, 200);
+    assert.equal((await src.get('/snapshot')).boats[0].nemesis, true);
+    assert.equal(d.snapshot.boats[0].nemesis, false, 'the baked data is unchanged');
+    await assert.rejects(src.put('setTcf', {id: 'self', tcf: 1.1}), (e) => e.status === 405);
+    await assert.rejects(src.get('/cyca/races'), (e) => e.status === 404);
+});
+
+test('tracks: the window ending at toT (never past the export time), sinceT, ids', async () => {
+    const src = create(data());
+    const t = await src.get('/tracks?periodS=1800');
+    assert.equal(t.toT, T0 + 90 * MIN);
+    assert.equal(t.fromT, T0 + 60 * MIN);
+    const rs = t.boats['503000001'];
+    assert.deepEqual([rs.length, rs[0].t, rs.at(-1).t], [31, T0 + 60 * MIN, T0 + 90 * MIN]);
+    assert.deepEqual(rs[0], {t: T0 + 60 * MIN, lat: -33.8 + 60 / 1000, lon: 151.3, cogRad: 0.5, sogMs: 4, src: 'cyca'});
+    assert.equal(t.own.length, 181);
+    assert.deepEqual(Object.keys(t.own[0]), ['t', 'lat', 'lon', 'cogRad', 'sogMs', 'twdRad']);
+    const back = await src.get(`/tracks?periodS=600&toT=${T0 + 30 * MIN}`);
+    assert.deepEqual([back.boats['503000001'][0].t, back.boats['503000001'].at(-1).t], [T0 + 20 * MIN, T0 + 30 * MIN]);
+    const late = await src.get(`/tracks?periodS=600&toT=${T0 + 500 * MIN}`);
+    assert.equal(late.toT, T0 + 90 * MIN, 'nothing after the export time');
+    const inc = await src.get(`/tracks?periodS=1800&sinceT=${T0 + 85 * MIN}`);
+    assert.deepEqual(
+        inc.boats['503000001'].map((r) => (r.t - T0) / MIN),
+        [86, 87, 88, 89, 90]
+    );
+    assert.deepEqual((await src.get('/tracks?periodS=600&ids=x')).boats, {});
+});
+
+test('trails: from the start to toT, ours every 2 min, a boat every minute', async () => {
+    const src = create(data());
+    const t = await src.get('/trails?id=503000001');
+    assert.equal(t.fromT, T0);
+    assert.equal(t.own.length, 46);
+    assert.equal(t.own[1][0] - t.own[0][0], 120e3);
+    assert.equal(t.boat.track.length, 91);
+    assert.deepEqual(t.boat.track[0], [T0, -33.8, 151.3]);
+    assert.equal((await src.get('/trails')).boat, null);
+    const before = await src.get(`/trails?toT=${T0 - 1}`);
+    assert.deepEqual([before.fromT, before.own], [null, []]);
+});
+
+test('refuses data it does not know', () => {
+    assert.throws(() => create({version: 2}), /version 1/);
+});

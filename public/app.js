@@ -148,6 +148,7 @@ const ND = (() => {
     // Fetch a little before the window, for the TCF tab's smoothed VMG at its oldest points.
     const spanMs = () => Math.max(periodMs(), staleMs()) + Math.max(10 * 60e3, tcfVmgMs());
     function liveNow() {
+        if (source.static) return M.snap ? M.snap.now : Date.now(); // a review page: the export time
         return M.snap ? M.snap.now + (Date.now() - M.fetchedAt) : Date.now();
     }
     function nowT() {
@@ -171,6 +172,22 @@ const ND = (() => {
         }
     }
 
+    /*
+     * Where data comes from: the plugin over HTTP, or the data baked into an exported review
+     * page (static-source.js: no live data, "now" is the export time, nemesis marks kept in
+     * memory). get(path) is a read below the plugin's API; put(command, value) a Signal K PUT.
+     */
+    const source = window.ND_STATIC_SOURCE || {
+        static: false,
+        get: (path) => fetchJson(API + path),
+        put: (command, value) =>
+            fetchJson(PUT_BASE + command, {
+                method: 'PUT',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({value})
+            })
+    };
+
     async function poll() {
         if (inFlight) {
             again = true;
@@ -178,7 +195,7 @@ const ND = (() => {
         }
         inFlight = true;
         try {
-            const snap = await fetchJson(API + '/snapshot');
+            const snap = await source.get('/snapshot');
             // A backfill filled in history (a new nemesis): fetch the tracks in full now,
             // not at the next resync, as the incremental fetch only asks for newer reports.
             const filled = snap.cyca ? snap.cyca.filled : null;
@@ -227,7 +244,7 @@ const ND = (() => {
             full = key !== M.tracksKey || M.maxT == null || Date.now() - M.tracksAt > RESYNC_MS;
             q = full ? `periodS=${spanS}` : `periodS=${spanS}&sinceT=${M.maxT - OVERLAP_MS}`;
         }
-        const r = await fetchJson(`${API}/tracks?${q}`);
+        const r = await source.get(`/tracks?${q}`);
         // The window may have changed while this was in flight (slider moved): ask again.
         if (key !== wantedKey()) {
             again = true;
@@ -276,11 +293,7 @@ const ND = (() => {
 
     /** Signal K PUT: body {value}; the reply's statusCode is the outcome. */
     function put(command, value) {
-        return fetchJson(PUT_BASE + command, {
-            method: 'PUT',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({value})
-        });
+        return source.put(command, value);
     }
 
     function noteWriteError(e) {
@@ -865,7 +878,7 @@ const ND = (() => {
         refresh: () => poll(),
         liveNow,
         api: {
-            get: (path) => fetchJson(API + path),
+            get: (path) => source.get(path),
             put
         },
         setPrefs(kv) {
@@ -876,6 +889,9 @@ const ND = (() => {
         },
         get model() {
             return M;
+        },
+        get source() {
+            return source;
         },
         get view() {
             return lastView;
