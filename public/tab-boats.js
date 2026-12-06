@@ -158,9 +158,9 @@
                 hdr = `<span class="${dS >= 0 ? 'fast' : 'slow'}">${DRAW.signed(dS, 1)}kn</span> ${DRAW.signed(dC, 0)}&deg;`;
             }
             // Up = Course: the mark this boat's latest report is sailing to (its own pick).
-            // Sorted by range: the range, on the line of the next mark.
+            // The range from us, always, on the line of the next mark.
             const rng =
-                sp.key === 'range' && !b.isUs && r.range != null
+                !b.isUs && r.range != null
                     ? `<span class="rg" title="range">${UNITS.fmt(UNITS.nm(r.range), 1)}nm</span> `
                     : '';
             const mk =

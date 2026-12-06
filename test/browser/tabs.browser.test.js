@@ -93,6 +93,11 @@ test('every tab renders on phone and tablet, without errors or page scroll', asy
         await tab(page, 'boats');
         assert.ok((await page.locator('#blist .spk .dot').count()) > 5, 'strip chart dots');
         assert.ok((await page.locator('#blist .cv').count()) > 5, 'values over the latest dots');
+        // The range under every other boat's name, whatever the sort.
+        const rgs = await page.locator('#blist .brow[data-id]:not(.us):not(.gone) .rd.nm .rg').allTextContents();
+        assert.ok(rgs.length > 5, `ranges ${rgs.length}`);
+        for (const r of rgs) assert.match(r, /^\d+\.\dnm$/);
+        assert.equal(await page.locator('#blist .brow.us .rg').count(), 0, 'not on our row');
         await noPageScroll(page);
         await shot(page, `${name}-boats`);
         await tab(page, 'vectors');
