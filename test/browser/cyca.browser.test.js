@@ -93,6 +93,16 @@ test('pick the race, link from a suggestion, unlink, No AIS; state survives relo
     const row = page.locator('#cycalist .crow', {has: page.locator('.cname b', {hasText: name})});
     await row.locator('.linked').waitFor();
     assert.match(await row.locator('.linked').textContent(), new RegExp(name));
+    // Its TCF can be set here: kept on the linked AIS boat.
+    const tin = row.locator('input.tcfin');
+    const mmsi = await tin.getAttribute('data-id');
+    assert.match(mmsi, /^\d{9}$/);
+    await tin.fill('1.123');
+    await tin.press('Enter');
+    const user = async () => (await srv.app.call('GET', '/signalk/v1/api/nemesis/user')).body;
+    for (let i = 0; i < 50 && (await user()).tcf[mmsi] !== 1.123; i++) await page.waitForTimeout(100);
+    assert.equal((await user()).tcf[mmsi], 1.123);
+    await page.locator('#cycalist input.tcfin[value="1.123"]').waitFor({state: 'attached'});
 
     // Survives a reload: the plugin holds the race and the link.
     await page.reload();
