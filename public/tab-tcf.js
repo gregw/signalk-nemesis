@@ -119,7 +119,9 @@
             if (r.ext[1] >= r.ext[0]) span = Math.max(span, r.ext[1] - r.ext[0]);
         }
         span = Math.max(span, 0.05);
-        if (ND.prefs.chartLimits !== false) span = Math.min(span, (DRAW.LEAD_NM_PER_H * view.periodMs) / 3600e3);
+        // Rows twice as tall allow twice the range (decided 2026-12-06).
+        const k = ND.prefs.tcfChart === 2 ? 2 : 1;
+        if (ND.prefs.chartLimits !== false) span = Math.min(span, (k * DRAW.LEAD_NM_PER_H * view.periodMs) / 3600e3);
         const fmtNet = (v) => DRAW.signed(v, Math.abs(v) < 10 ? 1 : 0);
         const chipCls = (v) => (v > 0.05 ? 'pos' : v < -0.05 ? 'neg' : '');
 
@@ -167,14 +169,34 @@
       <input class="tcfin" type="number" inputmode="decimal" step="0.001" min="0.3" max="3" value="${r.b.tcf.toFixed(3)}" data-id="${DRAW.esc(r.b.id)}" aria-label="TCF ${DRAW.esc(r.b.name)}"${ND.REVIEW ? ' disabled' : ''}>
       <span class="tn dtg">${dtg}</span>
       <span class="tn sa"><span class="sh" title="Expected">${r.b.isUs ? '&ndash;' : fmt(r.should)}</span><span class="ac" title="Actual">${r.b.isUs ? '&ndash;' : fmt(r.actual)}</span></span>
-      <div class="chart net">${chart}</div>
+      <div class="chart net" data-chart="net">${chart}</div>
     </div>`;
             })
             .join('');
         list.scrollTop = scroll;
     }
 
+    /*
+     * Tapping a Net chart steps the layout: TCF, DTF and Expected/Actual hidden so the
+     * charts take their room, then also every row twice as tall, then back. Kept in prefs.
+     */
+    function layout() {
+        const st = ND.prefs.tcfChart;
+        const pane = $('pane-tcf');
+        pane.classList.toggle('wide', st >= 1);
+        pane.classList.toggle('tall', st === 2);
+    }
+    function stepChart() {
+        const st = ND.prefs.tcfChart;
+        ND.prefs.tcfChart = st >= 2 ? 0 : st + 1;
+        ND.savePrefs();
+        layout();
+        ND.render(true);
+    }
+
     function init() {
+        if (ND.prefs.tcfChart !== 1 && ND.prefs.tcfChart !== 2) ND.prefs.tcfChart = 0;
+        layout();
         $('tcfhead').addEventListener('click', (e) => {
             const h = e.target.closest('[data-sort]');
             if (h) ND.clickSort('sortTcf', GROUPS, 'net', h.dataset.sort);
@@ -192,7 +214,8 @@
         });
         list.addEventListener('click', (e) => {
             const s = e.target.closest('[data-sel]');
-            if (s) ND.select(s.dataset.sel, e.clientX, e.clientY);
+            if (s) return ND.select(s.dataset.sel, e.clientX, e.clientY);
+            if (e.target.closest('.chart.net')) stepChart();
         });
     }
 

@@ -58,6 +58,7 @@ const ND = (() => {
             sortTcf: null,
             boatsChart: 0, // Boats chart layout: 0 normal, then (see tab-boats.js) wide, wide and tall
             boatsWide: 'vmg', // the column shown wide
+            tcfChart: 0, // TCF chart layout: 0 normal, 1 charts wide, 2 wide and tall (tab-tcf.js)
             base: 'white',
             ladder: true, // Chart wind ladder
             courseLine: true, // Chart course

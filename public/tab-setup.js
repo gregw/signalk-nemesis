@@ -94,6 +94,7 @@
         'sortTcf',
         'boatsChart',
         'boatsWide',
+        'tcfChart',
         'base',
         'ladder',
         'courseLine',
