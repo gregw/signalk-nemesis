@@ -6,9 +6,9 @@ toward where we are heading, who is gaining or losing on us, and who is beating 
 handicap. It works from AIS, and for CYCA races it can add the CYCA race tracker for boats
 out of AIS range.
 
-| Boats | TCF | Vectors | Geo |
+| Boats | TCF | Vectors | Chart |
 | --- | --- | --- | --- |
-| <img src="docs/screenshots/boats.png" width="200" alt="Boats tab"> | <img src="docs/screenshots/tcf.png" width="200" alt="TCF tab"> | <img src="docs/screenshots/vectors.png" width="200" alt="Vectors tab"> | <img src="docs/screenshots/geo.png" width="200" alt="Geo tab"> |
+| <img src="docs/screenshots/boats.png" width="200" alt="Boats tab"> | <img src="docs/screenshots/tcf.png" width="200" alt="TCF tab"> | <img src="docs/screenshots/vectors.png" width="200" alt="Vectors tab"> | <img src="docs/screenshots/geo.png" width="200" alt="Chart tab"> |
 
 Six hours into the 2026 Sydney Gold Coast race, from recorded AIS data.
 
@@ -49,7 +49,7 @@ The tabs (the **?** beside the title links to [Using the webapp](https://github.
 - **TCF**: time-on-time handicap. See who is beating us on corrected time; TCFs come from the
   CYCA results, or enter them.
 - **Vectors**: every boat's speed and direction, with Up at the top.
-- **Geo**: the boats on a map, with Up at the top, and our track (and the selected boat's)
+- **Chart**: the boats on a map, with Up at the top, and our track (and the selected boat's)
   back to the start. The OSM and Sea maps need internet. The **Course** box shows the course, and with true wind the **Wind** box
   shows a wind ladder: lines across the wind, in nm upwind of us.
 - **⚙ Setup**, before the race:

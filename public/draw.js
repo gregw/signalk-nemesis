@@ -101,7 +101,7 @@ const DRAW = (() => {
      * Strip chart, read left to right with the newest on the RIGHT, comet taper (thick and solid recent, thin and faint
      * old). pts = [{t, v, src?}] oldest first (v may be null). Lines bridge gaps up to
      * staleMs. With fixDots, a small dot marks every report: solid for AIS, a ring for a
-     * tracker fix (as on Geo).
+     * tracker fix (as on Chart).
      */
     function spark(pts, color, lo, hi, nowT, periodMs, staleMs, fixDots = false) {
         const valid = pts.filter((p) => p.v != null && Number.isFinite(p.v));
