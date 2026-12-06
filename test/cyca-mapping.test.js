@@ -39,7 +39,7 @@ test('an unlinked boat with a candidate needs action, and sorts first', () => {
             ['Calibre 12', false, null]
         ]
     );
-    assert.equal(m.rows[0].candidates[0].checks, 6); // the slots in the last hour
+    assert.equal(m.rows[0].candidates[0].checks, 7); // the slots in the hour to the latest fix
     assert.ok(m.rows[0].candidates[0].distanceM < 50);
     assert.equal(m.rows[0].lastT, T0 + 60 * M);
     assert.equal('score' in m.rows[0].candidates[0], false);
