@@ -520,7 +520,9 @@ const ND = (() => {
         if (!p || p.src !== 'cyca' || t - p.t > TRACKER_GAP_MS) return null;
         if (!Number.isFinite(p.sogMs) || !Number.isFinite(p.cogRad)) return p;
         const q = GEO.destination(p, p.cogRad, (p.sogMs * (t - p.t)) / 1000);
-        return {...p, t, lat: q.lat, lon: q.lon};
+        const dr = {...p, t, lat: q.lat, lon: q.lon};
+        if (course) course.pickAfter(dr, p); // its next mark follows on from the fix's
+        return dr;
     }
 
     /*
