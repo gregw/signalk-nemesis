@@ -655,10 +655,6 @@ svg .hi {
 #pane-tcf.wide .thead .th-chart {
     flex-grow: 4;
 }
-#pane-tcf.wide .trow2 .tid,
-#pane-tcf.wide .thead .th-name {
-    flex-grow: 0;
-}
 #pane-tcf.tall .brow.trow2 {
     min-height: 118px;
 }
@@ -832,9 +828,10 @@ svg .hi {
 .thead .sw {
     flex: 0 0 10px;
 }
+/* TCF name column: one width in every chart layout (tab-tcf.js layout()), so tapping a chart does not move it. */
 .thead .th-name {
-    flex: 1 1 92px;
-    min-width: 60px;
+    flex: 0 0 clamp(60px, calc(28% - 10px), 400px);
+    min-width: 0;
 }
 .thead .th-tcf {
     flex: 0 0 74px;
@@ -861,8 +858,8 @@ svg .hi {
     flex: 0 0 auto;
 }
 .trow2 .tid {
-    flex: 1 1 92px;
-    min-width: 60px;
+    flex: 0 0 clamp(60px, calc(28% - 10px), 400px);
+    min-width: 0;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -1033,11 +1030,6 @@ svg .hi {
     .thead .th-n b,
     .thead .th-tcf b {
         font-size: 12px;
-    }
-    .trow2 .tid,
-    .thead .th-name {
-        flex-basis: 64px;
-        min-width: 44px;
     }
 }
 
