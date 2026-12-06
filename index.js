@@ -29,7 +29,7 @@ const {AisSourceAdapter, OwnAdapter} = require('./lib/ais-adapter');
 const {TwdSmoother, WindAdapter} = require('./lib/wind');
 const {WaypointSource} = require('./lib/waypoint');
 const {UserState, validTcf} = require('./lib/user-state');
-const {buildSnapshot, buildTracks, OWN_ID} = require('./lib/snapshot');
+const {buildSnapshot, buildTracks, pickReport, OWN_ID} = require('./lib/snapshot');
 const {fetchTcfs} = require('./lib/cyca-handicap');
 const {fetchFinishTimes} = require('./lib/cyca-finish-times');
 // Official finish times are read from the CYCA results this often while a race is picked.
@@ -946,10 +946,15 @@ module.exports = function (app, deps = {}) {
         f.allow(FINISH_WALK_BUDGET);
         const ids = new Set([OWN_ID]);
         // CYCA's official time where it has one (the line is not at the finish mark), else ours.
-        const ownOff = off && off.byName.get(nameKey(selfName(app) || ''));
-        const ownT = f.update(OWN_ID, s.own.between(-Infinity, now)) ?? null;
+        const ownOff = off ? off.byName.get(nameKey(selfName(app) || '')) : undefined;
+        const ownItems = s.own.between(-Infinity, now);
+        const ownT = f.update(OWN_ID, ownItems) ?? null;
         const ownFin = ownOff ?? ownT;
-        if (ownFin != null && ownFin <= now) snap.ownFinishT = ownFin;
+        if (Number.isFinite(ownFin) && ownFin <= now) {
+            snap.ownFinishT = ownFin;
+            const fix = finishFix(ownItems, ownFin);
+            if (fix) snap.ownFinishFix = fix;
+        }
         const tracks = new Map(view.all().map((b) => [b.id, b.track.items]));
         const upToNow = (items) =>
             !items.length || items[items.length - 1].t <= now ? items : items.filter((r) => r.t <= now);
@@ -957,10 +962,33 @@ module.exports = function (app, deps = {}) {
             ids.add(b.id);
             const det = f.update(b.id, upToNow(tracks.get(b.id) || []));
             const entry = b.cycaId ? Number(b.cycaId.slice('cyca:'.length)) : null;
-            const t = (off && entry !== null && off.byEntry.get(entry)) ?? det;
-            if (t != null && t <= now) b.finishT = t;
+            // Not `off && ... ?? det`: a boat with no CYCA entry would get false, not det.
+            const o = off && entry !== null ? off.byEntry.get(entry) : undefined;
+            const t = o ?? det;
+            if (Number.isFinite(t) && t <= now) {
+                b.finishT = t;
+                const fix = finishFix(tracks.get(b.id) || [], t);
+                if (fix) b.finishFix = fix;
+            }
         }
         f.keep(ids);
+    }
+
+    /*
+     * Where a boat finished: its last report at or before its finish time (a tracker stops
+     * short of the line), else its first after. The webapp holds it however long after the
+     * finish it is looked at, when no later report is in its window. Binary search.
+     */
+    function finishFix(items, t) {
+        let lo = 0;
+        let hi = items.length;
+        while (lo < hi) {
+            const m = (lo + hi) >> 1;
+            if (items[m].t <= t) lo = m + 1;
+            else hi = m;
+        }
+        const r = items[lo - 1] || items[0];
+        return r && Number.isFinite(r.lat) && Number.isFinite(r.lon) ? pickReport(r) : null;
     }
 
     /**
