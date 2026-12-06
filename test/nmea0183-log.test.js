@@ -136,7 +136,7 @@ test('playLog tags each sentence with its shifted time (the history keeps its ti
     assert.ok(valid(tag[1][2]));
 });
 
-test('playLog --start prints the replayed start for the TCF tab', async (t) => {
+test('playLog prints the start to set on Setup, Course, or how to be told it', async (t) => {
     const logs = [];
     t.mock.method(console, 'log', (m) => logs.push(String(m)));
     const {rec} = await play({start: Date.now() - 3 * 86400e3 - 3600e3, port: 2});
@@ -144,8 +144,25 @@ test('playLog --start prints the replayed start for the TCF tab', async (t) => {
     const line = logs.find((m) => m.startsWith('race start'));
     assert.ok(line, logs.join('\n'));
     // Recorded: start an hour before the log, --at 10 min after its end: 1.2 h ago.
-    assert.match(line, /^race start \(1\.2 h ago, for the TCF tab\)/);
+    assert.match(line, /^race start to set on Setup, Course \(1\.2 h ago\): /);
     assert.ok(rec);
+    // --real: as recorded, three days and more ago.
+    logs.length = 0;
+    t.mock.method(console, 'log', (m) => logs.push(String(m)));
+    const start = Date.now() - 3 * 86400e3 - 3600e3;
+    await play({start, real: true, at: undefined, port: 4});
+    // Without --start: says how to be told.
+    await play({port: 5});
+    t.mock.restoreAll();
+    const starts = logs.filter((m) => m.startsWith('race start'));
+    assert.equal(starts.length, 2, logs.join('\n'));
+    assert.match(
+        starts[0],
+        new RegExp(
+            `^race start to set on Setup, Course \\(7\\d(\\.\\d)? h ago\\): .*\\(${new Date(start).toISOString().replace(/\./g, '\\.')}\\)$`
+        )
+    );
+    assert.match(starts[1], /^race start: not known from a log; give its recorded start with --start/);
 });
 
 test('playLog --no-tags serves the history as recorded, shifted to now', async () => {
