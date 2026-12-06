@@ -86,6 +86,29 @@ test('candidates are compared at the CYCA slot time, not at the latest AIS posit
     assert.equal(res.recommended, 'x');
 });
 
+test('matched on the latest hour both were heard: a past race, and an AIS boat that went out of range', () => {
+    // Four slots, 10 min apart, sailing north at 6 kn; AIS boat x alongside, y 5 nm away.
+    const d = (m) => (6 * KN * m * 60) / 111195;
+    const reports = [];
+    for (let k = 0; k < 4; k++) {
+        const t = T0 + k * 10 * M;
+        reports.push(r('cyca:1', t, -33.5 + d(k * 10), 151.5));
+        reports.push(r('x', t + 30e3, -33.5 + d(k * 10 + 0.5), 151.5));
+        reports.push(r('y', t + 30e3, -33.5 + d(k * 10 + 0.5), 151.6));
+    }
+    // The tracker carries on for hours after AIS stops hearing either (out of range, or
+    // the log ended), at a slot pace with nothing from AIS.
+    for (let k = 4; k < 30; k++) reports.push(r('cyca:1', T0 + k * 10 * M, -33.5 + d(k * 10), 151.5));
+    const s = store(reports);
+    // Looked at a day later.
+    const res = suggest({cyca: [s.get('cyca:1')], ais: [s.get('x'), s.get('y')], now: T0 + 24 * 3600e3}).get('cyca:1');
+    assert.deepEqual(
+        res.candidates.map((c) => [c.mmsi, c.checks]),
+        [['x', 4]]
+    );
+    assert.equal(res.recommended, 'x');
+});
+
 test('opposite headings do not match; equal names match at any distance; close pairs are ambiguous', () => {
     const t = T0 + 60 * M;
     const s = store(
