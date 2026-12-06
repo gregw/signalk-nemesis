@@ -10,6 +10,8 @@
  + Boats: the Sort menu is gone; tap a heading to sort. Boat steps through name, SOG, COG
    and range, then each reversed; VMG and Lead sort by that column. A triangle marks the
    sort. Sorted by range, each row shows it.
+ + TCF: tap a heading (Boat, TCF, DTF, Should, Actual, Net) to sort by it, again to reverse.
+   Net, the handicap standing, is the default.
  + Fix: with our position, COG and SOG from NMEA 0183 (each sentence its own update, heading
    at 10 Hz), our own state often had a position but no COG or SOG: "Us" showed no speed,
    Geo pointed our hull north, and our VMG and the boats' Lead dropped out (Kanreki, Cabbage
