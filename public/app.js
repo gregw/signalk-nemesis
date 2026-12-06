@@ -30,6 +30,7 @@ const ND = (() => {
     const RESYNC_MS = 60e3; // full tracks refetch, catching anything incremental polls missed
     const OVERLAP_MS = 120e3; // incremental fetch re-asks this far back, for late reports
     const US_GAP_MS = 60e3; // our state counts as "at" a time if sampled within this
+    const TRACKER_GAP_MS = 11 * 60e3; // or dead-reckoned this far from one of our tracker fixes
     const STEP_MS = 10 * 60e3; // the Time popup's back and forward buttons
     // Show = Sailing: AIS ship types kept (36 Sailing; signalk-schema design.json; 37 Pleasure
     // is hidden: decided 2026-10-16)
@@ -487,8 +488,24 @@ const ND = (() => {
             visible,
             sel,
             usSeries: usAll, // our whole track to now, whatever Show draws of it
-            usAt: (t) => DERIVE.stateAt(M.us, t, US_GAP_MS)
+            usAt
         };
+    }
+
+    /*
+     * Our state at another boat's report time: a sample of ours within US_GAP_MS; or, where
+     * our track is only our tracker fixes (src 'cyca', every 10 min: a gap the instruments
+     * left), dead-reckoned from the latest fix before it along its COG at its SOG.
+     */
+    function usAt(t) {
+        const s = DERIVE.stateAt(M.us, t, US_GAP_MS);
+        if (s) return s;
+        const k = DERIVE.indexAtOrBefore(M.us, t);
+        const p = k >= 0 ? M.us[k] : null;
+        if (!p || p.src !== 'cyca' || t - p.t > TRACKER_GAP_MS) return null;
+        if (!Number.isFinite(p.sogMs) || !Number.isFinite(p.cogRad)) return p;
+        const q = GEO.destination(p, p.cogRad, (p.sogMs * (t - p.t)) / 1000);
+        return {...p, t, lat: q.lat, lon: q.lon};
     }
 
     /*

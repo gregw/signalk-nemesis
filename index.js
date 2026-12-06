@@ -64,6 +64,8 @@ const PUT_PATHS = {
     loadCycaRace: 'navigation.racing.nemesis.loadCycaRace'
 };
 const MAX_PERIOD_MS = 24 * 3600e3;
+// Our own CYCA fixes fill our track only where no instrument sample is this near.
+const OWN_TRACKER_GAP_MS = 10 * 60e3;
 // Backfill depth: the longest display period a webapp asked /tracks for lately.
 const WANT_PERIOD_DEFAULT_MS = 60 * 60e3;
 const WANT_PERIOD_HOLD_MS = 10 * 60e3;
@@ -288,6 +290,28 @@ module.exports = function (app, deps = {}) {
                     state.backfillPlanner.reset();
                 })
         });
+        /*
+         * One of our own CYCA (YB) fixes, as an own sample where the instruments left a gap:
+         * none of theirs within OWN_TRACKER_GAP_MS (before a log starts, after it ends, an
+         * outage). Instruments always win; the fix keeps src 'cyca' so it draws as one.
+         */
+        const ownFromTracker = (r) => {
+            if (!Number.isFinite(r.t) || !Number.isFinite(r.lat) || !Number.isFinite(r.lon)) return;
+            const near = own.between(r.t - OWN_TRACKER_GAP_MS, r.t + OWN_TRACKER_GAP_MS);
+            if (near.some((x) => x.src !== 'cyca')) return;
+            const o = {
+                t: r.t,
+                lat: r.lat,
+                lon: r.lon,
+                cogRad: r.cogRad ?? null,
+                sogMs: r.sogMs ?? null,
+                headingRad: null,
+                twdRad: twd.at(r.t),
+                src: 'cyca'
+            };
+            trail.add(o);
+            if (own.add(o)) journal.append({k: 'o', ...o});
+        };
         const cyca = new CycaAdapter({
             fetch: recorded.fetchWith(fetchImpl),
             onChange: () => {
@@ -295,8 +319,9 @@ module.exports = function (app, deps = {}) {
             },
             onReport: (r) => {
                 const e = cyca.entries.get(Number(r.boatId.slice('cyca:'.length)));
-                // We are in the fleet too: our own entry is not a competitor.
-                if (e && nameKey(e.name) === nameKey(selfName(app) || '')) return;
+                // We are in the fleet too: our own entry is not a competitor, but its fixes
+                // fill gaps in our own track (decided 2026-12-06).
+                if (e && nameKey(e.name) === nameKey(selfName(app) || '')) return ownFromTracker(r);
                 ingest(r);
                 // Entries arrive before reports, and the store names only boats it holds.
                 const b = store.get(r.boatId);
@@ -904,11 +929,20 @@ module.exports = function (app, deps = {}) {
     async function fillWholeRace(s, fromT, toT) {
         let total = 0;
         let failed = 0;
-        for (const e of cycaEntries(s)) {
+        // Our own entry first: its fixes fill gaps in our own track (onReport).
+        const ourKey = nameKey(selfName(app) || '');
+        const ours = ourKey ? s.cyca.fleet().filter((e) => nameKey(e.name) === ourKey) : [];
+        for (const e of [...ours, ...cycaEntries(s)]) {
             if (state !== s) break;
             const id = 'cyca:' + e.entryId;
-            if (!(s.store.get(id) && s.store.get(id).name) && e.name) s.setName(id, e.name);
+            const isOurs = ours.includes(e);
+            if (!isOurs && !(s.store.get(id) && s.store.get(id).name) && e.name) s.setName(id, e.name);
             const known = (t) => {
+                // Ours: known if kept already, or an instrument sample is near (it would be skipped).
+                if (isOurs)
+                    return s.own
+                        .between(t - OWN_TRACKER_GAP_MS, t + OWN_TRACKER_GAP_MS)
+                        .some((x) => x.t === t || x.src !== 'cyca');
                 const b = s.store.get(id);
                 return !!b && b.track.atOrBefore(t)?.t === t;
             };

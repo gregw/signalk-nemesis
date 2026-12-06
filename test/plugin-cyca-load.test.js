@@ -78,3 +78,46 @@ test('Load the whole race: only on request, every boat from the start, progress 
     assert.equal((await app.put(PUT_PATHS.loadCycaRace, true)).status, 409);
     assert.equal((await summary()).tracks, null);
 });
+
+test('our own CYCA fixes fill gaps in our track, never beside instrument samples', async (t) => {
+    const dataDir = tmpdir();
+    fs.writeFileSync(
+        path.join(dataDir, 'cyca-state.json'),
+        JSON.stringify({version: 1, raceId: recordedId('tollgate'), tcfsDone: [recordedId('tollgate')]})
+    );
+    const {app, plugin} = await replayTo(4, {
+        race: 'tollgate2026',
+        recorded: 'tollgate',
+        dataDir,
+        selfName: 'Kanreki',
+        fetch: handicapFeed()
+    });
+    t.after(() => plugin.stop());
+    await plugin.whenReady();
+    const summary = async () => (await app.call('GET', API + '/cyca')).body;
+    await until(async () => (await summary()).lastOkT, 'first poll');
+    const own = async () => (await app.call('GET', API + '/tracks', {query: {periodS: String(24 * 3600)}})).body.own;
+    const load = async () => {
+        assert.equal((await app.put(PUT_PATHS.loadCycaRace, true)).status, 200);
+        return until(async () => {
+            const s = (await summary()).tracks;
+            return s.state !== 'reading' && s;
+        }, 'load done');
+    };
+    // With our instrument track: none of our fixes are used.
+    const before = await own();
+    assert.ok(before.length > 100);
+    await load();
+    const withInstruments = await own();
+    assert.equal(withInstruments.filter((o) => o.src === 'cyca').length, 0, 'instruments win');
+    // Without it (history cleared): our track is our tracker fixes, 10 minutes apart.
+    assert.equal((await app.put(PUT_PATHS.clearHistory, true)).status, 200);
+    await load();
+    const filled = (await own()).filter((o) => o.src === 'cyca');
+    assert.ok(filled.length > 15, `our fixes ${filled.length}`);
+    for (let i = 1; i < filled.length; i++) assert.ok(filled[i].t - filled[i - 1].t >= 9 * 60e3);
+    assert.ok(filled.every((o) => Number.isFinite(o.sogMs) && Number.isFinite(o.cogRad)));
+    // Our entry is still not a competitor.
+    const snap = (await app.call('GET', API + '/snapshot')).body;
+    assert.equal(snap.boats.filter((b) => /kanreki/i.test(b.name || '')).length, 0);
+});

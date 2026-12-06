@@ -11,6 +11,7 @@ const {chromium} = require('playwright');
 const {startDevServer} = require('../sim/dev-server');
 const {cycaFeed} = require('../sim/cyca-sim');
 const {tmpdir} = require('../sim/tmpdir');
+const {PUT_PATHS} = require('../../index');
 
 const POLL = 300;
 const SHOT_DIR = process.env.SHOT_DIR;
@@ -168,6 +169,40 @@ test('Link all links every clear suggestion and clears the badge; our own entry 
     // Linked boats show as their AIS boats: no cyca: ids left for them in the snapshot.
     const snap = await page.evaluate(() => fetch('/signalk/v1/api/nemesis/snapshot').then((r) => r.json()));
     assert.equal(snap.boats.filter((b) => b.cycaId && !b.id.startsWith('cyca:')).length, n);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
+// Last: it clears the history.
+test('with no instrument track, our own tracker fixes give us VMG, a next mark and a lead', async () => {
+    assert.equal((await srv.app.put(PUT_PATHS.setCycaRace, {raceId: 194})).status, 200);
+    assert.equal((await srv.app.put(PUT_PATHS.clearHistory, true)).status, 200);
+    const {ctx, page, errors} = await open(TABLET);
+    await page.click('#tabbar button[data-tab="setup"]');
+    await page.click('#subbar button[data-tab="cyca"]');
+    await page.click('#cycaLoad');
+    await page.locator('#cycaLoadMsg', {hasText: /tracker fix(es)? loaded$/}).waitFor({timeout: 20000});
+    await page.selectOption('#showSel', 'all');
+    await page.click('#tabbar button[data-tab="boats"]');
+    // Our series is our tracker fixes; the view has our state and our VMG.
+    await page.waitForFunction(() => ND.model.us.length > 3 && ND.model.us.every((o) => o.src === 'cyca'));
+    await page.locator('#blist .brow.us [data-chart="vmg"] .cv').waitFor();
+    const r = await page.evaluate(() => {
+        const v = ND.view;
+        const f = ND.model.us.at(-2);
+        const dr = v.usAt(f.t + 5 * 60e3); // between two fixes: dead-reckoned
+        const d = Math.hypot(dr.lat - f.lat, (dr.lon - f.lon) * Math.cos((f.lat * Math.PI) / 180)) * 111195;
+        return {
+            usNow: !!v.usNow,
+            d,
+            want: f.sogMs * 300,
+            leads: document.querySelectorAll('#blist .brow:not(.us) [data-chart="lead"] .cv').length
+        };
+    });
+    assert.ok(r.usNow, 'our state at the view time');
+    assert.ok(Math.abs(r.d - r.want) < Math.max(20, 0.02 * r.want), `dead-reckoned ${r.d} m, want ${r.want}`);
+    assert.ok(r.leads > 5, `leads ${r.leads}`);
+    await shot(page, 'cyca-own-from-tracker');
     assert.deepEqual(errors, []);
     await ctx.close();
 });

@@ -8,7 +8,8 @@
  * Data (version 1), rows without keys to keep the page small:
  *   {version, exportedAt, fromT, toT, prefs, snapshot,
  *    boats: {id: [[t, lat, lon, cogRad, sogMs, src], ...]},   in time order
- *    own: [[t, lat, lon, cogRad, sogMs, twdRad], ...]}          in time order
+ *    own: [[t, lat, lon, cogRad, sogMs, twdRad, src?], ...]}    in time order (src 'cyca':
+ *                                                                 one of our tracker fixes)
  * Loaded in the page (window.ND_STATIC_SOURCE) and in node for tests (module.exports).
  */
 (function (root) {
@@ -16,7 +17,11 @@
     const OWN_TRAIL_STEP_MS = 120e3; // ours, one point per thinning interval (default 2 min)
 
     const report = (r) => ({t: r[0], lat: r[1], lon: r[2], cogRad: r[3], sogMs: r[4], src: r[5]});
-    const ownSample = (o) => ({t: o[0], lat: o[1], lon: o[2], cogRad: o[3], sogMs: o[4], twdRad: o[5] ?? null});
+    const ownSample = (o) => {
+        const s = {t: o[0], lat: o[1], lon: o[2], cogRad: o[3], sogMs: o[4], twdRad: o[5] ?? null};
+        if (o[6]) s.src = o[6]; // 'cyca': one of our tracker fixes, filling a gap
+        return s;
+    };
 
     /** First index with rows[i][0] >= t, or > t when after (rows in time order). */
     function bound(rows, t, after = false) {
