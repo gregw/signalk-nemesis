@@ -112,6 +112,29 @@ test('phone: loads live data, shows the fleet, layout fits', async () => {
     assert.ok(bar.sels[0].top > bar.time.bottom - 4, 'selectors under the title line');
     assert.ok(bar.top.height < 100, `top bar height ${bar.top.height}`);
     assert.equal(await page.locator('#upSel option:checked').textContent(), '↑ Waypoint');
+    // Strip charts read left to right: the latest dot at the right, its value at the right edge.
+    const charts = await page.evaluate(() =>
+        [...document.querySelectorAll('#blist .brow[data-id] .chart')]
+            .map((c) => {
+                const box = c.getBoundingClientRect();
+                const dot = c.querySelector('.spk .dot');
+                const cv = c.querySelector('.cv');
+                if (!dot || !cv) return null;
+                const d = dot.getBoundingClientRect();
+                return {
+                    dotX: (d.left + d.width / 2 - box.left) / box.width,
+                    cvRight: (box.right - cv.getBoundingClientRect().right) / box.width
+                };
+            })
+            .filter(Boolean)
+    );
+    assert.ok(charts.length > 4, `charts ${charts.length}`);
+    const atRight = charts.filter((c) => c.dotX > 0.8).length;
+    assert.ok(atRight >= charts.length * 0.8, `latest dots at the right: ${atRight} of ${charts.length}`);
+    assert.ok(
+        charts.every((c) => c.cvRight < 0.05),
+        'values at the right edge'
+    );
     // Values reach the UI converted from SI: SOG in kn, COG in whole degrees.
     const other = await page.locator('#blist .brow[data-id]:not(.us)').first().textContent();
     assert.match(other, /\d+\.\dkn \d{3}°/);

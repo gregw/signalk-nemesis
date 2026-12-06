@@ -6,6 +6,7 @@
  + A compact top bar: the title and the time button, then Show, Up and Mode without labels
    (Up's choices read "↑ Course" and so on), two lines on a phone and one on a wide screen.
  + The time popup opens at the very top of the page, with an × to close it.
+ + Strip charts read left to right, the newest at the right, with the value at the right edge.
  + Fix: with our position, COG and SOG from NMEA 0183 (each sentence its own update, heading
    at 10 Hz), our own state often had a position but no COG or SOG: "Us" showed no speed,
    Geo pointed our hull north, and our VMG and the boats' Lead dropped out (Kanreki, Cabbage

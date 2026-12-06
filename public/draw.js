@@ -85,19 +85,20 @@ const DRAW = (() => {
         return out;
     }
 
-    // Shared mapping of a strip chart: x by age (newest at the left edge), y by value.
+    // Shared mapping of a strip chart: x by time (read left to right, now at the right
+    // edge), y by value.
     function mapper(lo, hi, nowT, periodMs) {
         const pad = (hi - lo) * 0.06;
         const L = lo - pad;
         const U = hi + pad;
         return {
-            X: (t) => 1 + Math.max(0, Math.min(1, (nowT - t) / Math.max(1, periodMs))) * (W - 2),
+            X: (t) => W - 1 - Math.max(0, Math.min(1, (nowT - t) / Math.max(1, periodMs))) * (W - 2),
             Y: (v) => H - 1 - ((v - L) / (U - L)) * (H - 2)
         };
     }
 
     /**
-     * Strip chart, newest on the LEFT, comet taper (thick and solid recent, thin and faint
+     * Strip chart, read left to right with the newest on the RIGHT, comet taper (thick and solid recent, thin and faint
      * old). pts = [{t, v, src?}] oldest first (v may be null). Lines bridge gaps up to
      * staleMs. With fixDots, a small dot marks every report: solid for AIS, a ring for a
      * tracker fix (as on Geo).
@@ -176,13 +177,15 @@ const DRAW = (() => {
         return [mid - span / 2, mid + span / 2];
     }
 
-    /** The value label over a chart's latest dot (p from latestPos). */
+    /**
+     * The latest value's label (p from latestPos), at the right edge of the chart, level
+     * with the latest dot: above it, or below it when the dot is near the top, so it stays
+     * inside the row.
+     */
     function chip(p, fmt, cls = '') {
         if (!p) return '';
-        const tx = p.xf < 0.15 ? '0%' : p.xf > 0.85 ? '-100%' : '-50%';
-        // Above the dot, or below it when the dot is near the top, so it stays inside the row.
         const ty = p.yf < 0.45 ? '4px' : 'calc(-100% - 3px)';
-        return `<span class="cv ${cls}" style="left:${(p.xf * 100).toFixed(1)}%;top:${(p.yf * 100).toFixed(1)}%;transform:translate(${tx},${ty})">${fmt(p.v)}</span>`;
+        return `<span class="cv ${cls}" style="right:2px;top:${(p.yf * 100).toFixed(1)}%;transform:translateY(${ty})">${fmt(p.v)}</span>`;
     }
 
     /** Column header text for a shared chart height. */
