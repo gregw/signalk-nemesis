@@ -458,6 +458,16 @@ svg .hi {
     flex: 0 0 auto;
     align-items: flex-end;
 }
+/* Headings are sort buttons that look like headings. */
+.sorth {
+    background: none;
+    border: none;
+    padding: 0;
+    text-align: left;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
 .bhead .sp {
     flex: 0 0 auto;
 }

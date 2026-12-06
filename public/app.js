@@ -49,7 +49,8 @@ const ND = (() => {
             periodMin: 60,
             staleMin: 30,
             show: 'nemeses',
-            sort: 'near',
+            sortBoats: null, // {g, i}: see sortSpec
+            sortTcf: null,
             base: 'white',
             ladder: true, // Geo wind ladder
             courseLine: true // Geo course
@@ -105,6 +106,36 @@ const ND = (() => {
         } catch (e) {
             /* private mode etc. */
         }
+    }
+
+    /*
+     * Sorting by column heading. A table's columns are groups of sort keys (groups[g] =
+     * [{key, dir}], dir 1 ascending, -1 descending as the key's natural order). Clicking a
+     * heading steps through its keys in their natural order, then each again reversed;
+     * clicking another heading starts that one. prefs[prefKey] = {g, i}.
+     */
+    function sortSpec(prefKey, groups, def) {
+        const st = prefs[prefKey];
+        const g = st && groups[st.g] ? st.g : def;
+        const keys = groups[g];
+        const i =
+            st && st.g === g && Number.isInteger(st.i)
+                ? ((st.i % (2 * keys.length)) + 2 * keys.length) % (2 * keys.length)
+                : 0;
+        const k = keys[i % keys.length];
+        return {g, key: k.key, dir: i < keys.length ? k.dir : -k.dir};
+    }
+    function clickSort(prefKey, groups, def, g) {
+        const cur = sortSpec(prefKey, groups, def);
+        const st = prefs[prefKey];
+        const i = cur.g === g && st && st.g === g ? (st.i || 0) + 1 : 0;
+        prefs[prefKey] = {g, i: i % (2 * groups[g].length)};
+        savePrefs();
+        render(true);
+    }
+    /** The heading's sort marker: a triangle when it is the sort (up ascending, down descending). */
+    function sortMark(spec, g) {
+        return spec.g === g ? (spec.dir > 0 ? ' \u25B2' : ' \u25BC') : '';
     }
 
     /* ---------- time window ---------- */
@@ -777,7 +808,6 @@ const ND = (() => {
         syncUpOptions(); // a stored named-waypoint choice survives until the server answers
         bindSelect('upSel', 'up');
         bindSelect('showSel', 'show');
-        bindSelect('sortSel', 'sort');
         bindTime();
         for (const t of Object.values(tabs)) if (t.init) t.init();
         // Resync immediately when the tablet wakes or the tab becomes visible.
@@ -810,6 +840,9 @@ const ND = (() => {
         toggleNemesis,
         setTcf,
         setStart,
+        sortSpec,
+        clickSort,
+        sortMark,
         refresh: () => poll(),
         liveNow,
         api: {
