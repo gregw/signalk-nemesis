@@ -2,7 +2,7 @@
 /* global ND, UNITS, DERIVE, DRAW */
 /*
  * TCF tab (wiki section 3.6): time-on-time handicap against us. A TCF box per boat
- * (saved on the server, PUT setTcf), then Should and Actual in nm at the boat's latest
+ * (saved on the server, PUT setTcf), then Should (labelled Expected) and Actual in nm at the boat's latest
  * report, and Net (the TCF corrected lead) as a strip chart over the period like the
  * Boats tab, so a boat whose latest report is a little old still shows its trend.
  * Sorted by tapping a heading, by default the latest Net.
@@ -31,7 +31,7 @@
             : !view.course
               ? 'no course: set it on Setup, Course'
               : reason
-                ? `Should: ${reason}`
+                ? `Expected: ${reason}`
                 : '';
         $('tcfErr').textContent = why;
         $('tcfErr').classList.toggle('hidden', !why);
@@ -128,8 +128,8 @@
             h('boat', 'th-name', 'Boat', '', 'sort by name') +
             h('tcf', 'th-tcf', 'TCF', '', 'sort by TCF') +
             h('dtf', 'th-n', 'DTF', nmSub, 'sort by distance to finish') +
-            `<button class="th-n th-sa sorth" data-sort="sa" title="sort by Should, then Actual, then each reversed">` +
-            `<b>Should${sp.g === 'sa' && sp.key === 'should' ? ND.sortMark(sp, 'sa') : ''}</b>` +
+            `<button class="th-n th-sa sorth" data-sort="sa" title="sort by Expected, then Actual, then each reversed">` +
+            `<b>Expected${sp.g === 'sa' && sp.key === 'should' ? ND.sortMark(sp, 'sa') : ''}</b>` +
             `<b>Actual${sp.g === 'sa' && sp.key === 'actual' ? ND.sortMark(sp, 'sa') : ''}</b>` +
             `${nmSub}</button>` +
             h(
@@ -160,7 +160,7 @@
       <span class="tid" data-sel="${DRAW.esc(r.b.id)}" data-hit="1"><span class="bn ${r.b.isUs ? 'ref' : ''}">${DRAW.esc(r.b.name)}</span>${next(r.b)}</span>
       <input class="tcfin" type="number" inputmode="decimal" step="0.001" min="0.3" max="3" value="${r.b.tcf.toFixed(3)}" data-id="${DRAW.esc(r.b.id)}" aria-label="TCF ${DRAW.esc(r.b.name)}"${ND.REVIEW ? ' disabled' : ''}>
       <span class="tn dtg">${dtg}</span>
-      <span class="tn sa"><span class="sh" title="Should">${r.b.isUs ? '&ndash;' : fmt(r.should)}</span><span class="ac" title="Actual">${r.b.isUs ? '&ndash;' : fmt(r.actual)}</span></span>
+      <span class="tn sa"><span class="sh" title="Expected">${r.b.isUs ? '&ndash;' : fmt(r.should)}</span><span class="ac" title="Actual">${r.b.isUs ? '&ndash;' : fmt(r.actual)}</span></span>
       <div class="chart net">${chart}</div>
     </div>`;
             })

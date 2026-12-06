@@ -39,16 +39,16 @@
    sort. Each other boat's row shows its range.
  + Boats with Up = North: SOG (or delta SOG) in place of VMG, and lead along our COG at the
    time shown, which the Lead heading names.
- + TCF always works along the course from Setup, Course (Actual, and the VMC behind Should),
+ + TCF always works along the course from Setup, Course (Actual, and the VMC behind Expected),
    whatever Up is; with no course it says so.
  + The Absolute/Relative Mode menu is gone. The VMG heading steps through VMG and delta VMG,
    each both ways; delta VMG stays while other columns are sorted, until VMG is tapped again.
- + TCF: tap a heading (Boat, TCF, DTF, Should, Actual, Net) to sort by it, again to reverse.
+ + TCF: tap a heading (Boat, TCF, DTF, Expected, Actual, Net) to sort by it, again to reverse.
    Net, the handicap standing, is the default. The explanation lines at the top are gone.
  + Boats: tap a strip chart to show its column full width, again for rows twice as tall,
    again to go back.
- + TCF: Should above Actual in one cell (its heading sorts by Should, then Actual), and each
-   boat's next mark of the course under its name.
+ + TCF: Expected (formerly Should) above Actual in one cell (its heading sorts by Expected,
+   then Actual), and each boat's next mark of the course under its name.
  + A selected boat stays selected across tabs, and when the top bar or a heading is used.
  + The Geo tab is renamed Chart. It draws a SOG/COG line from each boat for the period,
    TCF corrected when its TCF box is ticked, and each course leg dashed, a little to the

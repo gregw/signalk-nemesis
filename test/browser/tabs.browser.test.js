@@ -725,7 +725,7 @@ test('TCF: headings sort, Net by default; tap again to reverse', async () => {
         await sa.click();
         seen.push((await sa.textContent()).replace(/\s+/g, ' '));
     }
-    assert.deepEqual(seen, ['Should ▼Actualnm', 'ShouldActual ▼nm', 'Should ▲Actualnm', 'ShouldActual ▲nm']);
+    assert.deepEqual(seen, ['Expected ▼Actualnm', 'ExpectedActual ▼nm', 'Expected ▲Actualnm', 'ExpectedActual ▲nm']);
     // Each row: Should above Actual in one cell, the next mark of the course under the name.
     const cell = await page.evaluate(() => {
         const row = document.querySelector('#tcflist .brow[data-id]:not(.us)');
