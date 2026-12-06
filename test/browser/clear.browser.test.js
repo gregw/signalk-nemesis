@@ -51,7 +51,8 @@ test('Clear history empties the boats after a confirm; Unlink all removes the ol
     await page.selectOption('#showSel', 'all');
     await page.waitForFunction(() => (ND.view ? ND.view.all.length : 0) > 20);
 
-    await page.click('#timeBtn');
+    await page.click('#tabbar button[data-tab="setup"]');
+    await page.click('#subbar button[data-tab="data"]');
     await page.click('#clearHist');
     // No AIS boat left; the CYCA boats are reported again at once, from the tracker.
     await page.waitForFunction(() => {
@@ -77,18 +78,17 @@ test('Clear history empties the boats after a confirm; Unlink all removes the ol
         'journal cleared, then only the tracker fixes reported again'
     );
 
-    await page.click('body', {position: {x: 5, y: 700}}); // close the popup
-    // Clear all TCFs: shown once a TCF is set.
-    await page.click('#tabbar button[data-tab="tcf"]');
+    // Clear all TCFs: enabled once a TCF is set.
     const clr = page.locator('#tcfClearAll');
-    assert.equal(await clr.isVisible(), false, 'no TCFs set');
+    assert.equal(await clr.isDisabled(), true, 'no TCFs set');
     await srv.app.put('navigation.racing.nemesis.setTcf', {id: 'self', tcf: 1.02});
-    await clr.waitFor();
+    await page.locator('#tcfClearAll:not([disabled])').waitFor();
     await clr.click();
-    await clr.waitFor({state: 'hidden'});
+    await page.locator('#tcfClearAll[disabled]').waitFor();
     assert.match(dialogs[1], /every TCF back to 1.000/);
 
-    await page.click('#tabbar button[data-tab="cyca"]');
+    await page.click('#tabbar button[data-tab="setup"]');
+    await page.click('#subbar button[data-tab="cyca"]');
     const un = page.locator('#cycaUnlinkAll');
     await un.waitFor();
     assert.equal((await un.textContent()).trim(), 'Unlink all 2');

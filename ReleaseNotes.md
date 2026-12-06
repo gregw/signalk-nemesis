@@ -21,6 +21,9 @@
    besides the period's tails (new `/trails` endpoint). Our long track is kept at one point
    per thinning interval for the history hours, rebuilt from the journal, where compacted
    segments now keep our thinned positions.
+ + Setup, the ⚙ tab, holds what is set up before a race, apart from the tabs used while
+   racing: Course (with the race start, moved from TCF), CYCA, and Data (Stale after,
+   Clear history and Clear all TCFs). The time popup keeps only Time and Period.
  + Fix: with our position, COG and SOG from NMEA 0183 (each sentence its own update, heading
    at 10 Hz), our own state often had a position but no COG or SOG: "Us" showed no speed,
    Geo pointed our hull north, and our VMG and the boats' Lead dropped out (Kanreki, Cabbage

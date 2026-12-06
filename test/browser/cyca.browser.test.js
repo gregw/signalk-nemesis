@@ -68,9 +68,10 @@ async function layoutOk(page) {
 
 test('pick the race, link from a suggestion, unlink, No AIS; state survives reload', async () => {
     const {ctx, page, errors} = await open(TABLET);
-    const badge = page.locator('#tabbar button[data-tab="cyca"]');
+    const badge = page.locator('#tabbar button[data-tab="setup"]');
     assert.equal(await badge.evaluate((b) => b.classList.contains('attn')), false, 'no badge with no race');
     await badge.click();
+    await page.click('#subbar button[data-tab="cyca"]');
     await page.locator('#cycaRace option', {hasText: 'we are entered'}).waitFor({state: 'attached'});
     assert.match(await page.textContent('#cycaStatus'), /Pick the race/);
     // On a wide screen the race picker is as wide as its names, Refresh straight after.
@@ -80,7 +81,7 @@ test('pick the race, link from a suggestion, unlink, No AIS; state survives relo
     await page.selectOption('#cycaRace', '194');
     await page.locator('#cycaStatus', {hasText: 'last fetch'}).waitFor();
     // AIS names equal CYCA names in the replay: boats heard on AIS get a suggestion.
-    await page.locator('#tabbar button.attn[data-tab="cyca"]').waitFor();
+    await page.locator('#tabbar button.attn[data-tab="setup"]').waitFor();
     const first = page.locator('#cycalist .crow.attn').first();
     const name = await first.locator('.cname b').textContent();
     await shot(page, 'cyca-tablet');
@@ -108,7 +109,8 @@ test('pick the race, link from a suggestion, unlink, No AIS; state survives relo
 
 test('phone: the tab bar and the table fit, and an open pick list is not rebuilt', async () => {
     const {ctx, page, errors} = await open(PHONE);
-    await page.click('#tabbar button[data-tab="cyca"]');
+    await page.click('#tabbar button[data-tab="setup"]');
+    await page.click('#subbar button[data-tab="cyca"]');
     await page.locator('#cycalist .crow').first().waitFor();
     await layoutOk(page);
     await shot(page, 'cyca-phone');
@@ -123,7 +125,8 @@ test('phone: the tab bar and the table fit, and an open pick list is not rebuilt
 
 test('Link all links every clear suggestion and clears the badge; our own entry is not listed', async () => {
     const {ctx, page, errors} = await open(TABLET);
-    await page.click('#tabbar button[data-tab="cyca"]');
+    await page.click('#tabbar button[data-tab="setup"]');
+    await page.click('#subbar button[data-tab="cyca"]');
     const all = page.locator('#cycaLinkAll');
     await all.waitFor();
     const n = Number((await all.textContent()).match(/\d+/)[0]);
@@ -131,7 +134,7 @@ test('Link all links every clear suggestion and clears the badge; our own entry 
     await all.click();
     await page.locator('#cycaStatus', {hasText: `${n} linked`}).waitFor();
     assert.equal(await all.isHidden(), true);
-    await page.locator('#tabbar button[data-tab="cyca"]:not(.attn)').waitFor();
+    await page.locator('#tabbar button[data-tab="setup"]:not(.attn)').waitFor();
     // Ambiguous rows (no clear winner) may remain; every clear one is linked.
     assert.equal(await page.locator('#cycalist .crow.attn button.cand.rec').count(), 0);
     await shot(page, 'cyca-linked');

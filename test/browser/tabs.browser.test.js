@@ -60,7 +60,10 @@ async function open(device, show = 'all') {
 }
 
 async function tab(page, name) {
-    await page.click(`#tabbar button[data-tab="${name}"]`);
+    if (['course', 'cyca', 'data'].includes(name)) {
+        await page.click('#tabbar button[data-tab="setup"]');
+        await page.click(`#subbar button[data-tab="${name}"]`);
+    } else await page.click(`#tabbar button[data-tab="${name}"]`);
     await page.waitForTimeout(POLL * 2);
 }
 
@@ -113,12 +116,21 @@ test('every tab renders on phone and tablet, without errors or page scroll', asy
             });
             return w >= 70;
         }, 'the Net chart at least 70 px wide');
-        assert.match(await page.locator('#startVal').textContent(), /signalk-racer/);
         assert.match(await page.locator('#tcfMethod').textContent(), /VMG to the waypoint over 10 min · elapsed 6h0\d/);
         await noPageScroll(page);
         await shot(page, `${name}-tcf`);
         await tab(page, 'geo');
         assert.ok((await page.locator('#mapcontent polygon').count()) > 10, 'hulls on the map');
+        // Setup: the start with the course; Data with Stale after and the clears.
+        await tab(page, 'course');
+        assert.match(await page.locator('#startVal').textContent(), /signalk-racer/);
+        await noPageScroll(page);
+        await shot(page, `${name}-setup-course`);
+        await tab(page, 'data');
+        assert.ok(await page.locator('#staleMin').isVisible());
+        assert.ok(await page.locator('#clearHist').isVisible());
+        await shot(page, `${name}-setup-data`);
+        await tab(page, 'geo');
         await noPageScroll(page);
         await shot(page, `${name}-geo`);
         assert.deepEqual(errors, []);
@@ -190,7 +202,7 @@ test('TCF: typing is not re-rendered by polls; Enter saves on the server and set
 
 test('start time: Now sets the override, Clear goes back to signalk-racer', async () => {
     const {ctx, page} = await open(PHONE);
-    await tab(page, 'tcf');
+    await tab(page, 'course');
     await page.click('#startNow');
     await page.locator('#startVal', {hasText: 'set here'}).waitFor();
     assert.equal((await snapshot()).start.src, 'override');

@@ -6,48 +6,31 @@
  * report, and Net (the TCF corrected lead) as a strip chart over the period like the
  * Boats tab, so a boat whose latest report is a little old still shows its trend.
  * Sorted by tapping a heading, by default the latest Net.
- * Also the race start time (signalk-racer or a manual override, PUT setStartTime) and
- * how Should is worked out (time owed, at a smoothed VMG to the waypoint).
+ * Also how Should is worked out (time owed, at a smoothed VMG to the waypoint); the race
+ * start is set on Setup > Course.
  * Inputs are never re-rendered while focused (prototype lesson).
  */
 (() => {
     const $ = (id) => document.getElementById(id);
-    let startMsg = null; // last start-time error, shown until the next change
 
     const nm = (m) => UNITS.nm(m);
     const fmt = (m) => DRAW.signed(nm(m), 1);
 
     function focusedInput() {
         const a = document.activeElement;
-        return a && (a.classList.contains('tcfin') || a.id === 'startIn');
+        return a && a.classList.contains('tcfin');
     }
 
-    function toLocalInput(t) {
-        const d = new Date(t);
-        const p = (n) => String(n).padStart(2, '0');
-        return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
-    }
-
-    function renderStart(view) {
+    // How Should is worked out, with the elapsed time.
+    function renderMethod(view) {
         const st = view.snap && view.snap.start;
-        const el = $('startVal');
-        if (startMsg) {
-            el.innerHTML = `<span class="err">${DRAW.esc(startMsg)}</span>`;
-        } else if (st) {
-            el.textContent =
-                new Date(st.t).toLocaleString([], {
-                    weekday: 'short',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    second: '2-digit'
-                }) + (st.src === 'override' ? ' (set here)' : ' (signalk-racer)');
-        } else el.textContent = 'not known';
-        $('startClear').disabled = !(st && st.src === 'override');
-        if (document.activeElement !== $('startIn') && st) $('startIn').value = toLocalInput(st.t);
-
         const min = Math.round(view.tcfVmgMs / 60e3);
         const em = st ? Math.floor((view.now - st.t) / 60e3) : -1;
-        const elapsed = em >= 0 ? ` &middot; elapsed ${Math.floor(em / 60)}h${String(em % 60).padStart(2, '0')}` : '';
+        const elapsed = !st
+            ? ' &middot; <span class="err">no start time: set it on Setup, Course</span>'
+            : em >= 0
+              ? ` &middot; elapsed ${Math.floor(em / 60)}h${String(em % 60).padStart(2, '0')}`
+              : '';
         $('tcfMethod').innerHTML =
             `Should: time owed at the trailing boat's VMG to the waypoint over ${min} min${elapsed}`;
     }
@@ -87,10 +70,7 @@
 
     function render(view, force) {
         if (!force && focusedInput()) return;
-        renderStart(view);
-        // Clear all, shown while any TCF (ours included) is not 1.
-        const anyTcf = !!view.snap && (view.snap.tcfUs !== 1 || view.snap.boats.some((b) => b.tcf !== 1));
-        $('tcfClearAll').classList.toggle('hidden', !anyTcf);
+        renderMethod(view);
         // IRC TCFs from CYCA, offered while a CYCA race (or a recording of one) is selected.
         const cyca = view.snap && view.snap.cyca;
         $('tcfCyca').classList.toggle('hidden', !(cyca && cyca.raceId != null));
@@ -194,11 +174,6 @@
         list.scrollTop = scroll;
     }
 
-    async function setStart(iso) {
-        startMsg = await ND.setStart(iso);
-        ND.render(true);
-    }
-
     /** The confirm text for TCFs from CYCA: how many, how many change, ours, and the unlinked. */
     function cycaPrompt(r) {
         const f = (v) => v.toFixed(3);
@@ -258,31 +233,7 @@
             const s = e.target.closest('[data-sel]');
             if (s) ND.select(s.dataset.sel, e.clientX, e.clientY);
         });
-        $('startSet').addEventListener('click', () => {
-            const v = $('startIn').value;
-            const t = v ? new Date(v).getTime() : NaN;
-            if (!Number.isFinite(t)) {
-                startMsg = 'enter a date and time';
-                return ND.render(true);
-            }
-            setStart(new Date(t).toISOString());
-        });
-        $('tcfClearAll').addEventListener('click', async () => {
-            if (!confirm('Set every TCF back to 1.000, ours too?')) return;
-            try {
-                const r = await ND.api.put('clearTcfs', true);
-                if (r && r.statusCode && r.statusCode !== 200) throw new Error(r.message || 'refused');
-            } catch (e) {
-                alert('Clear TCFs failed: ' + (e.status === 401 || e.status === 403 ? 'login needed' : e.message));
-            }
-            ND.refresh();
-        });
         $('tcfCyca').addEventListener('click', loadCyca);
-        $('startNow').addEventListener('click', () => setStart(new Date().toISOString()));
-        $('startClear').addEventListener('click', () => setStart(null));
-        $('startIn').addEventListener('input', () => {
-            startMsg = null;
-        });
     }
 
     ND.tabs.tcf = {init, render};

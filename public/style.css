@@ -302,6 +302,47 @@ select {
     color: var(--steel);
     cursor: pointer;
 }
+.tabbar button.gear {
+    flex: 0 0 52px;
+    font-size: 20px;
+    padding: 6px 4px;
+}
+/* Setup's sub-tabs, at the top of the shown Setup pane. */
+.subbar {
+    display: flex;
+    gap: 4px;
+    flex: 0 0 auto;
+    margin-bottom: 6px;
+}
+.subbar button {
+    flex: 1 1 0;
+    font-weight: 700;
+    font-size: 14px;
+    padding: 6px 4px;
+    border: 1px solid var(--panel-line);
+    border-radius: 6px;
+    background: #f1f5f9;
+    color: var(--steel);
+    cursor: pointer;
+}
+.subbar button.on {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+}
+.subbar button.attn {
+    position: relative;
+}
+.subbar button.attn::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--warn);
+}
 .tabbar button.on {
     background: #fff;
     color: var(--ink);

@@ -552,9 +552,11 @@ const ND = (() => {
         renderTime();
         const view = buildView();
         lastView = view;
-        // The CYCA tab asks for the navigator: a CYCA boat with a candidate AIS match.
-        const cyca = document.querySelector('#tabbar button[data-tab="cyca"]');
-        if (cyca) cyca.classList.toggle('attn', !!(M.snap && M.snap.cyca && M.snap.cyca.needsAction));
+        // The CYCA tab asks for the navigator (a CYCA boat with a candidate AIS match): a dot
+        // on the gear and on CYCA.
+        const attn = !!(M.snap && M.snap.cyca && M.snap.cyca.needsAction);
+        for (const b of document.querySelectorAll('#tabbar button[data-tab="setup"], #subbar button[data-tab="cyca"]'))
+            b.classList.toggle('attn', attn);
         const t = tabs[prefs.tab];
         if (t) t.render(view, force);
         if (sel != null && !view.all.some((b) => b.id === sel)) clearSel();
@@ -693,14 +695,22 @@ const ND = (() => {
     });
 
     /* ---------- controls ---------- */
+    // The gear tab is Setup: its sub-tabs share one bar, moved into whichever is shown.
+    const SETUP = ['course', 'cyca', 'data'];
+    const TABS = ['boats', 'tcf', 'vectors', 'geo', ...SETUP];
     function setTab(t) {
-        if (!document.querySelector(`#tabbar button[data-tab="${t}"]`)) t = 'boats';
+        if (t === 'setup') t = SETUP.includes(prefs.setupTab) ? prefs.setupTab : 'course';
+        if (!TABS.includes(t)) t = 'boats';
         prefs.tab = t;
+        if (SETUP.includes(t)) prefs.setupTab = t;
         savePrefs();
-        for (const btn of document.querySelectorAll('#tabbar button')) {
-            const on = btn.dataset.tab === t;
-            btn.classList.toggle('on', on);
-            $('pane-' + btn.dataset.tab).classList.toggle('hidden', !on);
+        for (const btn of document.querySelectorAll('#tabbar button'))
+            btn.classList.toggle('on', btn.dataset.tab === t || (btn.dataset.tab === 'setup' && SETUP.includes(t)));
+        for (const id of TABS) $('pane-' + id).classList.toggle('hidden', id !== t);
+        if (SETUP.includes(t)) {
+            const bar = $('subbar');
+            $('pane-' + t).prepend(bar);
+            for (const btn of bar.querySelectorAll('button')) btn.classList.toggle('on', btn.dataset.tab === t);
         }
         tip().style.display = 'none';
         if (tabs[t] && tabs[t].shown) tabs[t].shown();
@@ -808,10 +818,11 @@ const ND = (() => {
     }
 
     function start() {
-        document.querySelector('#tabbar').addEventListener('click', (e) => {
-            const t = e.target.closest('button[data-tab]');
-            if (t && t.dataset.tab !== prefs.tab) setTab(t.dataset.tab);
-        });
+        for (const bar of ['#tabbar', '#subbar'])
+            document.querySelector(bar).addEventListener('click', (e) => {
+                const t = e.target.closest('button[data-tab]');
+                if (t && t.dataset.tab !== prefs.tab) setTab(t.dataset.tab);
+            });
         bindSelect('modeSel', 'mode', () => tabs.geo && tabs.geo.modeChanged && tabs.geo.modeChanged());
         syncUpOptions(); // a stored named-waypoint choice survives until the server answers
         bindSelect('upSel', 'up');

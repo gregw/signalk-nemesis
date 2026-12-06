@@ -68,24 +68,6 @@
                 <input type="range" id="periodSlider" min="10" max="240" step="10" value="60" />
                 <span class="tv" id="periodVal">60 min</span>
             </div>
-            <div class="trow">
-                <span
-                    class="tl"
-                    title="a boat is greyed and its lines are broken only when its latest report is older than this; shorter gaps (missed AIS reports) are bridged"
-                    >Stale after</span
-                >
-                <input type="number" id="staleMin" min="5" max="240" step="5" value="30" class="numin" />
-                <span class="tv" style="width: auto; text-align: left">min without a report</span>
-            </div>
-            <div class="trow">
-                <button
-                    class="playbtn"
-                    id="clearHist"
-                    title="forget every boat's track and ours, here and on the server; names, nemeses, TCFs and links are kept"
-                >
-                    Clear history
-                </button>
-            </div>
         </div>
 
         <nav class="tabbar" id="tabbar">
@@ -93,8 +75,7 @@
             <button data-tab="tcf">TCF</button>
             <button data-tab="vectors">Vectors</button>
             <button data-tab="geo">Geo</button>
-            <button data-tab="course">Course</button>
-            <button data-tab="cyca">CYCA</button>
+            <button data-tab="setup" class="gear" aria-label="Setup" title="Setup: course, CYCA, data">&#9881;</button>
         </nav>
 
         <main class="stage">
@@ -118,19 +99,6 @@
                         title="the IRC TCFs from the selected CYCA race's results (needs internet)"
                     >
                         IRC TCFs from CYCA
-                    </button>
-                    <button class="mapbtn hidden" id="tcfClearAll" title="every TCF back to 1.000, ours too">
-                        Clear all TCFs
-                    </button>
-                </div>
-                <div class="startbar" id="startbar">
-                    <span class="ctl-label">Start</span>
-                    <span class="startval" id="startVal">--</span>
-                    <input type="datetime-local" step="1" id="startIn" />
-                    <button class="mapbtn" id="startSet">Set</button>
-                    <button class="mapbtn" id="startNow">Now</button>
-                    <button class="mapbtn" id="startClear" title="clear the override and use signalk-racer">
-                        Clear
                     </button>
                 </div>
                 <div class="coursebar" id="tcfMethod"></div>
@@ -174,8 +142,23 @@
                 </div>
             </section>
             <section class="tabpane hidden" id="pane-course">
+                <nav class="subbar" id="subbar">
+                    <button data-tab="course">Course</button>
+                    <button data-tab="cyca">CYCA</button>
+                    <button data-tab="data">Data</button>
+                </nav>
                 <div class="plothead">
                     <div class="mode"><b>Course</b></div>
+                </div>
+                <div class="startbar" id="startbar">
+                    <span class="ctl-label">Start</span>
+                    <span class="startval" id="startVal">--</span>
+                    <input type="datetime-local" step="1" id="startIn" />
+                    <button class="mapbtn" id="startSet">Set</button>
+                    <button class="mapbtn" id="startNow">Now</button>
+                    <button class="mapbtn" id="startClear" title="clear the override and use signalk-racer">
+                        Clear
+                    </button>
                 </div>
                 <div class="startbar">
                     <select id="courseAdd" class="racesel" aria-label="waypoint to add"></select>
@@ -211,6 +194,32 @@
                 </div>
                 <div class="blist" id="cycalist"></div>
             </section>
+            <section class="tabpane hidden" id="pane-data">
+                <div class="plothead">
+                    <div class="mode"><b>Data</b></div>
+                </div>
+                <div class="startbar">
+                    <span
+                        class="ctl-label"
+                        title="a boat is greyed and its lines are broken only when its latest report is older than this; shorter gaps (missed AIS reports) are bridged"
+                        >Stale after</span
+                    >
+                    <input type="number" id="staleMin" min="5" max="240" step="5" value="30" class="numin" />
+                    <span>min without a report</span>
+                </div>
+                <div class="startbar">
+                    <button
+                        class="mapbtn"
+                        id="clearHist"
+                        title="forget every boat's track and ours, here and on the server; names, nemeses, TCFs and links are kept"
+                    >
+                        Clear history
+                    </button>
+                    <button class="mapbtn" id="tcfClearAll" title="every TCF back to 1.000, ours too">
+                        Clear all TCFs
+                    </button>
+                </div>
+            </section>
         </main>
 
         <div class="tip" id="tip"></div>
@@ -226,5 +235,6 @@
         <script src="tab-geo.js"></script>
         <script src="tab-course.js"></script>
         <script src="tab-cyca.js"></script>
+        <script src="tab-setup.js"></script>
     </body>
 </html>
