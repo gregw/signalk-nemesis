@@ -116,7 +116,7 @@ test('every tab renders on phone and tablet, without errors or page scroll', asy
             });
             return w >= 70;
         }, 'the Net chart at least 70 px wide');
-        assert.match(await page.locator('#tcfMethod').textContent(), /VMG to the waypoint over 10 min · elapsed 6h0\d/);
+        assert.ok(await page.locator('#tcfErr').isHidden(), 'no explanation lines when all is well');
         await noPageScroll(page);
         await shot(page, `${name}-tcf`);
         await tab(page, 'geo');
@@ -209,6 +209,21 @@ test('start time: Now sets the override, Clear goes back to signalk-racer', asyn
     await page.click('#startClear');
     await page.locator('#startVal', {hasText: 'signalk-racer'}).waitFor();
     assert.equal((await snapshot()).start.src, 'racer');
+    await ctx.close();
+});
+
+test('TCF: no explanation lines, only a problem (no start time) shown', async () => {
+    const {ctx, page} = await open(PHONE);
+    await tab(page, 'tcf');
+    await page.locator('#tcflist .brow[data-id]').first().waitFor();
+    assert.ok(await page.locator('#tcfErr').isHidden());
+    await page.route('**/nemesis/snapshot', async (route) => {
+        const r = await route.fetch();
+        const j = await r.json();
+        j.start = null;
+        await route.fulfill({response: r, json: j});
+    });
+    await page.locator('#tcfErr', {hasText: 'no start time: set it on Setup, Course'}).waitFor();
     await ctx.close();
 });
 
@@ -651,8 +666,6 @@ test('Up = Course: each boat toward its own next mark of the named waypoints; CO
         assert.equal(await page.locator('#mapcontent text', {hasText: n}).count(), 1, n);
     await shot(page, 'phone-course');
     await tab(page, 'tcf');
-    assert.match(await page.locator('#tcfNote').textContent(), /toward course → Mark A/);
-    assert.doesNotMatch(await page.locator('#tcfNote').textContent(), /compare with Up/);
     // DTF: along the course to its last mark, not to the next mark, whatever Up is.
     const dtf = () =>
         page.evaluate(() => {
