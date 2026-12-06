@@ -33,29 +33,32 @@ screen shares the same nemesis list, TCFs and course, kept on the server.
 Across the top:
 
 - **Up**: what the charts measure toward. **Waypoint** (the active waypoint from the chart
-  plotter or nav PC), **Course** (the marks set on the Course tab), **COG**, **North**, or
+  plotter or nav PC), **Course** (the marks set on Setup, Course), **COG**, **North**, or
   **Upwind** / **Downwind** (into or away from our true wind direction, smoothed over 2
   minutes).
 - **Mode**: **Absolute**, or **Relative** to us.
 - **Time**: live, or step back through the race, and the period the charts show.
 - **Show**: which boats appear: nemeses only, sailing boats, all, those in range, or none.
 
+Tap a heading to sort a table, and a boat to keep it selected on every tab.
+
 The tabs (the **?** beside the title links to [Using the webapp](https://github.com/gregw/signalk-nemesis/wiki/Using-the-webapp)):
 
 - **Boats**: each boat's VMG and lead toward Up as strip charts. Tap a boat's icon to make it
-  a nemesis.
-- **TCF**: time-on-time handicap. Enter each boat's TCF and ours, and see who is beating us on
-  corrected time. The race start comes from signalk-racer, or set it here.
+  a nemesis; tap a chart to enlarge it.
+- **TCF**: time-on-time handicap. See who is beating us on corrected time; TCFs come from the
+  CYCA results, or enter them.
 - **Vectors**: every boat's speed and direction, with Up at the top.
-- **Geo**: the boats on a map, with Up at the top. The OSM and Sea maps need internet. The
-  **Course** box shows the course from the Course tab, and with true wind the **Wind** box
+- **Geo**: the boats on a map, with Up at the top, and our track (and the selected boat's)
+  back to the start. The OSM and Sea maps need internet. The **Course** box shows the course, and with true wind the **Wind** box
   shows a wind ladder: lines across the wind, in nm upwind of us.
-- **Course**: the marks for Up = Course. Add waypoints made in your chart app, or import a
-  route.
-- **CYCA**: pick a CYCA race to add tracker positions every 10 minutes (needs internet), and
-  link each tracker boat to its AIS boat so they show as one.
-
-A boat not heard for a while (30 minutes by default) is greyed and its lines broken.
+- **⚙ Setup**, before the race:
+  - **Course**: the race start (from signalk-racer or CYCA, or set it here) and the marks for
+    Up = Course. Add waypoints made in your chart app, or import a route.
+  - **CYCA**: pick a CYCA race to add tracker positions every 10 minutes and its IRC TCFs
+    (needs internet), and link each tracker boat to its AIS boat so they show as one.
+  - **Data**: when a boat counts as stale (30 minutes without a report by default: greyed,
+    its lines broken), and clearing the history or the TCFs.
 
 ## More
 
