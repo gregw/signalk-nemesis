@@ -127,6 +127,37 @@ test('AIS adapter looks names up in the data model, throttled', () => {
     assert.equal(lookups, 3);
 });
 
+test('AIS adapter sweep: a boat missing its name is looked up again with no new report', () => {
+    const {AisSourceAdapter} = require('../lib/ais-adapter');
+    let t = 0;
+    const model = {};
+    const app = {getPath: (p) => model[p], debug: () => {}};
+    const names = [];
+    const a = new AisSourceAdapter(
+        app,
+        () => {},
+        (id, n) => names.push([id, n]),
+        () => t
+    );
+    const ctx = 'vessels.urn:mrn:imo:mmsi:503000002';
+    a._lookupName(ctx, '503000002'); // its only report came before its name
+    model[ctx + '.name'] = 'Kanreki';
+    t = 10e3;
+    a.sweep(); // throttled
+    assert.deepEqual(names, []);
+    t = 31e3;
+    a.sweep();
+    assert.deepEqual(names, [['503000002', 'Kanreki']]);
+    model[ctx + '.design.aisShipType'] = {value: {id: 36}};
+    t = 62e3;
+    a.sweep(); // the type still missing: looked up, and now complete
+    let lookups = 0;
+    app.getPath = (p) => (lookups++, model[p]);
+    t = 200e3;
+    a.sweep();
+    assert.equal(lookups, 0, 'complete boats are not swept');
+});
+
 test('AIS adapter reads the ship type from the data model, as a leaf or a bare value', () => {
     const {AisSourceAdapter} = require('../lib/ais-adapter');
     let t = 0;
