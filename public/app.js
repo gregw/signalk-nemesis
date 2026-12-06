@@ -647,7 +647,7 @@ const ND = (() => {
         // Slider: the server's history, oldest report to now, in minutes.
         const sl = $('timeSlider');
         const live = liveNow();
-        const oldest = M.snap && M.snap.oldestT != null ? M.snap.oldestT : live;
+        const oldest = earliestT(live);
         const mins = Math.max(1, Math.ceil((live - oldest) / 60e3));
         sl.max = String(mins);
         if (document.activeElement !== sl)
@@ -779,9 +779,19 @@ const ND = (() => {
         });
     }
 
+    /*
+     * How far back Time goes: the oldest report held, or the race start if that is earlier
+     * (a log or a late join can begin after the start; tracker data may fill it in later).
+     */
+    function earliestT(live) {
+        const o = M.snap && M.snap.oldestT != null ? M.snap.oldestT : live;
+        const st = M.snap && M.snap.start ? M.snap.start.t : null;
+        return st != null && st < o && st < live ? st : o;
+    }
+
     function setViewT(t) {
         const live = liveNow();
-        M.viewT = t == null || t >= live - 30e3 ? null : Math.max(t, (M.snap && M.snap.oldestT) || t);
+        M.viewT = t == null || t >= live - 30e3 ? null : Math.max(t, earliestT(live));
         render(true);
         pollSoon();
     }
@@ -827,7 +837,7 @@ const ND = (() => {
         const sl = $('timeSlider');
         sl.addEventListener('input', () => {
             const live = liveNow();
-            const oldest = M.snap && M.snap.oldestT != null ? M.snap.oldestT : live;
+            const oldest = earliestT(live);
             setViewT(Number(sl.value) >= Number(sl.max) ? null : oldest + Number(sl.value) * 60e3);
         });
         $('liveBtn').addEventListener('click', () => setViewT(null));
