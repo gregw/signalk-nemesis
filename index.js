@@ -60,7 +60,8 @@ const PUT_PATHS = {
     setCourse: 'navigation.racing.nemesis.setCourse',
     clearHistory: 'navigation.racing.nemesis.clearHistory',
     clearTcfs: 'navigation.racing.nemesis.clearTcfs',
-    unlinkAllCyca: 'navigation.racing.nemesis.unlinkAllCyca'
+    unlinkAllCyca: 'navigation.racing.nemesis.unlinkAllCyca',
+    loadCycaRace: 'navigation.racing.nemesis.loadCycaRace'
 };
 const MAX_PERIOD_MS = 24 * 3600e3;
 // Backfill depth: the longest display period a webapp asked /tracks for lately.
@@ -324,6 +325,8 @@ module.exports = function (app, deps = {}) {
             course,
             backfillPlanner: new BackfillPlanner(),
             backfilling: false,
+            // Load the whole race (Setup, CYCA): {raceId, state: 'reading'|'done'|'failed', added?, error?, t}
+            raceLoad: null,
             filled: 0, // bumped when a backfill adds reports: the webapp then refetches tracks
             wantPeriod: {ms: WANT_PERIOD_DEFAULT_MS, at: 0},
             thinTimer: null,
@@ -526,7 +529,7 @@ module.exports = function (app, deps = {}) {
                 s.filled++; // the webapp refetches its tracks
                 // The CYCA boats went too, and backfill fills only boats it knows as CYCA
                 // boats: have them reported again now, not at the next slot (up to 10
-                // minutes away, and then only boats with a new fix).
+                // minutes away, and then only boats with a new fix)).
                 s.cyca.repoll();
                 return complete(200, 'OK');
             })
@@ -539,6 +542,29 @@ module.exports = function (app, deps = {}) {
             })
         );
         // value true: remove every CYCA link (they are kept across races, by CYCA name).
+        // value true: read every CYCA boat's whole track from the start (Setup, CYCA, Load the
+        // whole race). The live poll reports only boats still racing, so a race joined late or
+        // reviewed after it ended needs this (decided 2026-12-06: a button, not automatic).
+        // Answers at once; the progress is in the snapshot's cyca.tracks.
+        app.registerPutHandler('vessels.self', PUT_PATHS.loadCycaRace, (ctx, path, value) =>
+            command(() => {
+                if (value !== true) return complete(400, 'value must be true');
+                const s = state;
+                if (s.cycaState.raceId === null) return complete(409, 'no CYCA race picked');
+                if (s.raceLoad && s.raceLoad.state === 'reading') return complete(409, 'already loading');
+                const raceId = s.cycaState.raceId;
+                s.raceLoad = {raceId, state: 'reading', t: s.clock()};
+                fillRaceTracks(s)
+                    .catch((e) => ({error: String((e && e.message) || e)}))
+                    .then((r) => {
+                        if (state !== s || !s.raceLoad || s.raceLoad.raceId !== raceId) return;
+                        s.raceLoad = r.error
+                            ? {raceId, state: 'failed', error: r.error, added: r.added || 0, t: s.clock()}
+                            : {raceId, state: 'done', added: r.added || 0, t: s.clock()};
+                    });
+                return complete(200, 'OK');
+            })
+        );
         app.registerPutHandler('vessels.self', PUT_PATHS.unlinkAllCyca, (ctx, path, value) =>
             command(() => {
                 if (value !== true) return complete(400, 'value must be true');
@@ -872,11 +898,12 @@ module.exports = function (app, deps = {}) {
 
     /**
      * Reads every CYCA boat's track from fromT to toT into the store (as the backfill does,
-     * through the adapter's queue): the whole race for an export. Our own entry is skipped.
-     * Resolves the number of fixes added.
+     * through the adapter's queue): the whole race. Our own entry is skipped.
+     * Resolves {added: fixes added, failed: tracks not read}.
      */
     async function fillWholeRace(s, fromT, toT) {
         let total = 0;
+        let failed = 0;
         for (const e of cycaEntries(s)) {
             if (state !== s) break;
             const id = 'cyca:' + e.entryId;
@@ -887,9 +914,23 @@ module.exports = function (app, deps = {}) {
             };
             const added = await s.cyca.fillTrack(e.entryId, fromT, toT, known);
             if (added > 0) total += added;
+            if (added === null) failed++;
         }
         if (total) s.filled++;
-        return total;
+        return {added: total, failed};
+    }
+
+    /** Load the whole race: every boat's track from the start to now, once the race is read. */
+    async function fillRaceTracks(s) {
+        await s.cyca.pollNow(); // the race detail and the entries
+        if (state !== s) return {error: 'plugin restarted'};
+        const race = s.cyca.race;
+        if (!race || !Number.isFinite(race.startT)) return {error: s.cyca.lastError || 'race not read'};
+        const now = s.clock();
+        if (now < race.startT) return {error: 'the race has not started'};
+        if (!s.cyca.fleet().length) return {error: 'no entries read'};
+        const r = await fillWholeRace(s, race.startT, now);
+        return r.failed ? {added: r.added, error: `${r.failed} tracks not read`} : {added: r.added};
     }
 
     // An hour before the start is kept: the webapp's windows reach back before the period.
@@ -1003,7 +1044,8 @@ module.exports = function (app, deps = {}) {
                 s.recorded.listings().find((r) => r.raceId === s.cycaState.raceId) ||
                 null,
             needsAction: cycaMapping(s, now).needsAction,
-            tcfs: s.autoTcfs ? s.autoTcfs.toJSON() : null
+            tcfs: s.autoTcfs ? s.autoTcfs.toJSON() : null,
+            tracks: s.raceLoad && s.raceLoad.raceId === s.cycaState.raceId ? s.raceLoad : null
         };
     }
 

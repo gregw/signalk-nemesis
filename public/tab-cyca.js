@@ -99,6 +99,26 @@
         un.textContent = `Unlink all ${links}`;
         un.classList.toggle('hidden', links < 1);
         un.disabled = D.busy;
+        renderLoad();
+    }
+
+    // Load the whole race: every boat's track from the start (the live poll has only boats
+    // still racing). Progress from the mapping's tracks status.
+    function renderLoad() {
+        const m = D.map;
+        $('cycaLoadBar').classList.toggle('hidden', !m || m.raceId == null);
+        if (!m || m.raceId == null) return;
+        const st = m.tracks;
+        const reading = !!st && st.state === 'reading';
+        $('cycaLoad').disabled = D.busy || reading;
+        const n = (k) => `${k} tracker fix${k === 1 ? '' : 'es'}`;
+        $('cycaLoadMsg').innerHTML = !st
+            ? ''
+            : reading
+              ? 'reading every boat’s track…'
+              : st.state === 'done'
+                ? `${n(st.added)} loaded`
+                : `<span class="err">${esc(st.error || 'failed')}</span>${st.added ? ` (${n(st.added)} loaded)` : ''}`;
     }
 
     function aisOptions(row, snap) {
@@ -227,6 +247,7 @@
             const puts = suggested().map((r) => ['setCycaLink', {name: r.name, mmsi: r.recommended}]);
             if (puts.length) write(...puts[0], puts.slice(1));
         });
+        $('cycaLoad').addEventListener('click', () => write('loadCycaRace', true));
         $('cycaUnlinkAll').addEventListener('click', () => {
             if (confirm('Remove every CYCA link, from all races?')) write('unlinkAllCyca', true);
         });
