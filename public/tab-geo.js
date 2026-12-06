@@ -487,7 +487,7 @@
             const hi = b.id === view.sel ? ' class="hi"' : '';
             for (const q of proj) {
                 if (q.newest) {
-                    const e = vectorEnd(q, b, view);
+                    const e = ND.prefs.cogLines ? vectorEnd(q, b, view) : null;
                     if (e)
                         s += `<line class="vec" data-id="${DRAW.esc(b.id)}" x1="${q.px.toFixed(1)}" y1="${q.py.toFixed(1)}" x2="${e[0].toFixed(1)}" y2="${e[1].toFixed(1)}" stroke="${b.color}" stroke-width="${b.id === view.sel ? 2.4 : 1.2}" stroke-linecap="round" opacity="${b.id === view.sel ? 1 : 0.7}"/>`;
                     const th = Number.isFinite(q.cogRad) ? q.cogRad : 0;
@@ -497,6 +497,9 @@
                     anyTracker = anyTracker || DRAW.isTracker(q);
                     if (b.isUs)
                         s += `<text ${upright(q.px, q.py - 15)} x="${q.px.toFixed(1)}" y="${(q.py - 15).toFixed(1)}" text-anchor="middle" font-family="${FONT}" font-size="9" fill="${b.color}">US</text>`;
+                    else if (ND.prefs.names)
+                        // Beside the hull, upright whatever the rotation, haloed to read over tracks.
+                        s += `<text class="bname" ${upright(q.px, q.py)} x="${(q.px + 14).toFixed(1)}" y="${(q.py + 4).toFixed(1)}" font-family="${FONT}" font-size="10" fill="${b.color}" stroke="#fff" stroke-width="3" paint-order="stroke">${DRAW.esc(b.name)}</text>`;
                 } else {
                     const fr = DERIVE.ageFrac(q.t, view.now, spanMs);
                     const op = (0.1 + 0.55 * fr).toFixed(2);
@@ -515,6 +518,10 @@
         $('windChk').disabled = view.twd == null;
         $('windLbl').classList.toggle('off', view.twd == null);
         $('vecTcfChk').checked = !!ND.prefs.vecTcf;
+        $('vecTcfChk').disabled = !ND.prefs.cogLines;
+        $('vecTcfLbl').classList.toggle('off', !ND.prefs.cogLines);
+        $('cogChk').checked = !!ND.prefs.cogLines;
+        $('namesChk').checked = !!ND.prefs.names;
         $('courseChk').checked = !!ND.prefs.courseLine;
         $('courseChk').disabled = !view.course;
         $('courseLbl').classList.toggle('off', !view.course);
@@ -696,26 +703,33 @@
         svg.addEventListener('touchend', tEnd);
         svg.addEventListener('touchcancel', tEnd);
 
-        $('baseSeg').addEventListener('click', (e) => {
-            const v = e.target.dataset && e.target.dataset.base;
-            if (!v) return;
-            ND.setPrefs({base: v});
+        $('baseSel').addEventListener('change', (e) => {
+            ND.setPrefs({base: e.target.value});
             syncBase();
             tileKey = '';
             redraw();
         });
-        $('courseChk').addEventListener('change', (e) => {
-            ND.setPrefs({courseLine: e.target.checked});
-            redraw();
+        // View: a popup of tick boxes; closed by the button again or a tap outside it.
+        const pop = $('viewpop');
+        const showPop = (on) => {
+            pop.classList.toggle('hidden', !on);
+            $('viewBtn').setAttribute('aria-expanded', String(on));
+        };
+        $('viewBtn').addEventListener('click', () => showPop(pop.classList.contains('hidden')));
+        document.addEventListener('pointerdown', (e) => {
+            if (!pop.classList.contains('hidden') && !e.target.closest('.viewwrap')) showPop(false);
         });
-        $('windChk').addEventListener('change', (e) => {
-            ND.setPrefs({ladder: e.target.checked});
-            redraw();
-        });
-        $('vecTcfChk').addEventListener('change', (e) => {
-            ND.setPrefs({vecTcf: e.target.checked});
-            redraw();
-        });
+        for (const [id, key] of [
+            ['courseChk', 'courseLine'],
+            ['windChk', 'ladder'],
+            ['vecTcfChk', 'vecTcf'],
+            ['cogChk', 'cogLines'],
+            ['namesChk', 'names']
+        ])
+            $(id).addEventListener('change', (e) => {
+                ND.setPrefs({[key]: e.target.checked});
+                redraw();
+            });
         $('fitBtn').addEventListener('click', () => {
             if (lastView && fitTo(lastView)) {
                 follow = true;
@@ -726,8 +740,7 @@
     }
 
     function syncBase() {
-        for (const b of document.querySelectorAll('#baseSeg button'))
-            b.classList.toggle('on', b.dataset.base === ND.prefs.base);
+        $('baseSel').value = ND.prefs.base;
     }
 
     // Exposed for browser tests: the current view state.

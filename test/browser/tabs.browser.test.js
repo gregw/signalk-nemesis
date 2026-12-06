@@ -615,6 +615,7 @@ test('Chart: a SOG/COG line per current boat as long as the period; TCF box corr
     assert.equal((await srv.app.put(PUT_PATHS.setTcf, {id, tcf: 1.25})).status, 200);
     await page.waitForFunction((id) => ND.view.all.find((b) => b.id === id).tcf === 1.25, id);
     const before = (await measure()).find((l) => l.id === id);
+    await openView(page);
     await page.check('#vecTcfChk');
     await page.waitForTimeout(POLL * 2);
     ls = await measure();
@@ -1013,6 +1014,64 @@ test('Limit chart ranges: lead and Net at most 5 nm per hour of period, speed 10
     await ctx.close();
 });
 
+test('Chart: basemap selector; View popup with Course, Wind, COG indicator, TCF and Names', async () => {
+    const {ctx, page, errors} = await open(PHONE);
+    await tab(page, 'geo');
+    // One line of header on a phone, the basemap a selector.
+    const head = await page.evaluate(() => {
+        const r = (id) => document.getElementById(id).getBoundingClientRect();
+        return {sel: r('baseSel'), view: r('viewBtn'), fit: r('fitBtn'), vw: innerWidth};
+    });
+    assert.ok(Math.abs(head.sel.top - head.fit.top) < 6 && head.fit.right <= head.vw, JSON.stringify(head));
+    await page.selectOption('#baseSel', 'sea');
+    assert.equal(await page.evaluate(() => ND.prefs.base), 'sea');
+    await page.selectOption('#baseSel', 'white');
+
+    assert.ok(await page.locator('#viewpop').isHidden(), 'closed until View');
+    await openView(page);
+    const labels = (await page.locator('#viewpop label').allTextContents()).map((x) => x.trim());
+    assert.deepEqual(labels, ['Course', 'Wind', 'COG indicator', 'TCF', 'Names']);
+    const pop = await page.locator('#viewpop').boundingBox();
+    assert.ok(pop.x >= 0 && pop.x + pop.width <= head.vw, `popup inside the screen ${JSON.stringify(pop)}`);
+    assert.equal(await page.isChecked('#cogChk'), true, 'COG indicator on by default');
+    assert.equal(await page.isChecked('#namesChk'), false, 'Names off by default');
+    await shot(page, 'phone-geo-view');
+
+    const lines = () => page.locator('#mapcontent line.vec').count();
+    const names = () => page.locator('#mapcontent text.bname').count();
+    assert.ok((await lines()) > 5);
+    assert.equal(await names(), 0);
+    await page.locator('#cogLbl').tap();
+    await page.waitForTimeout(POLL);
+    assert.equal(await lines(), 0, 'no COG indicator lines');
+    assert.equal(await page.isDisabled('#vecTcfChk'), true, 'TCF greyed out without them');
+    await page.locator('#namesLbl').tap();
+    await page.waitForTimeout(POLL);
+    const n = await names();
+    assert.ok(n > 5, `names ${n}`);
+    // Each name is one of the shown boats', ours not among them (it says US).
+    const shown = await page.evaluate(() => ND.view.visible.filter((b) => !b.isUs).map((b) => b.name));
+    for (const t of await page.locator('#mapcontent text.bname').allTextContents()) assert.ok(shown.includes(t), t);
+    await shot(page, 'phone-geo-names');
+    // A tap outside closes it; the choices are remembered.
+    await page.locator('#mapLine').tap();
+    assert.ok(await page.locator('#viewpop').isHidden(), 'closed by a tap outside');
+    await page.reload();
+    await page.locator('#conn', {hasText: 'live'}).waitFor();
+    await page.waitForTimeout(POLL * 3);
+    assert.equal(await lines(), 0);
+    assert.ok((await names()) > 5);
+    await page.evaluate(() => ND.setPrefs({cogLines: true, names: false}));
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
+/** Open the Chart's View popup (its tick boxes) unless it is open. */
+async function openView(page) {
+    if (await page.locator('#viewpop').isHidden()) await page.locator('#viewBtn').click();
+    await page.locator('#viewpop').waitFor();
+}
+
 async function waitFor(cond, what, timeoutMs = 4000) {
     const end = Date.now() + timeoutMs;
     while (Date.now() < end) {
@@ -1197,6 +1256,7 @@ test('Up = Course: each boat toward its own next mark of the named waypoints; CO
     }));
     assert.ok(fit.right <= fit.vw && fit.sw <= fit.vw, `Geo header fits: ${JSON.stringify(fit)}`);
     await shot(page, 'phone-geo-cog-course');
+    await openView(page);
     await page.locator('#courseLbl').tap();
     await page.waitForTimeout(POLL);
     assert.equal(await courseLine(), 0, 'unticked: no course');
@@ -1207,6 +1267,7 @@ test('Up = Course: each boat toward its own next mark of the named waypoints; CO
     assert.equal(await courseLine(), 0);
     assert.equal(await page.locator('#mapcontent text', {hasText: 'Mark A'}).count(), 1, 'our next mark');
     assert.equal(await markLabels(), 1);
+    await openView(page);
     await page.locator('#courseLbl').tap();
     await page.waitForTimeout(POLL);
     assert.equal(await courseLine(), 1, 'ticked again');

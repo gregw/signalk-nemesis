@@ -105,22 +105,42 @@
                 <div class="plothead">
                     <div class="mode" id="mapLine">Chart</div>
                     <div class="hbtns">
-                        <div class="seg" id="baseSeg">
-                            <button data-base="white">White</button><button data-base="osm">OSM</button
-                            ><button data-base="sea">Sea</button>
-                        </div>
-                        <label class="mapbtn chk" id="courseLbl" title="the course from the Course tab"
-                            ><input type="checkbox" id="courseChk" />Course</label
+                        <select
+                            id="baseSel"
+                            class="mapsel"
+                            aria-label="Basemap"
+                            title="basemap (OSM and Sea need internet)"
                         >
-                        <label class="mapbtn chk" id="windLbl" title="wind ladder (needs our true wind)"
-                            ><input type="checkbox" id="windChk" />Wind</label
-                        >
-                        <label
-                            class="mapbtn chk"
-                            id="vecTcfLbl"
-                            title="TCF correct the SOG/COG lines: each boat's SOG x our TCF / its TCF, so lengths compare on corrected time"
-                            ><input type="checkbox" id="vecTcfChk" />TCF</label
-                        >
+                            <option value="white">White</option>
+                            <option value="osm">OSM</option>
+                            <option value="sea">Sea</option>
+                        </select>
+                        <span class="viewwrap">
+                            <button class="mapbtn" id="viewBtn" aria-expanded="false" title="what the chart shows">
+                                View &#9662;
+                            </button>
+                            <div class="viewpop hidden" id="viewpop">
+                                <label id="courseLbl" title="the course from the Course tab"
+                                    ><input type="checkbox" id="courseChk" />Course</label
+                                >
+                                <label id="windLbl" title="wind ladder (needs our true wind)"
+                                    ><input type="checkbox" id="windChk" />Wind</label
+                                >
+                                <label
+                                    id="cogLbl"
+                                    title="a line ahead of each boat: as far as it would sail in the period at its latest SOG and COG"
+                                    ><input type="checkbox" id="cogChk" />COG indicator</label
+                                >
+                                <label
+                                    id="vecTcfLbl"
+                                    title="TCF correct the COG indicator lines: each boat's SOG x our TCF / its TCF, so lengths compare on corrected time"
+                                    ><input type="checkbox" id="vecTcfChk" />TCF</label
+                                >
+                                <label id="namesLbl" title="each boat's name beside it"
+                                    ><input type="checkbox" id="namesChk" />Names</label
+                                >
+                            </div>
+                        </span>
                         <button class="mapbtn" id="fitBtn">Fit</button>
                     </div>
                 </div>

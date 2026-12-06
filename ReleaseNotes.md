@@ -62,6 +62,8 @@
    Net, the handicap standing, is the default. The explanation lines at the top are gone.
  + Boats: tap a strip chart to show its column full width, again for rows twice as tall,
    again to go back.
+ + Chart: the basemap is a selector, and the Course, Wind and TCF boxes are in a View popup,
+   with two new ones: COG indicator (the SOG/COG lines) and Names (boat names on the chart).
  + Limit chart ranges (Setup, Data, on by default): Lead and TCF Net charts at most 5 nm high
    per hour of period, VMG and SOG at most 10 kn, centred on the latest value when the data
    spans more.
