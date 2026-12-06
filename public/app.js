@@ -51,6 +51,8 @@ const ND = (() => {
             show: 'nemeses',
             sortBoats: null, // {g, i}: see sortSpec
             sortTcf: null,
+            boatsChart: 0, // Boats chart layout: 0 normal, then (see tab-boats.js) wide, wide and tall
+            boatsWide: 'vmg', // the column shown wide
             base: 'white',
             ladder: true, // Geo wind ladder
             courseLine: true // Geo course

@@ -503,6 +503,26 @@ svg .hi {
 .bhead .bh-col + .bh-col {
     margin-left: 6px;
 }
+/* Boats chart layout (tab-boats.js layout()): one column wide, then rows twice as tall. */
+#pane-boats.wide[data-wide='vmg'] [data-chart='lead'],
+#pane-boats.wide[data-wide='vmg'] [data-col='lead'],
+#pane-boats.wide[data-wide='lead'] [data-chart='vmg'],
+#pane-boats.wide[data-wide='lead'] [data-col='vmg'] {
+    display: none;
+}
+#pane-boats.wide .chart,
+#pane-boats.wide .bh-col {
+    margin-left: 0;
+}
+#pane-boats.tall .brow {
+    min-height: 118px;
+}
+#pane-boats.tall .chart {
+    height: 108px;
+}
+#pane-boats .chart {
+    cursor: pointer;
+}
 .brow {
     display: flex;
     flex-direction: row;

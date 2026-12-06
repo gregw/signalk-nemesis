@@ -373,6 +373,49 @@ test('Boats: headings sort; Boat cycles name, SOG, COG, range, then reversed', a
     await ctx.close();
 });
 
+test('Boats: tapping a chart widens its column, then doubles the rows, then back', async () => {
+    const {ctx, page, errors} = await open(PHONE);
+    await tab(page, 'boats');
+    await page.locator('#blist .brow[data-id]').nth(3).waitFor();
+    const size = () =>
+        page.evaluate(() => {
+            const row = document.querySelectorAll('#blist .brow[data-id]')[1];
+            const box = (s) => {
+                const e = row.querySelector(s);
+                const r = e.getBoundingClientRect();
+                return {w: r.width, h: r.height, shown: getComputedStyle(e).display !== 'none'};
+            };
+            return {
+                vmg: box('[data-chart="vmg"]'),
+                lead: box('[data-chart="lead"]'),
+                row: row.getBoundingClientRect().height,
+                list: row.getBoundingClientRect().width
+            };
+        });
+    const a = await size();
+    assert.ok(a.vmg.shown && a.lead.shown);
+    await page.locator('#blist .brow[data-id]').nth(1).locator('[data-chart="lead"]').click();
+    const b = await size();
+    assert.ok(!b.vmg.shown, 'VMG hidden');
+    assert.ok(b.lead.w > a.lead.w * 1.7, `Lead wide ${a.lead.w} -> ${b.lead.w}`);
+    assert.equal(await page.locator('#bhead [data-col="vmg"]').isVisible(), false, 'VMG heading hidden');
+    await shot(page, 'phone-boats-wide');
+    await page.locator('#blist .brow[data-id]').nth(1).locator('[data-chart="lead"]').click();
+    const c = await size();
+    assert.ok(c.lead.h > b.lead.h * 1.8, `Lead tall ${b.lead.h} -> ${c.lead.h}`);
+    assert.ok(c.lead.w > a.lead.w * 1.7, 'still wide');
+    await shot(page, 'phone-boats-tall');
+    // Kept across a reload.
+    await page.reload();
+    await page.locator('#blist .brow[data-id]').nth(3).waitFor();
+    assert.deepEqual(await size(), c);
+    await page.locator('#blist .brow[data-id]').nth(1).locator('[data-chart="lead"]').click();
+    const d = await size();
+    assert.ok(d.vmg.shown && d.lead.shown && Math.abs(d.lead.h - a.lead.h) < 1, 'back to normal');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
 test('TCF: headings sort, Net by default; tap again to reverse', async () => {
     const {ctx, page, errors} = await open(TABLET);
     await tab(page, 'tcf');
