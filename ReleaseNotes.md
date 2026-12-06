@@ -34,7 +34,8 @@
    (Up's choices read "↑ Course" and so on), two lines on a phone and one on a wide screen.
  + Up is kept per tab: Boats, Vectors and Chart each remember their own. It is disabled on
    TCF and Setup, which do not use it. Review pages keep each tab's Up.
- + The time popup opens at the very top of the page, with an × to close it.
+ + The time popup opens at the very top of the page, with an × to close it. ‹ and › either
+   side of the time button step 10 minutes back and forward.
  + Strip charts read left to right, the newest at the right, with the value at the right edge.
  + Boats: the Sort menu is gone; tap a heading to sort. Boat steps through name, SOG, COG
    and range, then each reversed; VMG and Lead sort by that column. A triangle marks the
@@ -66,7 +67,6 @@
  + Vectors: with another boat selected, only it and we are drawn, ours at its report times.
  + Chart: the basemap is a selector, and the Course, Wind and TCF boxes are in a View popup,
    with two new ones: COG indicator (the SOG/COG lines) and Names (boat names on the chart).
-   ‹ and › beside Fit step the time 10 minutes, as in the time popup.
  + Limit chart ranges (Setup, Data, on by default): Lead and TCF Net charts at most 5 nm high
    per hour of period, VMG and SOG at most 10 kn, centred on the latest value when the data
    spans more.

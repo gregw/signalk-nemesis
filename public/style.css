@@ -68,8 +68,11 @@ button {
 .topbar .brand {
     grid-area: brand;
 }
-.topbar .timebtn {
+.topbar .timegrp {
     grid-area: time;
+    display: flex;
+    gap: 4px;
+    align-items: stretch;
 }
 .topbar .ctls {
     grid-area: ctls;
@@ -197,6 +200,22 @@ select {
     cursor: pointer;
     flex: 0 0 auto;
     white-space: nowrap;
+}
+.stepbtn {
+    font-family: var(--mono);
+    font-size: 16px;
+    line-height: 1;
+    padding: 0 9px;
+    border: 1px solid var(--panel-line);
+    border-radius: 6px;
+    background: #fff;
+    color: var(--ink);
+    cursor: pointer;
+    flex: 0 0 auto;
+}
+.stepbtn:disabled {
+    opacity: 0.4;
+    cursor: default;
 }
 .timebtn.on {
     background: var(--accent);
@@ -493,11 +512,6 @@ select {
 .mapbtn.chk.off {
     opacity: 0.4;
     cursor: default;
-}
-.mapbtn.step {
-    font-size: 15px;
-    line-height: 1;
-    padding: 2px 10px;
 }
 .mapbtn:disabled {
     opacity: 0.4;

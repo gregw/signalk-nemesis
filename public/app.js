@@ -739,7 +739,7 @@ const ND = (() => {
         if (document.activeElement !== sl)
             sl.value = String(M.viewT == null ? mins : Math.round((M.viewT - oldest) / 60e3));
         $('liveBtn').classList.toggle('on', M.viewT == null);
-        $('mapFwd').disabled = M.viewT == null; // live: nothing ahead
+        $('timeFwd').disabled = M.viewT == null; // live: nothing ahead
     }
 
     /* ---------- selection and the details popup ---------- */
@@ -955,9 +955,9 @@ const ND = (() => {
         const fwd = () => (M.viewT == null ? null : setViewT(M.viewT + STEP_MS));
         $('backBtn').addEventListener('click', back);
         $('fwdBtn').addEventListener('click', fwd);
-        // The Chart's shortcuts to the same steps.
-        $('mapBack').addEventListener('click', back);
-        $('mapFwd').addEventListener('click', fwd);
+        // Shortcuts beside the time button to the same steps.
+        $('timeBack').addEventListener('click', back);
+        $('timeFwd').addEventListener('click', fwd);
 
         const ps = $('periodSlider');
         ps.value = String(prefs.periodMin);
