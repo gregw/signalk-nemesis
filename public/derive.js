@@ -29,17 +29,20 @@
     // out-and-back's outbound and return legs apart (about 170 degrees off).
     const LEG_MAX_OFF = (100 * Math.PI) / 180;
     const SAME_M = 1; // a repeated mark: distances equal within this
-    // A boat's distance to finish cannot change faster than this (about 49 kn), plus slack.
-    const DTF_MAX_RATE_MS = 25;
-    const DTF_SLACK_M = 500;
+    // The held next mark changes only where the boat could have reached it since its previous
+    // report (at up to about 49 kn, plus a mile), or after disagreeing with it this long.
+    const REACH_RATE_MS = 25;
+    const REACH_SLACK_M = 1852;
+    const ESCAPE_MS = 5 * 60e3;
 
     /*
      * A target is what the Waypoint and Course frames measure progress toward:
      *  - a point {lat, lon}: the waypoint;
      *  - a course (makeCourse): marks in order; a mark may be listed more than once (one
-     *    passed on the way out and again on the way back). Each report picks its own next
-     *    mark, so a boat can switch marks from one report to the next (decided 2026-10-16:
-     *    drifting backwards must not count as a rounding). The pick is by leg (decided
+     *    passed on the way out and again on the way back). Each report makes its own pick
+     *    (drifting backwards must not count as a rounding, decided 2026-10-16), then along
+     *    a boat's series the held mark changes only near it or after a long gap (pickSeries,
+     *    decided 2026-12-06). The own pick is by leg (decided
      *    2026-10-20): of the marks it has positive instant VMC toward, those whose leg
      *    (from the previous mark) heads within LEG_MAX_OFF of its COG, the closest; the
      *    first leg has no previous mark, so no heading test (it is often pre-start). A
@@ -72,7 +75,6 @@
         const legBrg = ms.map((m, k) => (k > 0 && G.distance(ms[k - 1], m) > SAME_M ? G.bearing(ms[k - 1], m) : null));
         const cosMax = Math.cos(LEG_MAX_OFF);
         const raw = new WeakMap(); // report -> its own pick (reports are immutable)
-        const picked = new WeakMap(); // report -> the pick after pickSeries' spike filter
         const dist = (p, k) => G.distance(p, ms[k]) + after[k];
         function rawMark(p) {
             let k = raw.get(p);
@@ -109,53 +111,68 @@
             raw.set(p, k);
             return k;
         }
-        // Raw distance to finish of a report (by its own pick), cached with it.
-        const rawDtf = new WeakMap();
-        function dtfRaw(p) {
-            let v = rawDtf.get(p);
-            if (v === undefined) rawDtf.set(p, (v = dist(p, rawMark(p))));
-            return v;
+        const last = ms.length - 1;
+        const state = new WeakMap(); // report -> {k, disT, finished, penult} after pickSeries
+        /*
+         * One step of the durable pick (decided 2026-12-06): report s after prev, whose state
+         * is st. The held mark k changes only where the boat could have reached it since prev
+         * (within REACH_RATE_MS x the gap + REACH_SLACK_M of it at prev: a rounding, or a long
+         * gap), or after its own picks have disagreed with k for ESCAPE_MS (a wrong first
+         * pick does not stick). The finish is never left once reached after holding the mark
+         * before it.
+         */
+        function step(st, prev, s) {
+            const r = rawMark(s);
+            if (!st) return {k: r, disT: null, finished: false, penult: r === last - 1};
+            let {k, disT, finished, penult} = st;
+            if (finished) k = last;
+            else if (r === k) disT = null;
+            else {
+                const reach =
+                    G.distance(prev, ms[k]) <= (REACH_RATE_MS * Math.max(0, s.t - prev.t)) / 1000 + REACH_SLACK_M;
+                if (reach && k === last && penult) finished = true;
+                else if (reach) {
+                    k = r;
+                    disT = null;
+                } else {
+                    if (disT === null) disT = s.t;
+                    if (s.t - disT >= ESCAPE_MS) {
+                        k = r;
+                        disT = null;
+                    }
+                }
+            }
+            if (last > 0 && k === last - 1) penult = true;
+            return {k, disT, finished, penult};
         }
-        const lim = (a, b) => (DTF_MAX_RATE_MS * Math.abs(b.t - a.t)) / 1000 + DTF_SLACK_M;
-        const jump = (a, b) => Math.abs(dtfRaw(a) - dtfRaw(b)) > lim(a, b);
         return {
             isCourse: true,
             marks: ms,
             after,
             legBrg,
-            /** A report's next mark: as pickSeries decided it, else its own pick. */
+            /** A report's next mark: as pickSeries (or pickAfter) decided it, else its own pick. */
             mark(p) {
-                const k = picked.get(p);
-                return k !== undefined ? k : rawMark(p);
+                const st = state.get(p);
+                return st ? st.k : rawMark(p);
             },
             /*
-             * Spike filter over one boat's series (sorted by t), decided 2026-12-06: a single
-             * report's own pick can flip to a mark far back along the course on a wobbly COG
-             * (Disko Trooper, Cabbage Tree 2026: COG 131 among 40 to 68 picked the outbound
-             * North Head, its DTF 70 nm out). A report whose DTF jumps faster than a boat can
-             * sail away from both neighbours, while they agree with each other, keeps the
-             * previous report's mark if that is plausible for it. The newest report, with no
-             * next yet, is judged against the previous one alone (unless that was a spike).
-             * A real rounding keeps DTF continuous, so it is never touched.
+             * Picks along one boat's series (sorted by t), each report after the one before
+             * (step). A report's own pick alone can flip to a mark far back along the course on
+             * a wobbly COG (Disko Trooper, Cabbage Tree 2026: COG 131 among 40 to 68 picked the
+             * outbound North Head, its DTF 70 nm out).
              */
             pickSeries(series) {
-                let prevSpike = false;
-                for (let i = 0; i < series.length; i++) {
-                    const s = series[i];
-                    let k = rawMark(s);
-                    let spike = false;
-                    if (i > 0 && jump(series[i - 1], s)) {
-                        const a = series[i - 1];
-                        const b = series[i + 1];
-                        spike = b ? jump(s, b) && !jump(a, b) : !prevSpike;
-                        if (spike) {
-                            const kp = picked.has(a) ? picked.get(a) : rawMark(a);
-                            if (Math.abs(dist(s, kp) - dist(a, kp)) <= lim(a, s)) k = kp;
-                        }
-                    }
-                    prevSpike = spike;
-                    picked.set(s, k);
+                let st = null;
+                let prev = null;
+                for (const s of series) {
+                    st = step(st, prev, s);
+                    state.set(s, st);
+                    prev = s;
                 }
+            },
+            /** The pick of a state derived from report prev (our dead-reckoned position). */
+            pickAfter(s, prev) {
+                state.set(s, step(state.get(prev) || null, prev, s));
             },
             dist,
             brg: (p, k) => G.bearing(p, ms[k])

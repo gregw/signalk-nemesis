@@ -133,42 +133,73 @@ test('course: an out-and-back past a mark both ways picks by leg heading (Tollga
     assert.equal(once.mark(home), 2);
 });
 
-test("course: a single report on a wobbly COG keeps its neighbours' mark (pickSeries)", () => {
-    // Out and back past Jervis, as above; a boat on the way back north of Tollgate.
+test('course: the held mark changes only near it, after a long gap, or after 5 min (pickSeries)', () => {
+    // Out and back past Jervis, as above; a boat on the way back, north of Tollgate.
     const J = {lat: -35.074, lon: 150.8508, name: 'Jervis'};
     const T = {lat: -35.7451, lon: 150.2626, name: 'Tollgate'};
     const N = {lat: -33.8288, lon: 151.304, name: 'NorthHead'};
-    const c = D.makeCourse([J, T, J, N]);
-    // Northbound every 30 s at 7 kn; report 3 swings to COG 200, which alone picks Tollgate.
-    const step = (i, cog) => {
-        const q = geo.destination({lat: -35.6, lon: 150.4}, 40 * DEG, i * 30 * 7 * KN);
-        return at(i * 30e3, q.lat, q.lon, cog, 7);
+    const mk = () => D.makeCourse([J, T, J, N]);
+    // Northbound every 30 s at 7 kn, some reports swung to COG 200 (alone: Tollgate, far back).
+    const step = (i, cog, dtS = 30) => {
+        const q = geo.destination({lat: -35.6, lon: 150.4}, 40 * DEG, i * dtS * 7 * KN);
+        return at(i * dtS * 1000, q.lat, q.lon, cog, 7);
     };
-    const rs = [0, 1, 2, 3, 4, 5].map((i) => step(i, i === 3 ? 200 : 40));
-    assert.equal(c.mark(rs[3]), 1, 'on its own the wobble picks Tollgate, far back');
+    const wobbly = (n, bad, dtS) => [...Array(n).keys()].map((i) => step(i, bad.includes(i) ? 200 : 40, dtS));
+    const picks = (c, rs) => (c.pickSeries(rs), rs.map((r) => c.mark(r)));
+
+    let rs = wobbly(8, [3, 4, 5]);
+    assert.equal(mk().mark(rs[3]), 1, 'on its own a wobble picks Tollgate');
+    assert.deepEqual(picks(mk(), rs), [2, 2, 2, 2, 2, 2, 2, 2], 'a run of wobbles keeps the return Jervis');
+
+    // Disagreeing for 5 minutes: the boat's own picks win (a wrong first pick does not stick).
+    rs = wobbly(
+        16,
+        [...Array(16).keys()].filter((i) => i >= 4)
+    );
+    const p16 = picks(mk(), rs);
+    assert.deepEqual(p16.slice(0, 14), Array(14).fill(2), 'held for 5 min');
+    assert.deepEqual(p16.slice(14), [1, 1], 'then their own pick');
+
+    // A long gap: any switch (here reports 2 h apart, the boat could have gone anywhere).
+    rs = wobbly(3, [2], 7200);
+    assert.deepEqual(picks(mk(), rs), [2, 2, 1]);
+
+    // A rounding: near the held mark, the switch is taken at once.
+    const a = at(0, -35.745, 150.27, 220, 7); // just short of Tollgate, southbound
+    const b = at(60e3, -35.744, 150.258, 40, 7); // just round it, northbound
+    assert.deepEqual(picks(mk(), [a, b]), [1, 2], 'rounding Tollgate');
+
+    // Our dead-reckoned state follows on from its fix.
+    const c = mk();
+    rs = wobbly(4, []);
+    c.pickSeries(rs);
+    const dr = {...rs[3], t: rs[3].t + 60e3, cogRad: 200 * DEG};
+    c.pickAfter(dr, rs[3]);
+    assert.equal(c.mark(dr), 2);
+});
+
+test('course: the finish is never left once reached from the leg before it', () => {
+    const A = {lat: -33.0, lon: 151.5, name: 'A'};
+    const F = {lat: -33.84, lon: 151.27, name: 'Finish'};
+    const S = {lat: -33.864, lon: 151.245, name: 'Start'}; // just past the finish
+    const c = D.makeCourse([S, A, F]);
+    // Toward A, round it, south to the finish, then on past it into the harbour.
+    const p = (t, lat, lon, cog) => at(t * 60e3, lat, lon, cog, 6);
+    const rs = [
+        p(0, -33.1, 151.45, 30),
+        p(10, -33.0, 151.5, 200),
+        p(200, -33.82, 151.28, 200),
+        p(205, -33.85, 151.26, 220),
+        p(215, -33.87, 151.23, 230),
+        p(300, -33.86, 151.24, 230)
+    ];
+    assert.equal(c.mark(rs[4]), 0, 'on its own, past the finish picks the start');
     c.pickSeries(rs);
     assert.deepEqual(
         rs.map((r) => c.mark(r)),
-        [2, 2, 2, 2, 2, 2],
-        'the spike keeps the return Jervis'
+        [1, 2, 2, 2, 2, 2]
     );
-    // The newest report, with no next yet: judged against the previous one.
-    const c2 = D.makeCourse([J, T, J, N]);
-    const head = rs.slice(0, 4);
-    c2.pickSeries(head);
-    assert.equal(c2.mark(head[3]), 2);
-    // A real rounding is kept: DTF is continuous across it.
-    const rnd = D.makeCourse([J, T, J, N]);
-    const a = at(0, -35.745, 150.27, 220, 7); // just short of Tollgate, southbound
-    const b = at(60e3, -35.744, 150.258, 40, 7); // just round it, northbound
-    assert.deepEqual([rnd.mark(a), rnd.mark(b)], [1, 2]);
-    rnd.pickSeries([a, b]);
-    assert.deepEqual([rnd.mark(a), rnd.mark(b)], [1, 2], 'rounding unchanged');
-    // A lasting change (two or more reports agreeing) is not a spike.
-    const c3 = D.makeCourse([J, T, J, N]);
-    const turn = [0, 1, 2, 3, 4].map((i) => step(i, i >= 3 ? 200 : 40));
-    c3.pickSeries(turn);
-    assert.equal(c3.mark(turn[4]), 1, 'two agreeing reports stand');
+    near(D.dtg(rs[5], c), geo.distance(rs[5], F), 1e-6, 'DTF only to the finish');
 });
 
 test('upDir per frame', () => {
