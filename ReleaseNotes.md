@@ -1,36 +1,62 @@
-## 1.0.0 Raced offshore: own state fixed, a reworked webapp, full tracks and automatic TCFs
+## 1.0.0 Raced offshore: own state fixed, a reworked webapp, full tracks, automatic TCFs and review pages
  + Fix: with our position, COG and SOG from NMEA 0183 (each sentence its own update, heading
    at 10 Hz), our own state often had a position but no COG or SOG: "Us" showed no speed,
    Geo pointed our hull north, and our VMG and the boats' Lead dropped out (Kanreki, Cabbage
    Tree 2026, with the Zeus as the only source). Each own sample now carries the latest COG,
    SOG and heading received in the last 5 s.
  + Development: `live-feed.js --log0183` plays a signalk-server raw NMEA 0183 log as the
-   boat's TCP feed, history first then in real time (wiki Development).
+   boat's TCP feed, history first then in real time (wiki Development). With `--real` it
+   keeps the log's recorded times, and it always says what race start to set on Setup, Course.
+ + Review pages: Export on Setup, Data saves one HTML file (new `GET /export`) with the race
+   from the start to the chosen time, our track and every boat's, the whole race read from
+   CYCA when one is picked. It opens from the file with no network: time, Show, Up, the sorts
+   and nemeses can be changed there, nothing is saved, and Setup is not shown.
+ + Setup, CYCA: "Load the whole race" reads every boat's tracker track from the race start,
+   on request (the live poll reports only boats still racing), and shows how many fixes it
+   added. A TCF box on each boat's row.
+ + Our own CYCA (YB) fixes fill gaps in our own track where no instrument sample is within
+   10 minutes (before a log starts, after it ends, an outage); instruments always win.
+   Between fixes our state is dead-reckoned, so VMG, Lead, range and the next mark work from
+   the tracker alone.
+ + CYCA suggestions compare over the latest hour both boats were heard, so a finished race
+   still matches. AIS boats still missing a name are looked up again every 30 s.
+ + Named boats come before those known only by number in every list by name (the Pick AIS
+   list, Boats and TCF name sorts).
  + The (i) help buttons are gone: the **?** beside the title opens the wiki page Using the
    webapp. The 'Boats shown/total' count is gone, and the time button no longer says how
-   long ago a past view is (it is marked as not live). The Boats headings are just VMG and
+   long ago a past view is (it is marked as not live). It shows local time; race time is on
+   its own line in the time popup. Time goes back to the race start, even before the oldest
+   report held. The Boats headings are just VMG and
    Lead (Up says toward what). Our boat shows by its vessel name in place of "Us".
- + A compact top bar: the title and the time button, then Show, Up and Mode without labels
+ + A compact top bar: the title and the time button, then Show and Up without labels
    (Up's choices read "↑ Course" and so on), two lines on a phone and one on a wide screen.
  + The time popup opens at the very top of the page, with an × to close it.
  + Strip charts read left to right, the newest at the right, with the value at the right edge.
  + Boats: the Sort menu is gone; tap a heading to sort. Boat steps through name, SOG, COG
    and range, then each reversed; VMG and Lead sort by that column. A triangle marks the
-   sort. Sorted by range, each row shows it.
+   sort. Each other boat's row shows its range.
+ + The Absolute/Relative Mode menu is gone. The VMG heading steps through VMG and delta VMG,
+   each both ways; delta VMG stays while other columns are sorted, until VMG is tapped again.
  + TCF: tap a heading (Boat, TCF, DTF, Should, Actual, Net) to sort by it, again to reverse.
-   Net, the handicap standing, is the default.
+   Net, the handicap standing, is the default. The explanation lines at the top are gone.
  + Boats: tap a strip chart to show its column full width, again for rows twice as tall,
    again to go back.
  + TCF: Should above Actual in one cell (its heading sorts by Should, then Actual), and each
    boat's next mark of the course under its name.
  + A selected boat stays selected across tabs, and when the top bar or a heading is used.
- + Geo: our whole track back to the race start as a thin line, and the selected boat's,
+ + The Geo tab is renamed Chart. It draws a SOG/COG line from each boat for the period,
+   TCF corrected when its TCF box is ticked, and each course leg dashed, a little to the
+   right of its direction, so an out-and-back's return leg shows beside the outbound.
+ + Vectors: boats and tails drawn see-through, so overlapping boats show; a Tails box
+   leaves only the hulls.
+ + Chart: our whole track back to the race start as a thin line, and the selected boat's,
    besides the period's tails (new `/trails` endpoint). Our long track is kept at one point
    per thinning interval for the history hours, rebuilt from the journal, where compacted
    segments now keep our thinned positions.
  + Setup, the ⚙ tab, holds what is set up before a race, apart from the tabs used while
    racing: Course (with the race start, moved from TCF), CYCA, and Data (Stale after,
-   Clear history and Clear all TCFs). The time popup keeps only Time and Period.
+   Clear history and Clear all TCFs), and About (version, and links to the wiki, GitHub,
+   npm and Signal K). The time popup keeps only Time and Period.
  + IRC TCFs from CYCA are set automatically when a race is picked, on every boat still at
    1.000 (TCFs set by hand are kept), trying again every 10 minutes until the results list
    them, once per race. "Reset TCFs from CYCA" on Setup, CYCA sets them all, after a confirm.
