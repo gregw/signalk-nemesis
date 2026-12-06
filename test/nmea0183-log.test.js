@@ -156,3 +156,30 @@ test('playLog --no-tags serves the history as recorded, shifted to now', async (
     assert.notEqual(sent[1].split(',')[9], '041226', 'RMC date moved');
     assert.ok(sent[2].startsWith('!AIVDM'));
 });
+
+test('--real: the recorded times and fields, up to --at, all at once; not with --live or --no-tags', async () => {
+    assert.equal(parseArgs(['--real']).real, true);
+    assert.throws(() => parseArgs(['--real', '--live']), /not with --live/);
+    assert.throws(() => parseArgs(['--real', '--no-tags']), /tag blocks/);
+    const lines = [
+        {t: 1000, s: 'a'},
+        {t: 2000, s: 'b'},
+        {t: 3000, s: 'c'}
+    ];
+    assert.deepEqual(shiftLog(lines, {real: true}, 9e12), {shiftMs: 0, out: lines});
+    assert.deepEqual(shiftLog(lines, {real: true, at: 2000}, 9e12).out, lines.slice(0, 2));
+
+    const {rec, sent} = await play({real: true, at: undefined, port: 3});
+    assert.equal(sent.length, 3);
+    const tag = sent.map((l) => /^\\c:(\d{13})\*[0-9A-F]{2}\\(.*)$/.exec(l));
+    assert.deepEqual(
+        tag.map((m) => Number(m[1])),
+        [rec, rec + 1000, rec + 3000],
+        'the recorded times'
+    );
+    const rmc = '$GPRMC,000000,A,3250.9504,S,15212.2767,E,6.1,191.6,041226,12.7,E,A';
+    assert.equal(tag[1][2], `${rmc}*${checksum(rmc.slice(1))}`, 'RMC unchanged');
+    // The parser dates GGA and GLL from the tag time (nmea0183-signalk 3.22.2
+    // dist/lib/timestampFromTimeOfDay.js, hooks/GGA.js: tags.timestamp), so recorded
+    // dates are kept.
+});
