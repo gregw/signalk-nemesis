@@ -1194,7 +1194,10 @@ test('‹ and › either side of the time button step 10 minutes, on a phone and
         });
         assert.ok(r.back.right <= r.time.left && r.time.right <= r.fwd.left, `in order: ${JSON.stringify(r)}`);
         assert.ok(r.fwd.right <= r.vw && Math.abs(r.back.top - r.fwd.top) < 2, 'one row, inside the screen');
-        assert.ok(r.back.width >= 24 && r.back.height >= 24, 'big enough to tap');
+        assert.ok(
+            r.back.width >= 40 && r.back.height >= 32 && r.fwd.width >= 40,
+            `big enough for a finger: ${JSON.stringify(r)}`
+        );
         await noPageScroll(page);
         assert.equal(await page.isDisabled('#timeFwd'), true, 'live: nothing ahead');
         const viewT = () => page.evaluate(() => ND.model.viewT);
