@@ -161,7 +161,7 @@
                 return `<div class="brow trow2 ${r.b.isUs ? 'us' : ''} ${r.b.isUs || r.b.cur ? '' : 'gone'}${view.sel === r.b.id ? ' hi' : ''}" data-id="${DRAW.esc(r.b.id)}">
       <span class="sw" style="background:${r.b.color}"></span>
       <span class="tid" data-sel="${DRAW.esc(r.b.id)}" data-hit="1"><span class="bn ${r.b.isUs ? 'ref' : ''}">${DRAW.esc(r.b.name)}</span>${next(r.b)}</span>
-      <input class="tcfin" type="number" inputmode="decimal" step="0.001" min="0.3" max="3" value="${r.b.tcf.toFixed(3)}" data-id="${DRAW.esc(r.b.id)}" aria-label="TCF ${DRAW.esc(r.b.name)}">
+      <input class="tcfin" type="number" inputmode="decimal" step="0.001" min="0.3" max="3" value="${r.b.tcf.toFixed(3)}" data-id="${DRAW.esc(r.b.id)}" aria-label="TCF ${DRAW.esc(r.b.name)}"${ND.REVIEW ? ' disabled' : ''}>
       <span class="tn dtg">${dtg}</span>
       <span class="tn sa"><span class="sh" title="Should">${r.b.isUs ? '&ndash;' : fmt(r.should)}</span><span class="ac" title="Actual">${r.b.isUs ? '&ndash;' : fmt(r.actual)}</span></span>
       <div class="chart net">${chart}</div>

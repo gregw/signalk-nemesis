@@ -74,11 +74,85 @@
     };
 
     function renderData(view) {
+        if (!exporting) $('exportBtn').textContent = exportLabel();
         const any = !!view.snap && (view.snap.tcfUs !== 1 || view.snap.boats.some((b) => b.tcf !== 1));
         $('tcfClearAll').disabled = !any;
     }
 
+    // The settings a review page opens with (not the Setup tab's place, not the selection).
+    const EXPORT_PREFS = [
+        'tab',
+        'mode',
+        'up',
+        'upV', // the version of up's meanings: without it 'course' reads as an old COG
+        'periodMin',
+        'staleMin',
+        'show',
+        'sortBoats',
+        'sortTcf',
+        'boatsChart',
+        'boatsWide',
+        'base',
+        'ladder',
+        'courseLine'
+    ];
+    let exporting = false;
+
+    function exportLabel() {
+        const v = ND.view;
+        const st = v && v.snap && v.snap.start;
+        const t = ND.nowT();
+        const m = st ? Math.floor((t - st.t) / 60e3) : null;
+        const at = m != null && m >= 0 ? `+${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}` : 'now';
+        return `Export review page to ${ND.model.viewT == null ? 'now' : at}`;
+    }
+
+    /*
+     * GET /export as a file download. Fetched (not followed as a link) so the button can say
+     * it is working (reading the whole race from CYCA takes a while) and show refusals.
+     */
+    async function exportPage() {
+        if (exporting) return;
+        exporting = true;
+        const btn = $('exportBtn');
+        const msg = $('exportMsg');
+        btn.disabled = true;
+        msg.textContent = 'reading the race, this can take a minute';
+        try {
+            const prefs = Object.fromEntries(EXPORT_PREFS.map((k) => [k, ND.prefs[k]]));
+            if (['course', 'cyca', 'data'].includes(prefs.tab)) prefs.tab = 'boats';
+            const q = new URLSearchParams({prefs: JSON.stringify(prefs)});
+            if (ND.model.viewT != null) q.set('toT', String(Math.round(ND.model.viewT)));
+            const r = await fetch(ND.API + '/export?' + q, {cache: 'no-store'});
+            if (!r.ok) {
+                let why = 'HTTP ' + r.status;
+                try {
+                    why = (await r.json()).error || why;
+                } catch (e) {
+                    /* not JSON */
+                }
+                throw new Error(r.status === 401 || r.status === 403 ? 'login needed' : why);
+            }
+            const name = /filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '');
+            const blob = await r.blob();
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = name ? name[1] : 'nemesis-review.html';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(a.href), 60e3);
+            msg.textContent = `saved ${a.download} (${(blob.size / 1e6).toFixed(1)} MB)`;
+        } catch (e) {
+            msg.innerHTML = `<span class="err">Export failed: ${DRAW.esc(e.message)}</span>`;
+        } finally {
+            exporting = false;
+            btn.disabled = false;
+        }
+    }
+
     function initData() {
+        $('exportBtn').addEventListener('click', exportPage);
         $('tcfClearAll').addEventListener('click', async () => {
             if (!confirm('Set every TCF back to 1.000, ours too?')) return;
             try {

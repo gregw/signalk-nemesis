@@ -53,7 +53,7 @@ async function startDevServer({port = 0, hoursIn = 6, replay, config, resources,
         if (req.method === 'GET' && (url.pathname.startsWith('/plugins/') || url.pathname.startsWith('/signalk/'))) {
             return r.app
                 .call('GET', url.pathname, {query: Object.fromEntries(url.searchParams)})
-                .then((out) => send(res, out.status, out.body));
+                .then((out) => send(res, out.status, out.body, out.headers));
         }
         if (url.pathname.startsWith('/signalk-nemesis/')) {
             let rel = url.pathname.slice('/signalk-nemesis/'.length) || 'index.html';
@@ -105,9 +105,9 @@ function readBody(req, res, cb) {
     });
 }
 
-function send(res, status, body) {
+function send(res, status, body, headers = {}) {
     const json = typeof body !== 'string';
-    res.writeHead(status, {'Content-Type': json ? 'application/json' : 'text/plain'});
+    res.writeHead(status, {'content-type': json ? 'application/json' : 'text/plain', ...headers});
     res.end(json ? JSON.stringify(body) : body);
 }
 

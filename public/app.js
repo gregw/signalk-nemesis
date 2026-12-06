@@ -41,6 +41,10 @@ const ND = (() => {
 
     const $ = (id) => document.getElementById(id);
 
+    // An exported review page (static-source.js loaded with baked data): no live data, no
+    // Setup, its settings from the export and changes kept in memory only.
+    const REVIEW = !!window.ND_STATIC_SOURCE;
+
     const prefs = Object.assign(
         {
             tab: 'boats',
@@ -57,8 +61,9 @@ const ND = (() => {
             ladder: true, // Geo wind ladder
             courseLine: true // Geo course
         },
-        loadPrefs()
+        REVIEW ? window.ND_STATIC_SOURCE.data.prefs || {} : loadPrefs()
     );
+    if (REVIEW && ['course', 'cyca', 'data'].includes(prefs.tab)) prefs.tab = 'boats';
     // A stored Show value not offered (e.g. 'nemesi', the old misspelling) is ignored.
     if (!['nemeses', 'sailing', 'all', 'inrange', 'none'].includes(prefs.show)) prefs.show = 'nemeses';
     if (typeof prefs.ladder !== 'boolean') prefs.ladder = true;
@@ -103,6 +108,7 @@ const ND = (() => {
         }
     }
     function savePrefs() {
+        if (REVIEW) return; // a review page shares the browser's storage with others: keep out
         try {
             localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
         } catch (e) {
@@ -577,6 +583,11 @@ const ND = (() => {
 
     function renderConn() {
         const el = $('conn');
+        if (REVIEW) {
+            el.className = 'sub review';
+            el.textContent = 'review · ' + new Date(window.ND_STATIC_SOURCE.data.toT).toLocaleString([], REVIEW_FMT);
+            return;
+        }
         const age = lastOkAt ? Date.now() - lastOkAt : null;
         el.className = 'sub ' + (authNeeded || !lastOkAt ? 'bad' : failures ? 'warn' : 'ok');
         if (authNeeded) {
@@ -585,6 +596,8 @@ const ND = (() => {
         }
         el.textContent = !lastOkAt ? 'no data' : failures ? 'stale ' + UNITS.fmtAge(age) : 'live';
     }
+
+    const REVIEW_FMT = {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'};
 
     function fmtClock(t) {
         const d = new Date(t);
@@ -830,7 +843,20 @@ const ND = (() => {
         });
     }
 
+    // A review page: no Setup tab, "End" for the export time, read-only TCFs (tab-tcf.js).
+    function reviewMode() {
+        document.body.classList.add('review');
+        const gear = document.querySelector('#tabbar button[data-tab="setup"]');
+        if (gear) gear.remove();
+        $('liveBtn').textContent = 'End';
+        $('liveBtn').title = 'the export time';
+        const d = window.ND_STATIC_SOURCE.data;
+        const race = d.snapshot && d.snapshot.cyca && d.snapshot.cyca.listing && d.snapshot.cyca.listing.name;
+        document.title = 'Nemesis Delta review' + (race ? ': ' + race : '');
+    }
+
     function start() {
+        if (REVIEW) reviewMode();
         for (const bar of ['#tabbar', '#subbar'])
             document.querySelector(bar).addEventListener('click', (e) => {
                 const t = e.target.closest('button[data-tab]');
@@ -862,6 +888,7 @@ const ND = (() => {
 
     return {
         OWN_ID,
+        API,
         prefs,
         savePrefs,
         tabs,
@@ -893,6 +920,8 @@ const ND = (() => {
         get source() {
             return source;
         },
+        nowT,
+        REVIEW,
         get view() {
             return lastView;
         }
