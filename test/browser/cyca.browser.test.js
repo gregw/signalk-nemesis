@@ -103,6 +103,13 @@ test('pick the race, link from a suggestion, unlink, No AIS; state survives relo
     assert.equal(await row.evaluate((r) => r.classList.contains('attn')), false);
     await row.locator('button[data-act="noais"]').click();
     await row.locator('button.cand').first().waitFor();
+
+    // Load the whole race: every boat's track from the start, on request.
+    assert.equal(await page.textContent('#cycaLoadMsg'), '');
+    await page.click('#cycaLoad');
+    await page.locator('#cycaLoadMsg', {hasText: /^\d+ tracker fix(es)? loaded$/}).waitFor({timeout: 20000});
+    assert.equal(await page.locator('#cycaLoad').isDisabled(), false);
+    await shot(page, 'cyca-loaded');
     assert.deepEqual(errors, []);
     await ctx.close();
 });
