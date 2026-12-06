@@ -1,6 +1,6 @@
 {
     "name": "signalk-nemesis",
-    "version": "1.0.0-rc.0",
+    "version": "1.0.0-rc.1",
     "description": "Signal K plugin and webapp that tracks how nearby competitors (your nemesis boats) are sailing relative to you during a race, from AIS and the CYCA race tracker.",
     "main": "index.js",
     "repository": {
