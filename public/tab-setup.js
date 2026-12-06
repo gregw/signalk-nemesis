@@ -117,7 +117,7 @@
         msg.textContent = 'reading the race, this can take a minute';
         try {
             const prefs = Object.fromEntries(EXPORT_PREFS.map((k) => [k, ND.prefs[k]]));
-            if (['course', 'cyca', 'data', 'about'].includes(prefs.tab)) prefs.tab = 'boats';
+            prefs.tab = 'geo'; // a review page opens on the Chart: the whole course and our track
             const q = new URLSearchParams({prefs: JSON.stringify(prefs)});
             if (ND.model.viewT != null) q.set('toT', String(Math.round(ND.model.viewT)));
             const r = await fetch(ND.API + '/export?' + q, {cache: 'no-store'});

@@ -10,7 +10,8 @@
  + Review pages: Export on Setup, Data saves one HTML file (new `GET /export`) with the race
    from the start to the chosen time, our track and every boat's, the whole race read from
    CYCA when one is picked. It opens from the file with no network: time, Show, Up, the sorts
-   and nemeses can be changed there, nothing is saved, and Setup is not shown.
+   and nemeses can be changed there, nothing is saved, and Setup is not shown. It opens on the
+   Chart, framing the whole course and our whole track.
  + Setup, CYCA: "Load the whole race" reads every boat's tracker track from the race start,
    on request (the live poll reports only boats still racing), and shows how many fixes it
    added. A TCF box on each boat's row.

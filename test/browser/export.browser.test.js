@@ -13,6 +13,7 @@ const {chromium} = require('playwright');
 const {startDevServer} = require('../sim/dev-server');
 const {tmpdir} = require('../sim/tmpdir');
 const {recordedId} = require('../../lib/recorded-race');
+const {PUT_PATHS} = require('../../index');
 
 const POLL = 300;
 const SHOT_DIR = process.env.SHOT_DIR;
@@ -42,6 +43,11 @@ test.after(async () => {
 const shot = (page, name) => (SHOT_DIR ? page.screenshot({path: path.join(SHOT_DIR, name + '.png')}) : null);
 
 test('Setup, Data: Export saves one HTML file with these settings', async () => {
+    // A course well beyond the fleet (Tollgate's replay has none): the review page frames it.
+    const snap = (await srv.app.call('GET', '/signalk/v1/api/nemesis/snapshot')).body;
+    const A = {name: 'Start', lat: snap.own.lat, lon: snap.own.lon};
+    const B = {name: 'Far', lat: snap.own.lat - 0.4, lon: snap.own.lon - 0.3};
+    assert.equal((await srv.app.put(PUT_PATHS.setCourse, {marks: [A, B]})).status, 200);
     const ctx = await browser.newContext(TABLET);
     const page = await ctx.newPage();
     const errors = [];
@@ -87,10 +93,32 @@ test('the review page works from a file with no network: time, views, nemeses; n
     // The exported settings, no Setup.
     assert.equal(await page.inputValue('#showSel'), 'all');
     assert.equal(await page.inputValue('#upSel'), 'course');
-    assert.equal(await page.locator('#bhead [data-sort="vmg"] b').textContent(), 'VMG ▼');
     assert.equal(await page.locator('#tabbar button[data-tab="setup"]').count(), 0, 'no Setup');
     assert.equal(await page.locator('#liveBtn').textContent(), 'End');
+    // It opens on the Chart, framing the whole course and our whole track.
+    assert.equal(await page.locator('#tabbar button[data-tab="geo"].on').count(), 1, 'Chart tab');
+    await page.locator('#mapcontent polyline.full').first().waitFor({state: 'attached'});
+    await page.waitForTimeout(POLL * 2);
+    const framed = await page.evaluate(() => {
+        const m = document.getElementById('map').getBoundingClientRect();
+        const inside = (r) =>
+            r.left >= m.left - 1 && r.right <= m.right + 1 && r.top >= m.top - 1 && r.bottom <= m.bottom + 1;
+        const marks = [...document.querySelectorAll('#mapcontent text')].filter((t) =>
+            /^(Start|Far)$/.test(t.textContent)
+        );
+        const track = [...document.querySelectorAll('#mapcontent polyline.full')];
+        return {
+            marks: marks.length,
+            marksIn: marks.every((t) => inside(t.getBoundingClientRect())),
+            trackIn: track.length > 0 && track.every((l) => inside(l.getBoundingClientRect())),
+            follow: ND.tabs.geo.state().follow
+        };
+    });
+    assert.deepEqual(framed, {marks: 2, marksIn: true, trackIn: true, follow: false});
+    await shot(page, 'review-opens-on-chart');
+    await page.click('#tabbar button[data-tab="boats"]');
     await page.locator('#blist .brow[data-id]').nth(5).waitFor();
+    assert.equal(await page.locator('#bhead [data-sort="vmg"] b').textContent(), 'VMG ▼');
     const rows = await page.locator('#blist .brow[data-id]').count();
     assert.ok(rows > 15, `boats ${rows}`);
     await shot(page, 'review-boats');
@@ -130,7 +158,8 @@ test('the review page works from a file with no network: time, views, nemeses; n
     // Reloaded: back to the exported settings (nothing was stored).
     await page.reload();
     await page.locator('#conn', {hasText: /^review · /}).waitFor();
-    assert.equal(await page.locator('#bhead [data-sort="vmg"] b').textContent(), 'VMG ▼');
+    await page.click('#tabbar button[data-tab="boats"]');
+    await page.locator('#bhead [data-sort="vmg"] b', {hasText: 'VMG ▼'}).waitFor();
     assert.deepEqual(
         requests.filter((u) => !/tile|openstreetmap|openseamap/.test(u)),
         [],
