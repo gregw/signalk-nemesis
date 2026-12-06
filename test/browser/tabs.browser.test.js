@@ -602,6 +602,8 @@ test('TCF: tapping a Net chart hides TCF, DTF and Expected/Actual for wider char
             return {
                 w: r.width,
                 h: r.height,
+                name: row.querySelector('.tid').getBoundingClientRect().width,
+                head: document.querySelector('#tcfhead .th-name').getBoundingClientRect().width,
                 tcf: shown('.tcfin'),
                 dtf: shown('.tn.dtg'),
                 sa: shown('.tn.sa'),
@@ -620,10 +622,13 @@ test('TCF: tapping a Net chart hides TCF, DTF and Expected/Actual for wider char
     assert.ok(!b.tcf && !b.dtf && !b.sa && b.heads === 0, `columns hidden: ${JSON.stringify(b)}`);
     assert.ok(b.w > a.w * 1.7, `Net wide ${a.w} -> ${b.w}`);
     assert.ok(b.right <= b.vw + 0.5);
+    assert.ok(Math.abs(a.name - a.head) < 1 && a.name >= 60, `name column ${a.name}, heading ${a.head}`);
+    assert.equal(b.name, a.name, 'the name column keeps its width');
     await shot(page, 'phone-tcf-wide');
     await net();
     const c = await size();
     assert.ok(c.h > b.h * 1.8 && c.w > a.w * 1.7, `tall and still wide: ${b.h} -> ${c.h}`);
+    assert.equal(c.name, a.name, 'the name column keeps its width');
     await noPageScroll(page);
     await shot(page, 'phone-tcf-tall');
     await page.reload();
@@ -636,9 +641,26 @@ test('TCF: tapping a Net chart hides TCF, DTF and Expected/Actual for wider char
     assert.deepEqual(await size(), c);
     await net();
     const d = await size();
-    assert.ok(d.tcf && d.dtf && d.sa && Math.abs(d.h - a.h) < 1 && Math.abs(d.w - a.w) < 1, `back to normal: ${JSON.stringify([a, d])}`);
+    assert.ok(
+        d.tcf && d.dtf && d.sa && Math.abs(d.h - a.h) < 1 && Math.abs(d.w - a.w) < 1,
+        `back to normal: ${JSON.stringify([a, d])}`
+    );
     assert.deepEqual(errors, []);
     await ctx.close();
+    // A wide screen too: the name column never moves.
+    const t = await open(TABLET);
+    await tab(t.page, 'tcf');
+    await t.page.locator('#tcflist .brow:not(.us)').nth(2).waitFor();
+    const nameW = () =>
+        t.page.evaluate(() => document.querySelector('#tcflist .brow:not(.us) .tid').getBoundingClientRect().width);
+    const ws = [await nameW()];
+    for (let k = 0; k < 3; k++) {
+        await t.page.locator('#tcflist .brow:not(.us) .chart.net').first().click();
+        ws.push(await nameW());
+    }
+    assert.ok(ws.every((w) => w === ws[0]) && ws[0] > 200, `tablet name widths ${ws}`);
+    assert.deepEqual(t.errors, []);
+    await t.ctx.close();
 });
 
 test('a boat selected on one tab stays selected on the others', async () => {
