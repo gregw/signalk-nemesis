@@ -116,6 +116,7 @@
             if (r.ext[1] >= r.ext[0]) span = Math.max(span, r.ext[1] - r.ext[0]);
         }
         span = Math.max(span, 0.05);
+        if (ND.prefs.chartLimits !== false) span = Math.min(span, (DRAW.LEAD_NM_PER_H * view.periodMs) / 3600e3);
         const fmtNet = (v) => DRAW.signed(v, Math.abs(v) < 10 ? 1 : 0);
         const chipCls = (v) => (v > 0.05 ? 'pos' : v < -0.05 ? 'neg' : '');
 
@@ -149,7 +150,7 @@
         const scroll = list.scrollTop;
         list.innerHTML = rows
             .map((r) => {
-                const [lo, hi] = DRAW.centred(r.ext, span);
+                const [lo, hi] = DRAW.windowOf(r.series, r.ext, span);
                 const p = DRAW.latestPos(r.series, lo, hi, view.now, view.periodMs);
                 const chart = r.b.isUs
                     ? ''

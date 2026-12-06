@@ -24,6 +24,20 @@
 
     const fin = (v) => typeof v === 'number' && Number.isFinite(v);
 
+    /** Distance (m) from point m to the segment a-b (local flat approximation, fine over tens of nm). */
+    function segDist(m, a, b) {
+        const k = Math.cos((a.lat * Math.PI) / 180);
+        const x = (p) => (p.lon - a.lon) * k * 111195;
+        const y = (p) => (p.lat - a.lat) * 111195;
+        const bx = x(b);
+        const by = y(b);
+        const mx = x(m);
+        const my = y(m);
+        const l2 = bx * bx + by * by;
+        const f = l2 > 0 ? Math.max(0, Math.min(1, (mx * bx + my * by) / l2)) : 0;
+        return Math.hypot(mx - f * bx, my - f * by);
+    }
+
     // A leg is a boat's leg while its COG is within this of the leg's heading: wide enough
     // for beating (tacks some 45 to 60 degrees off) and current, narrow enough to tell an
     // out-and-back's outbound and return legs apart (about 170 degrees off).
@@ -32,8 +46,20 @@
     // The held next mark changes only where the boat could have reached it since its previous
     // report (at up to about 49 kn, plus a mile), or after disagreeing with it this long.
     const REACH_RATE_MS = 25;
+    // A mark this close to a boat's track between two reports may have been rounded.
+    const ROUND_M = 3 * 1852;
+    // Below this SOG a report's COG says nothing: it does not change the held mark.
+    const PICK_MIN_SOG_MS = 0.5;
     const REACH_SLACK_M = 1852;
-    const ESCAPE_MS = 5 * 60e3;
+    const ESCAPE_MS = 5 * 60e3; // while the held mark is only the first report's pick
+    // Once a later report has agreed with the held mark, disagreeing must last this long,
+    // over this many reports (a tracker boat's 20 minute tack is two or three fixes).
+    const ESCAPE_CONFIRMED_MS = 60 * 60e3;
+    const ESCAPE_CONFIRMED_N = 4;
+    // A series' first pick: the own pick most of its first reports (up to this many, within
+    // FIRST_MS) agree on, not the first report's alone (it may be a wobble).
+    const FIRST_N = 5;
+    const FIRST_MS = 30 * 60e3;
     // Holding the finish this close to its mark (from the leg before) counts as finished.
     const FINISH_M = 926;
 
@@ -67,9 +93,24 @@
     }
 
     /** A course target from marks [{lat, lon, name}] in course order, or null if none. */
-    function makeCourse(marks) {
+    /**
+     * opts.startT: the race start (epoch ms); before it every boat's next mark is the
+     * first mark of the course.
+     */
+    function makeCourse(marks, opts = {}) {
         const ms = (marks || []).filter((m) => m && fin(m.lat) && fin(m.lon));
         if (!ms.length) return null;
+        const startT = fin(opts.startT) ? opts.startT : null;
+        // Length of the leg from mark j to mark j + 1, and the course from the first mark to mark j.
+        const legLen = ms.map((m, j) => (j + 1 < ms.length ? G.distance(m, ms[j + 1]) : 0));
+        const cum = ms.map((m, j) => legLen.slice(0, j).reduce((a, b) => a + b, 0));
+        // Whether a boat at time t could be sailing to mark r: every mark before it rounded
+        // since the start, at REACH_RATE_MS (always, with no start or before it).
+        const plausible = (r, t) =>
+            startT === null ||
+            t <= startT ||
+            r === 0 ||
+            cum[r - 1] <= (REACH_RATE_MS * (t - startT)) / 1000 + REACH_SLACK_M;
         const after = new Array(ms.length).fill(0); // distance from mark k to the last mark
         for (let k = ms.length - 2; k >= 0; k--) after[k] = after[k + 1] + G.distance(ms[k], ms[k + 1]);
         // Heading of the leg ending at mark k; the first leg has none. A repeated mark
@@ -115,38 +156,82 @@
             return k;
         }
         const last = ms.length - 1;
-        const state = new WeakMap(); // report -> {k, disT, finished, penult} after pickSeries
+        const state = new WeakMap(); // report -> {k, disT, disN, disR, ok, finished, finT, penult} after pickSeries
         /*
          * One step of the durable pick (decided 2026-12-06): report s after prev, whose state
-         * is st. The held mark k changes only where the boat could have reached it since prev
-         * (within REACH_RATE_MS x the gap + REACH_SLACK_M of it at prev: a rounding, or a long
-         * gap), or after its own picks have disagreed with k for ESCAPE_MS (a wrong first
-         * pick does not stick). The finish is never left once reached after holding the mark
-         * before it.
+         * is st. The held mark k changes, in course order, only as far as the boat could have
+         * sailed since prev (REACH_RATE_MS x the gap + REACH_SLACK_M): forward to its own pick
+         * r if it could have rounded k and every mark before r, back one mark only near that
+         * mark. Else only after its own picks have disagreed long enough (ESCAPE_MS while k is
+         * a first pick no later report has agreed with; ESCAPE_CONFIRMED_MS over
+         * ESCAPE_CONFIRMED_N reports after). Before the start, the first mark. The finish is
+         * never left once reached after holding the mark before it.
          */
-        function step(st, prev, s) {
+        /*
+         * Whether the boat could have rounded marks k..r-1 (forward) or back round r = k - 1
+         * between prev and s: each within ROUND_M of its track from prev to s (marks are
+         * rounded wide, and fixes can be 10 minutes apart), or, over a long gap, by a path
+         * prev -> the marks -> s no longer than REACH_RATE_MS x the gap + REACH_SLACK_M.
+         */
+        function canSwitch(prev, s, k, r) {
+            if (r < k && r !== k - 1) return false;
+            const lo = r > k ? k : r;
+            const hi = r > k ? r - 1 : r;
+            let near = true;
+            for (let j = lo; j <= hi && near; j++) near = segDist(ms[j], prev, s) <= ROUND_M;
+            if (near) return true;
+            const avail = (REACH_RATE_MS * Math.max(0, s.t - prev.t)) / 1000 + REACH_SLACK_M;
+            let d = G.distance(prev, ms[lo]);
+            for (let j = lo; j < hi && d <= avail; j++) d += legLen[j];
+            return d + G.distance(ms[hi], s) <= avail;
+        }
+        function step(st, prev, s, first, seeded = false) {
             const r = rawMark(s);
-            if (!st) return {k: r, disT: null, finished: false, finT: null, penult: r === last - 1};
-            let {k, disT, finished, finT, penult} = st;
+            if (startT !== null && s.t < startT)
+                return {k: 0, disT: null, disN: 0, ok: true, finished: false, finT: null, penult: last === 1};
+            if (!st) {
+                const k = first ?? (plausible(r, s.t) ? r : 0);
+                // A seed from the plugin's walk of the whole track is as good as confirmed.
+                return {k, disT: null, disN: 0, ok: seeded, finished: false, finT: null, penult: k === last - 1};
+            }
+            let {k, disT, disN, disR, ok, finished, finT, penult} = st;
+            const slow = !(fin(s.sogMs) && s.sogMs >= PICK_MIN_SOG_MS);
             if (finished) k = last;
-            else if (r === k) disT = null;
-            else {
-                const reach =
-                    G.distance(prev, ms[k]) <= (REACH_RATE_MS * Math.max(0, s.t - prev.t)) / 1000 + REACH_SLACK_M;
-                if (reach && k === last && penult) {
+            else if (slow) {
+                // Nothing to go on (becalmed, COG wandering): keep k.
+            } else if (r === k) {
+                disT = null;
+                disN = 0;
+                ok = true;
+            } else {
+                if (k === last && penult && canSwitch(prev, s, last, last + 1)) {
                     // Over the line between prev and s: the time by distance to the finish mark.
                     finished = true;
                     const da = G.distance(prev, ms[last]);
                     const db = G.distance(s, ms[last]);
                     finT = Math.round(prev.t + ((s.t - prev.t) * da) / Math.max(1, da + db));
-                } else if (reach) {
+                } else if (canSwitch(prev, s, k, r)) {
                     k = r;
                     disT = null;
+                    disN = 0;
+                    ok = true;
                 } else {
-                    if (disT === null) disT = s.t;
-                    if (s.t - disT >= ESCAPE_MS) {
+                    // Disagreeing: counted while the reports agree on one other mark.
+                    if (disT === null || disR !== r) {
+                        disT = s.t;
+                        disN = 0;
+                        disR = r;
+                    }
+                    disN++;
+                    const escape =
+                        plausible(r, s.t) &&
+                        (ok
+                            ? s.t - disT >= ESCAPE_CONFIRMED_MS && disN >= ESCAPE_CONFIRMED_N
+                            : s.t - disT >= ESCAPE_MS);
+                    if (escape) {
                         k = r;
                         disT = null;
+                        disN = 0;
                     }
                 }
             }
@@ -161,7 +246,19 @@
                     finT = s.t + (v ? Math.min(600e3, (d / v) * 1000) : 0);
                 }
             }
-            return {k, disT, finished, finT, penult};
+            return {k, disT, disN, disR, ok, finished, finT, penult};
+        }
+        /** The own pick most of a series' first reports agree on (ties: the earliest). */
+        function firstPick(series) {
+            const n = new Map();
+            let best = null;
+            for (let i = 0; i < series.length && i < FIRST_N && series[i].t - series[0].t <= FIRST_MS; i++) {
+                const r = rawMark(series[i]);
+                if (!plausible(r, series[i].t) || !(series[i].sogMs >= PICK_MIN_SOG_MS)) continue;
+                n.set(r, (n.get(r) || 0) + 1);
+                if (best === null || n.get(r) > n.get(best)) best = r;
+            }
+            return best;
         }
         return {
             isCourse: true,
@@ -172,6 +269,11 @@
             mark(p) {
                 const st = state.get(p);
                 return st ? st.k : rawMark(p);
+            },
+            /** The held mark of report p if a series walk decided it, else null. */
+            held(p) {
+                const st = state.get(p);
+                return st ? st.k : null;
             },
             /** Whether the boat had finished at report p (pickSeries / pickAfter / setFinished). */
             finished(p) {
@@ -205,8 +307,13 @@
             pickSeries(series) {
                 let st = null;
                 let prev = null;
+                // The plugin's held mark for the first report (from its whole track), else
+                // the pick most of the first reports agree on.
+                const mk = series.length ? series[0].mk : undefined;
+                const seeded = Number.isInteger(mk) && mk >= 0 && mk <= last;
+                const first = seeded ? mk : series.length ? firstPick(series) : null;
                 for (const s of series) {
-                    st = step(st, prev, s);
+                    st = step(st, prev, s, first, seeded);
                     state.set(s, st);
                     prev = s;
                 }

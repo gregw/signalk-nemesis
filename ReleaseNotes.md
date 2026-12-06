@@ -39,9 +39,11 @@
  + Boats: the Sort menu is gone; tap a heading to sort. Boat steps through name, SOG, COG
    and range, then each reversed; VMG and Lead sort by that column. A triangle marks the
    sort. Each other boat's row shows its range.
- + Course: a boat's next mark changes only where it could have reached the mark it held
-   (a rounding, or a long gap), or after 5 minutes of disagreeing; the finish is not left
-   once reached. A wobbly COG no longer flips a boat to a mark far back along the course,
+ + Course: a boat's next mark is held: it moves on where its track passes within 3 nm of
+   the mark (or after a long gap), otherwise only after an hour of the boat sailing for
+   another (5 minutes for a first pick nothing has confirmed yet). Before the start it is
+   the first mark. The plugin tells the webapp each report's mark from the whole track, so
+   the start of a period's window no longer guesses. The finish is not left once reached. A wobbly COG no longer flips a boat to a mark far back along the course,
    spiking Lead and its chart scale, and sailing on past the finish no longer counts the
    whole course again.
  + Finishes: each boat's finish time, and ours, is recorded (the CYCA results' official time
@@ -58,6 +60,9 @@
    Net, the handicap standing, is the default. The explanation lines at the top are gone.
  + Boats: tap a strip chart to show its column full width, again for rows twice as tall,
    again to go back.
+ + Limit chart ranges (Setup, Data, on by default): Lead and TCF Net charts at most 5 nm high
+   per hour of period, VMG and SOG at most 10 kn, centred on the latest value when the data
+   spans more.
  + TCF: Expected (formerly Should) above Actual in one cell (its heading sorts by Expected,
    then Actual), and each boat's next mark of the course under its name.
  + A selected boat stays selected across tabs, and when the top bar or a heading is used.

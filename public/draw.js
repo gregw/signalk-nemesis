@@ -170,6 +170,24 @@ const DRAW = (() => {
         return [a, z];
     }
 
+    // Chart range limits (Setup, Data: Limit chart ranges): a lead or TCF Net chart at most
+    // this many nm high per hour of period; a VMG or SOG chart at most this many kn.
+    const LEAD_NM_PER_H = 5;
+    const SPEED_SPAN_KN = 10;
+
+    /**
+     * A chart window of height span for series pts with extent mm: centred on the extent
+     * when it fits, else (a capped column) centred on the latest value, so now stays in view.
+     */
+    function windowOf(pts, mm, span) {
+        if (!(mm[1] >= mm[0]) || mm[1] - mm[0] <= span) return centred(mm, span);
+        for (let i = pts.length - 1; i >= 0; i--) {
+            const v = pts[i].v;
+            if (v != null && Number.isFinite(v)) return [v - span / 2, v + span / 2];
+        }
+        return centred(mm, span);
+    }
+
     /** A window of the given height centred on a series' extent. */
     function centred(mm, span) {
         if (!(mm[1] >= mm[0])) return [-span / 2, span / 2];
@@ -184,6 +202,7 @@ const DRAW = (() => {
      */
     function chip(p, fmt, cls = '') {
         if (!p) return '';
+        p = {...p, yf: Math.max(0, Math.min(1, p.yf))};
         const ty = p.yf < 0.45 ? '4px' : 'calc(-100% - 3px)';
         return `<span class="cv ${cls}" style="right:2px;top:${(p.yf * 100).toFixed(1)}%;transform:translateY(${ty})">${fmt(p.v)}</span>`;
     }
@@ -220,6 +239,9 @@ const DRAW = (() => {
         latestPos,
         extent,
         centred,
+        windowOf,
+        LEAD_NM_PER_H,
+        SPEED_SPAN_KN,
         chip,
         fmtSpan,
         esc,
