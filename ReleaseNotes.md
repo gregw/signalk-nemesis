@@ -34,6 +34,10 @@
    (Up's choices read "↑ Course" and so on), two lines on a phone and one on a wide screen.
  + Up is kept per tab: Boats, Vectors and Chart each remember their own. It is disabled on
    TCF and Setup, which do not use it. Review pages keep each tab's Up.
+ + TCF: after a finish, Expected is what the boat still racing can sail in the time it has
+   left to be level on corrected time, so Net no longer drifts while Actual shrinks; with
+   both finished, Net is the result. The name column keeps one width as the chart layout
+   cycles.
  + Review page: opens at the race start; End goes to the export time.
  + Review page: our VMG chart is drawn with Show = Nemeses (our state at each shown boat's
    report times was missing, leaving one point).

@@ -484,6 +484,86 @@ test('TCF row: Should from elapsed time and the smoothed VMG at their report tim
     assert.equal(row({s: null}).net, null);
 });
 
+test('TCF row after a finish: the racer has a time left to be level; Net flat while it holds its VMG (worked values)', () => {
+    const H = 3600e3;
+    const S = {lat: 0, lon: 0, name: 'S'};
+    const F = {lat: north(30), lon: 0, name: 'F'};
+    // A boat sailing north at 6 kn from 30 - d0 nm at time 0 (minute samples from t0 to t1),
+    // stopped at F after it gets there.
+    const sail = (behindNm, t0, t1) => {
+        const r = [];
+        for (let t = t0; t <= t1; t += 60e3) {
+            const nmGone = (6 * t) / H - behindNm;
+            r.push(nmGone >= 30 ? at(t, F.lat, 0, 0, 0) : at(t, north(nmGone), 0, 0, 6));
+        }
+        return r;
+    };
+    // We finish at 5 h (30 nm at 6 kn); they are 3.2 nm behind, 2 nm to go at 5.2 h.
+    const c = D.makeCourse([S, F], {startT: 0});
+    const us = sail(0, 4.5 * H, 6 * H);
+    const them = sail(3.2, 4.5 * H, 6 * H);
+    c.pickSeries(us);
+    c.pickSeries(them);
+    c.setFinished(us, 5 * H);
+    const theirFin = ((30 + 3.2) / 6) * H;
+    c.setFinished(them, theirFin);
+    const row = (t, o = {}) => {
+        const k = them.findIndex((r) => r.t === t);
+        return D.tcfRow({
+            s: them[k],
+            u: us[us.findIndex((r) => r.t === t)],
+            series: them,
+            usSeries: us,
+            frame: 'course',
+            wp: c,
+            startT: 0,
+            tcfUs: 1,
+            tcfBoat: 0.9,
+            vmgMs: 600e3,
+            maxGapMs: 1800e3,
+            ...o
+        });
+    };
+    // Level if they finish by 5 / 0.9 h: at 5.2 h, 0.356 h left at 6 kn is 2.133 nm; they have 2.
+    let r = row(5.2 * H);
+    near(r.actual / NM, -2, 0.01, 'Actual: their DTF behind');
+    near(r.should / NM, -6 * (5 / 0.9 - 5.2), 0.01, 'Should: what they sail in the time left');
+    near(r.net / NM, 6 * (5 / 0.9 - 5.2) - 2, 0.02, 'Net: + they beat us');
+    const net0 = r.net;
+    r = row(5.4 * H);
+    near(r.net, net0, 0.02 * NM, 'flat while they hold 6 kn');
+    // Both finished: the result, at their VMG.
+    r = row(5.9 * H);
+    assert.equal(r.actual, null, 'no lead between two finished boats');
+    near(r.net, net0, 0.02 * NM, 'the result: as it was');
+    near(r.net / NM, 6 * (5 / 0.9 - theirFin / H), 0.01, 'their margin at their finish');
+
+    // The other way round: they finished first, we are racing.
+    const c2 = D.makeCourse([S, F], {startT: 0});
+    const us2 = sail(3.2, 4.5 * H, 6 * H);
+    const them2 = sail(0, 4.5 * H, 6 * H);
+    c2.pickSeries(us2);
+    c2.pickSeries(them2);
+    c2.setFinished(them2, 5 * H);
+    const k2 = them2.findIndex((x) => x.t === 5.2 * H);
+    const r2 = D.tcfRow({
+        s: them2[k2],
+        u: us2[k2],
+        series: them2,
+        usSeries: us2,
+        frame: 'course',
+        wp: c2,
+        startT: 0,
+        tcfUs: 0.9,
+        tcfBoat: 1,
+        vmgMs: 600e3,
+        maxGapMs: 1800e3
+    });
+    near(r2.actual / NM, 2, 0.01, 'Actual: our DTF');
+    near(r2.should / NM, 6 * (5 / 0.9 - 5.2), 0.01, 'Should: what we sail in our time left');
+    near(r2.net / NM, 2 - 6 * (5 / 0.9 - 5.2), 0.02, 'Net: - we beat them');
+});
+
 test('stateAt and indexAtOrBefore', () => {
     const s = [{t: 10}, {t: 20}, {t: 30}];
     assert.equal(D.indexAtOrBefore(s, 5), -1);
