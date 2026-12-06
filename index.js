@@ -33,6 +33,7 @@ const {buildSnapshot, buildTracks, OWN_ID} = require('./lib/snapshot');
 const {fetchTcfs} = require('./lib/cyca-handicap');
 const {AutoTcfs} = require('./lib/cyca-auto-tcf');
 const exporter = require('./lib/export');
+const VERSION = require('./package.json').version;
 const {StartTime, RacerStartAdapter} = require('./lib/start-time');
 const {Journal} = require('./lib/journal');
 const {CycaState} = require('./lib/cyca-state');
@@ -865,6 +866,7 @@ module.exports = function (app, deps = {}) {
         // Our vessel name, so the webapp can show it in place of "Us".
         snap.ownName = selfName(app);
         snap.course = resolveCourse(s.course.marks, s.waypoints.waypoints());
+        snap.version = VERSION;
         return snap;
     }
 

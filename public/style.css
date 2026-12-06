@@ -119,6 +119,17 @@ button {
 .sub.review {
     color: var(--accent);
 }
+/* Setup, About. */
+ul.about {
+    margin: 10px 0;
+    padding-left: 22px;
+    line-height: 1.8;
+}
+.about-note {
+    margin: 0 0 0 4px;
+    color: var(--steel);
+    font-size: 0.85em;
+}
 .brand .help {
     display: inline-flex;
     align-items: center;

@@ -60,7 +60,7 @@ async function open(device, show = 'all') {
 }
 
 async function tab(page, name) {
-    if (['course', 'cyca', 'data'].includes(name)) {
+    if (['course', 'cyca', 'data', 'about'].includes(name)) {
         await page.click('#tabbar button[data-tab="setup"]');
         await page.click(`#subbar button[data-tab="${name}"]`);
     } else await page.click(`#tabbar button[data-tab="${name}"]`);
@@ -209,6 +209,23 @@ test('start time: Now sets the override, Clear goes back to signalk-racer', asyn
     await page.click('#startClear');
     await page.locator('#startVal', {hasText: 'signalk-racer'}).waitFor();
     assert.equal((await snapshot()).start.src, 'racer');
+    await ctx.close();
+});
+
+test('Setup, About: the links and the plugin version', async () => {
+    const {ctx, page, errors} = await open(PHONE);
+    await tab(page, 'about');
+    const version = require('../../package.json').version;
+    await page.locator('#aboutVer', {hasText: `signalk-nemesis ${version}`}).waitFor();
+    const links = await page.$$eval('#pane-about a', (as) => as.map((a) => [a.textContent.trim(), a.href, a.target]));
+    assert.deepEqual(links, [
+        ['Wiki', 'https://github.com/gregw/signalk-nemesis/wiki', '_blank'],
+        ['GitHub', 'https://github.com/gregw/signalk-nemesis', '_blank'],
+        ['npm', 'https://www.npmjs.com/package/signalk-nemesis', '_blank'],
+        ['Signal K', 'https://signalk.org/', '_blank']
+    ]);
+    await shot(page, 'phone-about');
+    assert.deepEqual(errors, []);
     await ctx.close();
 });
 
