@@ -62,6 +62,53 @@ async function rungs(page) {
     );
 }
 
+/** The wind arrows in a container: each one's direction on screen (unit, y down) and centre. */
+async function arrows(page, sel) {
+    return page.$$eval(`${sel} path.windarrow`, (ps) =>
+        ps.map((p) => {
+            const n = p
+                .getAttribute('d')
+                .match(/-?[\d.]+/g)
+                .map(Number);
+            const [bx, by, hx, hy] = n;
+            const l = Math.hypot(hx - bx, hy - by);
+            return {ux: (hx - bx) / l, uy: (hy - by) / l, x: bx, y: by};
+        })
+    );
+}
+
+test('Wind arrows on the central rung point toward the wind: up with Up = Upwind, down with Downwind; Chart and Vectors', async () => {
+    for (const [up, uy] of [
+        ['upwind', -1],
+        ['downwind', 1]
+    ]) {
+        const {ctx, page, errors} = await open(srv, {tab: 'geo', up, velWind: true});
+        await page.waitForTimeout(POLL * 3);
+        let as = await arrows(page, '#maprings');
+        assert.equal(as.length, 3, `three on the Chart, ${up}`);
+        for (const a of as) assert.ok(Math.abs(a.uy - uy) < 0.01, `Chart ${up}: ${JSON.stringify(a)}`);
+        await page.click('#tabbar button[data-tab="vectors"]');
+        await page.selectOption('#upSel', up);
+        await page.waitForTimeout(POLL * 2);
+        as = await arrows(page, '#polar .ladder');
+        assert.equal(as.length, 3, `three on Vectors, ${up}`);
+        for (const a of as) assert.ok(Math.abs(a.uy - uy) < 0.01, `Vectors ${up}: ${JSON.stringify(a)}`);
+        await shot(page, `phone-vectors-arrows-${up}`);
+        // North up: along the wind's bearing, toward it.
+        await page.selectOption('#upSel', 'north');
+        await page.waitForTimeout(POLL * 2);
+        const twd = await page.evaluate(() => ND.view.twd);
+        for (const a of await arrows(page, '#polar .ladder')) {
+            assert.ok(
+                Math.abs(a.ux - Math.sin(twd)) < 0.01 && Math.abs(a.uy + Math.cos(twd)) < 0.01,
+                JSON.stringify(a)
+            );
+        }
+        assert.deepEqual(errors, []);
+        await ctx.close();
+    }
+});
+
 test('Upwind: Boats labels, and Geo turned with a ladder of about 12 whole-step rungs', async () => {
     const {ctx, page, errors} = await open(srv, {tab: 'boats', up: 'upwind'});
     const head = await page.locator('#bhead').textContent();

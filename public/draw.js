@@ -219,6 +219,31 @@ const DRAW = (() => {
         );
     }
 
+    /*
+     * Arrows on a wind ladder's central rung, (x1, y1) to (x2, y2) on screen, pointing
+     * toward the wind along unit (ux, uy) (decided 2026-12-07): three, at a fifth, half and
+     * four fifths along, so upwind reads at a glance whichever way the ladder lies. Paths,
+     * not lines, so they are not taken for rungs.
+     */
+    function windArrows(x1, y1, x2, y2, ux, uy, color = '#4f7fb3') {
+        const L = 16;
+        const hw = 4;
+        let out = '';
+        for (const f of [0.2, 0.5, 0.8]) {
+            const bx = x1 + (x2 - x1) * f;
+            const by = y1 + (y2 - y1) * f;
+            const tx = bx + ux * L;
+            const ty = by + uy * L;
+            const hx = tx - ux * 6;
+            const hy = ty - uy * 6;
+            const p = (x, y) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+            out +=
+                `<path class="windarrow" d="M${p(bx, by)}L${p(hx, hy)}M${p(tx, ty)}L${p(hx - uy * hw, hy + ux * hw)}L${p(hx + uy * hw, hy - ux * hw)}Z" ` +
+                `fill="${color}" stroke="${color}" stroke-width="1.6" stroke-linejoin="round"/>`;
+        }
+        return out;
+    }
+
     /** Signed number with a real minus sign, or an en dash when missing. */
     function signed(v, digits) {
         if (v == null || !Number.isFinite(v)) return '&ndash;';
@@ -227,6 +252,7 @@ const DRAW = (() => {
     }
 
     return {
+        windArrows,
         US_COLOR,
         colorFor,
         boatIcon,
