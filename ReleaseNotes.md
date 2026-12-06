@@ -64,6 +64,7 @@
    again to go back.
  + Chart: the basemap is a selector, and the Course, Wind and TCF boxes are in a View popup,
    with two new ones: COG indicator (the SOG/COG lines) and Names (boat names on the chart).
+   ‹ and › beside Fit step the time 10 minutes, as in the time popup.
  + Limit chart ranges (Setup, Data, on by default): Lead and TCF Net charts at most 5 nm high
    per hour of period, VMG and SOG at most 10 kn, centred on the latest value when the data
    spans more.

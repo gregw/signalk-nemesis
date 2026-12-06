@@ -739,6 +739,7 @@ const ND = (() => {
         if (document.activeElement !== sl)
             sl.value = String(M.viewT == null ? mins : Math.round((M.viewT - oldest) / 60e3));
         $('liveBtn').classList.toggle('on', M.viewT == null);
+        $('mapFwd').disabled = M.viewT == null; // live: nothing ahead
     }
 
     /* ---------- selection and the details popup ---------- */
@@ -950,8 +951,13 @@ const ND = (() => {
             }
             pollSoon();
         });
-        $('backBtn').addEventListener('click', () => setViewT(nowT() - STEP_MS));
-        $('fwdBtn').addEventListener('click', () => (M.viewT == null ? null : setViewT(M.viewT + STEP_MS)));
+        const back = () => setViewT(nowT() - STEP_MS);
+        const fwd = () => (M.viewT == null ? null : setViewT(M.viewT + STEP_MS));
+        $('backBtn').addEventListener('click', back);
+        $('fwdBtn').addEventListener('click', fwd);
+        // The Chart's shortcuts to the same steps.
+        $('mapBack').addEventListener('click', back);
+        $('mapFwd').addEventListener('click', fwd);
 
         const ps = $('periodSlider');
         ps.value = String(prefs.periodMin);
