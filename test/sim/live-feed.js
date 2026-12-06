@@ -47,8 +47,8 @@
  * arrival and the history would otherwise all land at about now. --no-tags sends the
  * sentences as recorded: then only the live part has the boat's timing.
  *
- * --start <time> is the race's recorded start: the replayed start to set on the TCF tab
- * is printed, as for a recorded race (Cabbage Tree 2026: 2026-12-04T17:05+11:00).
+ * --start <time> is the race's recorded start: the start to set on Setup, Course (moved with
+ * the log; as recorded with --real) is printed (Cabbage Tree 2026: 2026-12-04T17:05+11:00).
  *
  *   node test/sim/live-feed.js --log0183 <file or folder> [--at <time> | --hours 6]
  *       [--start <time>] [--live] [--tcp-port 10111] [--no-tags]
@@ -241,12 +241,15 @@ async function playLog(args) {
     console.log(`log: ${local(lines[0].t)} to ${local(lines.at(-1).t)}, ${lines.length} sentences`);
     if (args.real) {
         console.log(`at the recorded times, up to ${local(out.length ? out.at(-1).t : lines[0].t)}`);
-        if (args.start != null) console.log(`race start to set: ${new Date(args.start).toISOString()}`);
     } else console.log(`recorded ${local(Date.now() - shiftMs)} is now`);
-    if (args.start != null && !args.real) {
-        const h = Math.round((Date.now() - shiftMs - args.start) / 360e3) / 10;
-        console.log(startLine(args.start + shiftMs, h));
-    }
+    // The start to set: the log cannot tell, so only from --start (moved with the log).
+    if (args.start != null) {
+        const startT = args.start + shiftMs;
+        console.log(startLine(startT, Math.round((Date.now() - startT) / 360e3) / 10));
+    } else
+        console.log(
+            'race start: not known from a log; give its recorded start with --start (e.g. --start 2026-12-04T17:05+11:00) to be told the time to set on Setup, Course'
+        );
 
     const clients = new Set();
     const server = net.createServer();
@@ -299,7 +302,7 @@ function writeAtomic(file, text) {
     fs.renameSync(tmp, file);
 }
 
-/** The replayed start, for the TCF tab: in local time to the second, and as UTC. */
+/** The replayed start, for Setup, Course: in local time to the second, and as UTC. */
 function startLine(startT, hours) {
     const local = new Date(startT).toLocaleString('en-AU', {
         weekday: 'short',
@@ -311,7 +314,7 @@ function startLine(startT, hours) {
         hour12: false,
         timeZoneName: 'short'
     });
-    return `race start (${hours} h ago, for the TCF tab): ${local} (${new Date(startT).toISOString()})`;
+    return `race start to set on Setup, Course (${hours} h ago): ${local} (${new Date(startT).toISOString()})`;
 }
 
 /** Our own state: position, COG and SOG, and the heading where the recording has one. */
