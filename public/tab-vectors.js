@@ -4,7 +4,8 @@
  * Vectors tab (wiki section 3.7): each boat's velocity with Up at the top, the origin
  * zero velocity (Relative, with us at the origin, went with the Mode menu, 2026-12-06). Comet tails join successive reports, tapering with
  * the age of each segment's endpoints. The selected boat's true velocity vectors are
- * drawn as dashed shafts. Auto-fit: origin plus all shown boats and tails, 10% margin.
+ * drawn as dashed shafts, and with another boat selected only it and we are drawn, ours at
+ * its report times. Auto-fit: origin plus all shown boats and tails, 10% margin.
  *
  * Rendered content has pointer-events: none; taps hit-test in code against the
  * positions drawn (prototype lesson: never make re-rendered children gesture targets).
@@ -15,6 +16,7 @@
     const OWN_STEP_MS = 120e3; // our own track is dense; one hull per 2 min is plenty
     let hits = []; // [{id, t, x, y, newest}] in svg coordinates
     let size = {w: 400, h: 400};
+    let drawn = []; // [{id, ts}] the boats drawn and their point times, for browser tests
 
     const kn = (p) => p && {x: UNITS.kn(p.x), y: UNITS.kn(p.y)};
 
@@ -41,6 +43,21 @@
         return out;
     }
 
+    /*
+     * Our points at the selected boat's report times (decided 2026-12-06): our state at each
+     * (view.usAt, as its lead uses), so the two sets of hulls compare like for like. Ours is
+     * newest where its is.
+     */
+    function usAtPoints(sel, view) {
+        const out = [];
+        for (const q of sel) {
+            const u = view.usAt(q.t);
+            const p = u && kn(DERIVE.vectorPoint(u, null, 'abs', view.upRad));
+            if (p) out.push({t: q.t, p, newest: !!q.newest});
+        }
+        return out;
+    }
+
     function render(view) {
         const el = $('polar');
         let BW = el.clientWidth;
@@ -64,11 +81,17 @@
         const draw = [];
         let anyTracker = false;
         const XY = [[0, 0]]; // the origin is always in view
+        drawn = [];
+        // Another boat selected: just it and us, ours only at its report times.
+        const selB = view.sel && view.sel !== ND.OWN_ID ? view.visible.find((b) => b.id === view.sel) : null;
+        const selProj = selB ? pointsFor(selB, view) : null;
         for (const b of view.visible) {
-            const proj = pointsFor(b, view);
+            if (selB && b !== selB && !b.isUs) continue;
+            const proj = selB && b.isUs ? usAtPoints(selProj, view) : b === selB ? selProj : pointsFor(b, view);
             if (!proj.length) continue;
             for (const q of proj) XY.push([q.p.x, q.p.y]);
             draw.push({b, proj});
+            drawn.push({id: b.id, ts: proj.map((q) => q.t)});
         }
 
         const CX = BW / 2;
@@ -231,5 +254,5 @@
         });
     }
 
-    ND.tabs.vectors = {init, render, hitTest: (x, y) => hitTest(x, y)};
+    ND.tabs.vectors = {init, render, hitTest: (x, y) => hitTest(x, y), drawn: () => drawn};
 })();

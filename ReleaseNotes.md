@@ -62,6 +62,7 @@
    Net, the handicap standing, is the default. The explanation lines at the top are gone.
  + Boats: tap a strip chart to show its column full width, again for rows twice as tall,
    again to go back.
+ + Vectors: with another boat selected, only it and we are drawn, ours at its report times.
  + Chart: the basemap is a selector, and the Course, Wind and TCF boxes are in a View popup,
    with two new ones: COG indicator (the SOG/COG lines) and Names (boat names on the chart).
    ‹ and › beside Fit step the time 10 minutes, as in the time popup.
