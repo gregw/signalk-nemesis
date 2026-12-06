@@ -844,13 +844,15 @@
      * Distance sailed since the start (m), walked report by report in time order (decided
      * 2026-12-07), by the plugin (lib/finishes.js) and a review page (static-source.js)
      * alike. w: the walk so far ({} to begin), updated; returns r's distance, or null with
-     * no start. Legs join counted points at least SAILED_STEP_MS apart, so GPS jitter at 1 s
-     * does not add up; a point between them gets the distance so far plus its straight line
+     * no start. Legs join counted points at least SAILED_STEP_MS (9 minutes) apart: the
+     * route's strategic choices, not every tack on a knock, gust or lift, and every boat
+     * measured alike, an AIS boat as a tracker boat seen every 10 minutes (decided
+     * 2026-12-07). A point between them gets the distance so far plus its straight line
      * from the last counted point. Before the start 0; the leg across the start counts only
-     * its share after the start. Sparse fixes (a tracker every 10 minutes, a boat out of
-     * AIS range) cut the corners between them, so they read short.
+     * its share after the start. A boat with no fix for longer (out of AIS range, no
+     * tracker) reads short over the gap.
      */
-    const SAILED_STEP_MS = 30e3;
+    const SAILED_STEP_MS = 9 * 60e3;
     function sailedStep(w, r, startT, stepMs = SAILED_STEP_MS) {
         if (!fin(startT)) return null;
         if (!r || !fin(r.t) || !fin(r.lat) || !fin(r.lon)) return fin(w.sd) ? w.sd : null;

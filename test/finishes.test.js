@@ -95,11 +95,15 @@ test('the distance sailed of each walked report, with or without a course; none 
     assert.equal(f.sailedOf(rs[1]), null, 'no start');
     f.setCourse([], 0); // a start, no course: walked all the same
     f.update('b', rs);
-    let want = 0;
-    rs.forEach((r, i) => {
-        if (i) want += geo.distance(rs[i - 1], r);
-        assert.ok(Math.abs(f.sailedOf(r) - want) < 1e-6, `report ${i}: ${f.sailedOf(r)} vs ${want}`);
-    });
+    // Legs between reports at least 9 minutes apart (0, 10, 200, 215 min); the one at 205
+    // is 200's distance plus the straight line on to it.
+    const d = (a, b) => geo.distance(rs[a], rs[b]);
+    const at200 = d(0, 1) + d(1, 2);
+    const wants = [0, d(0, 1), at200, at200 + d(2, 3), at200 + d(2, 4)];
+    rs.forEach((r, i) =>
+        assert.ok(Math.abs(f.sailedOf(r) - wants[i]) < 1e-6, `report ${i}: ${f.sailedOf(r)} vs ${wants[i]}`)
+    );
+    const want = wants[4];
     // Walked once: a second snapshot with the same start does not walk again.
     f.allow(0);
     f.update('b', rs);
