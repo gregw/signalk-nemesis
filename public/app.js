@@ -48,7 +48,7 @@ const ND = (() => {
     const prefs = Object.assign(
         {
             tab: 'boats',
-            mode: 'abs',
+            boatsDelta: false, // Boats VMG column: theirs minus ours (see tab-boats.js)
             up: 'waypoint',
             periodMin: 60,
             staleMin: 30,
@@ -64,6 +64,11 @@ const ND = (() => {
         REVIEW ? window.ND_STATIC_SOURCE.data.prefs || {} : loadPrefs()
     );
     if (REVIEW && ['course', 'cyca', 'data', 'about'].includes(prefs.tab)) prefs.tab = 'boats';
+    // The Mode menu went (2026-12-06): Relative carries over as the Boats VMG column's delta.
+    if (prefs.mode !== undefined) {
+        if (prefs.mode === 'rel') prefs.boatsDelta = true;
+        delete prefs.mode;
+    }
     // A stored Show value not offered (e.g. 'nemesi', the old misspelling) is ignored.
     if (!['nemeses', 'sailing', 'all', 'inrange', 'none'].includes(prefs.show)) prefs.show = 'nemeses';
     if (typeof prefs.ladder !== 'boolean') prefs.ladder = true;
@@ -120,27 +125,29 @@ const ND = (() => {
      * Sorting by column heading. A table's columns are groups of sort keys (groups[g] =
      * [{key, dir}], dir 1 ascending, -1 descending as the key's natural order). Clicking a
      * heading steps through its keys in their natural order, then each again reversed;
-     * clicking another heading starts that one. prefs[prefKey] = {g, i}.
+     * clicking another heading starts that one. A group may instead be {steps: [{key, dir}]},
+     * stepped through exactly as listed. prefs[prefKey] = {g, i}.
      */
+    const sortSteps = (grp) => (grp.steps ? grp.steps : [...grp, ...grp.map((k) => ({...k, dir: -k.dir}))]);
     function sortSpec(prefKey, groups, def) {
         const st = prefs[prefKey];
         const g = st && groups[st.g] ? st.g : def;
-        const keys = groups[g];
-        const i =
-            st && st.g === g && Number.isInteger(st.i)
-                ? ((st.i % (2 * keys.length)) + 2 * keys.length) % (2 * keys.length)
-                : 0;
-        const k = keys[i % keys.length];
-        return {g, key: k.key, dir: i < keys.length ? k.dir : -k.dir};
+        const steps = sortSteps(groups[g]);
+        const n = steps.length;
+        const i = st && st.g === g && Number.isInteger(st.i) ? ((st.i % n) + n) % n : 0;
+        return {g, key: steps[i].key, dir: steps[i].dir};
     }
     function clickSort(prefKey, groups, def, g) {
         const cur = sortSpec(prefKey, groups, def);
         const st = prefs[prefKey];
         const i = cur.g === g && st && st.g === g ? (st.i || 0) + 1 : 0;
-        prefs[prefKey] = {g, i: i % (2 * groups[g].length)};
+        prefs[prefKey] = {g, i: i % sortSteps(groups[g]).length};
+        if (sortHooks[prefKey]) sortHooks[prefKey](sortSpec(prefKey, groups, def));
         savePrefs();
         render(true);
     }
+    // Called with the new spec after a heading is clicked (before saving): see tab-boats.js.
+    const sortHooks = {};
     /** The heading's sort marker: a triangle when it is the sort (up ascending, down descending). */
     function sortMark(spec, g) {
         return spec.g === g ? (spec.dir > 0 ? ' \u25B2' : ' \u25BC') : '';
@@ -452,7 +459,6 @@ const ND = (() => {
             staleMs: st,
             tcfVmgMs: tcfVmgMs(),
             periodMs: periodMs(),
-            mode: prefs.mode,
             frame,
             wp,
             upName,
@@ -862,7 +868,6 @@ const ND = (() => {
                 const t = e.target.closest('button[data-tab]');
                 if (t && t.dataset.tab !== prefs.tab) setTab(t.dataset.tab);
             });
-        bindSelect('modeSel', 'mode', () => tabs.geo && tabs.geo.modeChanged && tabs.geo.modeChanged());
         syncUpOptions(); // a stored named-waypoint choice survives until the server answers
         bindSelect('upSel', 'up');
         bindSelect('showSel', 'show');
@@ -900,6 +905,7 @@ const ND = (() => {
         setTcf,
         setStart,
         sortSpec,
+        sortHooks,
         clickSort,
         sortMark,
         refresh: () => poll(),
@@ -911,8 +917,6 @@ const ND = (() => {
         setPrefs(kv) {
             Object.assign(prefs, kv);
             savePrefs();
-            const ms = $('modeSel');
-            if (ms.value !== prefs.mode) ms.value = prefs.mode;
         },
         get model() {
             return M;

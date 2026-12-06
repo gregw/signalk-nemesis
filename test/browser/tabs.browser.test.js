@@ -102,7 +102,7 @@ test('every tab renders on phone and tablet, without errors or page scroll', asy
         await shot(page, `${name}-boats`);
         await tab(page, 'vectors');
         assert.ok((await page.locator('#polar polygon').count()) > 10, 'hulls on the vector plot');
-        assert.match(await page.locator('#modeLine').textContent(), /Absolute · waypoint up$/);
+        assert.match(await page.locator('#modeLine').textContent(), /^Vectors · waypoint up$/);
         await noPageScroll(page);
         await shot(page, `${name}-vectors`);
         await tab(page, 'tcf');
@@ -277,7 +277,7 @@ test('vectors: tapping a boat selects it, draws its velocity shafts, popup insid
     await ctx.close();
 });
 
-test('geo: pinch zooms about the fingers, drag pans, a gesture in Relative switches to Absolute', async () => {
+test('geo: pinch zooms about the fingers, drag pans, Fit follows us again', async () => {
     const {ctx, page, errors} = await open(PHONE);
     await tab(page, 'geo');
     const cdp = await ctx.newCDPSession(page);
@@ -323,14 +323,11 @@ test('geo: pinch zooms about the fingers, drag pans, a gesture in Relative switc
     );
     assert.equal(s1.follow, false, 'stops following us after a gesture');
 
-    // Relative mode, then a one-finger drag: back to Absolute, and the map pans.
-    await page.selectOption('#modeSel', 'rel');
-    await page.waitForTimeout(POLL);
+    // A one-finger drag pans.
     const s2 = await state();
     await touch('touchStart', [[cx, cy]]);
     for (let k = 1; k <= 5; k++) await touch('touchMove', [[cx + 20 * k, cy + 10 * k]]);
     await touch('touchEnd', []);
-    assert.equal(await page.locator('#modeSel').inputValue(), 'abs');
     const s3 = await state();
     assert.ok(s3.center.wx !== s2.center.wx || s3.center.wy !== s2.center.wy, 'panned');
     await shot(page, 'phone-geo-gestures');
@@ -477,10 +474,10 @@ test('a boat selected on one tab stays selected on the others', async () => {
     }
     await tab(page, 'tcf');
     await page.locator(`#tcflist .brow.hi[data-id="${id}"]`).waitFor();
-    await page.selectOption('#modeSel', 'rel');
+    await page.selectOption('#upSel', 'cog');
     await page.click('#tcfhead [data-sort="dtf"]');
     assert.equal(await page.evaluate(() => ND.view.sel), id, 'kept by the top bar and sorting');
-    await page.selectOption('#modeSel', 'abs');
+    await page.selectOption('#upSel', 'waypoint');
     assert.deepEqual(errors, []);
     await ctx.close();
 });
@@ -575,16 +572,67 @@ test('TCF: headings sort, Net by default; tap again to reverse', async () => {
     await ctx.close();
 });
 
-test('relative mode: boats show deltas, vectors centre on us', async () => {
-    const {ctx, page} = await open(TABLET);
-    await page.selectOption('#modeSel', 'rel');
+test('Boats VMG heading: VMG and delta VMG each way; delta stays until VMG is sorted again', async () => {
+    const {ctx, page, errors} = await open(TABLET);
+    assert.equal(await page.locator('#modeSel').count(), 0, 'no Mode menu');
     await tab(page, 'boats');
-    assert.match(await page.locator('#bhead').textContent(), /ΔSOG\/COG/);
-    assert.match(await page.locator('#bhead').textContent(), /ΔVMG/);
+    const head = () => page.locator('#bhead [data-sort="vmg"] b').textContent();
+    // Values over the latest dot of other boats: signed in delta, plain otherwise.
+    const chips = () => page.locator('#blist .brow[data-id]:not(.us) [data-chart="vmg"] .cv').allTextContents();
+    const steps = [];
+    for (let k = 0; k < 5; k++) {
+        await page.click('#bhead [data-sort="vmg"]');
+        steps.push(await head());
+        if (k === 2) {
+            const cs = await chips();
+            assert.ok(cs.length > 5 && cs.every((c) => /^[+\-−]\d/.test(c) || c === '0.0'), `delta chips ${cs}`);
+            await shot(page, 'tablet-boats-dvmg');
+        }
+        if (k === 1)
+            assert.ok(
+                (await chips()).every((c) => /^-?\d/.test(c)),
+                'absolute chips'
+            );
+    }
+    assert.deepEqual(steps, ['VMG ▼', 'VMG ▲', 'ΔVMG ▼', 'ΔVMG ▲', 'VMG ▼']);
+    // To delta, then another column: still delta, and kept across a reload.
+    await page.click('#bhead [data-sort="vmg"]');
+    await page.click('#bhead [data-sort="vmg"]');
+    assert.equal(await head(), 'ΔVMG ▼');
+    await page.click('#bhead [data-sort="lead"]');
+    assert.equal(await head(), 'ΔVMG');
+    await page.click('#bhead [data-sort="boat"]');
+    assert.equal(await head(), 'ΔVMG');
+    await page.reload();
+    await page.locator('#conn', {hasText: 'live'}).waitFor();
+    assert.equal(await head(), 'ΔVMG');
+    assert.match(await page.locator('#bhead').textContent(), /SOG\/COG/);
+    assert.doesNotMatch(await page.locator('#bhead').textContent(), /ΔSOG/);
+    // Sorting by VMG again starts at VMG.
+    await page.click('#bhead [data-sort="vmg"]');
+    assert.equal(await head(), 'VMG ▼');
+    // Vectors and Chart: no relative view.
     await tab(page, 'vectors');
-    assert.match(await page.locator('#modeLine').textContent(), /Relative to us/);
-    await shot(page, 'tablet-vectors-rel');
-    await page.selectOption('#modeSel', 'abs');
+    assert.match(await page.locator('#modeLine').textContent(), /^Vectors · /);
+    await tab(page, 'geo');
+    assert.match(await page.locator('#mapLine').textContent(), / · z\d/);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
+test('an old Relative mode setting carries over as delta VMG', async () => {
+    const ctx = await browser.newContext(TABLET);
+    await ctx.addInitScript(() => {
+        if (!sessionStorage.getItem('seeded')) {
+            sessionStorage.setItem('seeded', '1');
+            localStorage.setItem('nd_prefs', JSON.stringify({mode: 'rel', show: 'all'}));
+        }
+    });
+    const page = await ctx.newPage();
+    await page.goto(srv.url + '?poll=' + POLL);
+    await page.locator('#conn', {hasText: 'live'}).waitFor();
+    await page.locator('#bhead [data-sort="vmg"] b', {hasText: 'ΔVMG'}).waitFor();
+    assert.equal(await page.evaluate(() => 'mode' in ND.prefs), false);
     await ctx.close();
 });
 
@@ -630,10 +678,14 @@ test('Up: a named waypoint picked by hand; one no longer found stays picked and 
     await page.selectOption('#upSel', 'wpt:Cape Byron Lighthouse Northern Approach');
     await noPageScroll(page);
     const up = await page.locator('#upSel').boundingBox();
-    assert.ok(up.x + up.width <= 390 - 16, `long name: Up control inside the bar (right edge ${up.x + up.width})`);
+    const bar = await page.locator('.topbar').boundingBox();
+    assert.ok(
+        up.x + up.width <= bar.x + bar.width - 8,
+        `long name: Up control inside the bar (right edge ${up.x + up.width}, bar ${bar.x + bar.width})`
+    );
     await page.selectOption('#upSel', 'wpt:Mark A');
     await tab(page, 'vectors');
-    assert.match(await page.locator('#modeLine').textContent(), /Absolute · Mark A up$/);
+    assert.match(await page.locator('#modeLine').textContent(), /^Vectors · Mark A up$/);
     await tab(page, 'boats');
     assert.doesNotMatch(await page.locator('#bhead').textContent(), /no waypoint/);
     assert.ok((await page.locator('#blist .spk .dot').count()) > 5, 'charts toward Mark A');

@@ -1,9 +1,8 @@
 'use strict';
 /* global ND, UNITS, DERIVE, DRAW */
 /*
- * Vectors tab (wiki section 3.7): each boat's velocity with Up at the top. Absolute:
- * the origin is zero velocity. Relative: the origin is us (their velocity minus ours,
- * so current and leeway cancel). Comet tails join successive reports, tapering with
+ * Vectors tab (wiki section 3.7): each boat's velocity with Up at the top, the origin
+ * zero velocity (Relative, with us at the origin, went with the Mode menu, 2026-12-06). Comet tails join successive reports, tapering with
  * the age of each segment's endpoints. The selected boat's true velocity vectors are
  * drawn as dashed shafts. Auto-fit: origin plus all shown boats and tails, 10% margin.
  *
@@ -23,21 +22,17 @@
         const out = [];
         const win = ND.inWindow(b.series, view);
         if (b.isUs) {
-            if (view.mode === 'rel') {
-                if (b.cur) out.push({t: b.cur.t, p: {x: 0, y: 0}});
-            } else {
-                let lastT = -Infinity;
-                for (let j = win.length - 1; j >= 0; j--) {
-                    // newest first, so the latest sample is always kept
-                    if (!b.atReports && lastT - win[j].t < OWN_STEP_MS && j !== win.length - 1) continue;
-                    lastT = win[j].t;
-                    const p = kn(DERIVE.vectorPoint(win[j], null, 'abs', view.upRad));
-                    if (p) out.unshift({t: win[j].t, p});
-                }
+            let lastT = -Infinity;
+            for (let j = win.length - 1; j >= 0; j--) {
+                // newest first, so the latest sample is always kept
+                if (!b.atReports && lastT - win[j].t < OWN_STEP_MS && j !== win.length - 1) continue;
+                lastT = win[j].t;
+                const p = kn(DERIVE.vectorPoint(win[j], null, 'abs', view.upRad));
+                if (p) out.unshift({t: win[j].t, p});
             }
         } else {
             for (const r of win) {
-                const p = kn(DERIVE.vectorPoint(r, view.usAt(r.t), view.mode, view.upRad));
+                const p = kn(DERIVE.vectorPoint(r, null, 'abs', view.upRad));
                 if (p) out.push({t: r.t, p, src: r.src});
             }
         }
@@ -59,7 +54,7 @@
         hits = [];
         const ref =
             DRAW.esc(view.upName) + ' up' + (view.up == null && view.frame !== 'north' ? ' (unknown: north up)' : '');
-        $('modeLine').innerHTML = `<b>${view.mode === 'rel' ? 'Relative to us' : 'Absolute'}</b> &middot; ${ref}`;
+        $('modeLine').innerHTML = `<b>Vectors</b> &middot; ${ref}`;
         if (!view.snap) {
             el.innerHTML = '';
             $('scaleLine').textContent = '';
@@ -115,7 +110,7 @@
             s += ring(rv, '#aebfd4', 1.1, +rv.toFixed(2), '#5a7290');
         s += ring(maxMag, '#7f95b0', 1.4, +maxMag.toFixed(2) + 'kn', '#42566f');
 
-        // Our heading relative to Up, for our hull at the origin in Relative mode.
+        // Our heading relative to Up, for our hull when it sits at the origin (stopped).
         let usAng = -Math.PI / 2;
         if (view.usNow && Number.isFinite(view.usNow.cogRad)) {
             const brg = view.usNow.cogRad - view.upRad;

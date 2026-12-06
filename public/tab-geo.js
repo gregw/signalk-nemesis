@@ -3,9 +3,8 @@
 /*
  * Chart tab (id geo, named Geo until 2026-12-06): Web Mercator map rotated so Up is at the top, with the waypoint marker,
  * age-tapered tails over the period, and thin full tracks back to the race start (ours and
- * the selected boat's). Absolute: pan and zoom freely; it follows us until the first pan or
- * zoom, and Fit re-frames (and follows again). Relative: centred on us, fitted to every
- * shown boat. A gesture in Relative mode switches to Absolute.
+ * the selected boat's). Pan and zoom freely; it follows us until the first pan or
+ * zoom, and Fit re-frames (and follows again).
  *
  * Gestures (prototype lessons): all map content has pointer-events: none so every event
  * targets the persistent <svg> root; boats are hit-tested in code. Mouse uses pointer
@@ -29,7 +28,7 @@
     let center = {wx: 0.5, wy: 0.5};
     let zoom = 8;
     let fitted = false;
-    let follow = true; // Absolute: keep us in view until the user pans or zooms
+    let follow = true; // keep us in view until the user pans or zooms
     let rotDeg = 0;
     let hits = [];
     let tileKey = '';
@@ -117,19 +116,6 @@
             `<circle cx="${x}" cy="${y}" r="2" fill="#556070"/>` +
             `<text x="${nx.toFixed(1)}" y="${(ny - 3).toFixed(1)}" text-anchor="middle" font-family="${FONT}" font-size="9" fill="#cc2033">N</text></g>`
         );
-    }
-    function rangeRings() {
-        const ppn = pxPerNm();
-        if (!Number.isFinite(ppn) || ppn <= 0) return '';
-        const maxNm = Math.min(W, H) / 2 / ppn;
-        const stepNm = DERIVE.niceStep(maxNm);
-        let out = '';
-        for (let r = stepNm; r <= maxNm + 1e-6; r += stepNm) {
-            const rr = r * ppn;
-            out += `<circle cx="${W / 2}" cy="${H / 2}" r="${rr.toFixed(1)}" fill="none" stroke="#c9d5e3"/>`;
-            out += `<text x="${W / 2 + 4}" y="${(H / 2 - rr + 11).toFixed(1)}" font-family="${FONT}" font-size="9" fill="#8a9bb0">${+r.toFixed(r < 1 ? 1 : 0)}nm</text>`;
-        }
-        return out;
     }
     /*
      * Wind ladder, when our smoothed TWD is known and the Wind box is ticked: rungs across
@@ -355,12 +341,7 @@
         }
         const us = view.usNow;
         if (!fitted && fitTo(view)) fitted = true;
-        if (view.mode === 'rel') {
-            if (us) center = {wx: mercX(us.lon), wy: mercY(us.lat)};
-            let mr = 1e-9;
-            for (const [wx, wy] of allW) mr = Math.max(mr, Math.hypot(wx - center.wx, wy - center.wy));
-            zoom = Math.max(MIN_Z, Math.min(17, Math.log2((Math.min(W, H) * 0.45) / (256 * mr))));
-        } else if (follow && us) {
+        if (follow && us) {
             // Nudge just enough to keep us inside the inner 80%, in rotated screen space.
             const [sx, sy] = rotXY(
                 (mercX(us.lon) - center.wx) * scale(),
@@ -473,7 +454,7 @@
             }
         }
         $('mapcontent').innerHTML = s;
-        $('maprings').innerHTML = (view.mode === 'rel' ? rangeRings() : '') + ladder(view);
+        $('maprings').innerHTML = ladder(view);
         $('windChk').checked = !!ND.prefs.ladder;
         $('windChk').disabled = view.twd == null;
         $('windLbl').classList.toggle('off', view.twd == null);
@@ -487,7 +468,7 @@
         $('mapLine').innerHTML =
             `<b>Chart</b> &middot; ${DRAW.esc(view.upName)} up` +
             (view.up == null && view.frame !== 'north' ? ' (unknown: north up)' : '') +
-            ` &middot; ${view.mode === 'rel' ? 'fit all' : 'z' + zoom.toFixed(1)}` +
+            ` &middot; z${zoom.toFixed(1)}` +
             (anyTracker ? ' &middot; ' + DRAW.TRACKER_KEY : '');
     }
 
@@ -510,14 +491,12 @@
     }
 
     function redraw() {
-        if (lastView) render({...lastView, mode: ND.prefs.mode});
+        if (lastView) render(lastView);
     }
 
+    // A pan or zoom: stop following us (Fit follows again).
     function goAbs() {
         follow = false;
-        if (ND.prefs.mode === 'abs') return;
-        ND.setPrefs({mode: 'abs'});
-        ND.render(true);
     }
 
     function zoomAbout(x, y, dz) {
@@ -697,9 +676,6 @@
         render,
         shown() {
             measure();
-        },
-        modeChanged() {
-            if (ND.prefs.mode === 'abs') follow = true;
         },
         state,
         hitTest: (x, y) => hitTest(x, y)
