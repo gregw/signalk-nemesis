@@ -63,7 +63,7 @@ const ND = (() => {
         },
         REVIEW ? window.ND_STATIC_SOURCE.data.prefs || {} : loadPrefs()
     );
-    if (REVIEW && ['course', 'cyca', 'data'].includes(prefs.tab)) prefs.tab = 'boats';
+    if (REVIEW && ['course', 'cyca', 'data', 'about'].includes(prefs.tab)) prefs.tab = 'boats';
     // A stored Show value not offered (e.g. 'nemesi', the old misspelling) is ignored.
     if (!['nemeses', 'sailing', 'all', 'inrange', 'none'].includes(prefs.show)) prefs.show = 'nemeses';
     if (typeof prefs.ladder !== 'boolean') prefs.ladder = true;
@@ -722,7 +722,7 @@ const ND = (() => {
 
     /* ---------- controls ---------- */
     // The gear tab is Setup: its sub-tabs share one bar, moved into whichever is shown.
-    const SETUP = ['course', 'cyca', 'data'];
+    const SETUP = ['course', 'cyca', 'data', 'about'];
     const TABS = ['boats', 'tcf', 'vectors', 'geo', ...SETUP];
     function setTab(t) {
         if (t === 'setup') t = SETUP.includes(prefs.setupTab) ? prefs.setupTab : 'course';

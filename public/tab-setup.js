@@ -120,7 +120,7 @@
         msg.textContent = 'reading the race, this can take a minute';
         try {
             const prefs = Object.fromEntries(EXPORT_PREFS.map((k) => [k, ND.prefs[k]]));
-            if (['course', 'cyca', 'data'].includes(prefs.tab)) prefs.tab = 'boats';
+            if (['course', 'cyca', 'data', 'about'].includes(prefs.tab)) prefs.tab = 'boats';
             const q = new URLSearchParams({prefs: JSON.stringify(prefs)});
             if (ND.model.viewT != null) q.set('toT', String(Math.round(ND.model.viewT)));
             const r = await fetch(ND.API + '/export?' + q, {cache: 'no-store'});
@@ -235,4 +235,12 @@
     };
 
     ND.tabs.data = {init: initData, render: renderData};
+    // About: the links are static; the plugin's version from the snapshot.
+    ND.tabs.about = {
+        init() {},
+        render(view) {
+            const v = view.snap && view.snap.version;
+            $('aboutVer').textContent = v ? `signalk-nemesis ${v}` : '';
+        }
+    };
 })();
