@@ -63,7 +63,8 @@ const ND = (() => {
             ladder: true, // Chart wind ladder
             courseLine: true, // Chart course
             vecTcf: false, // Chart SOG/COG lines TCF corrected
-            vecTails: true, // Vectors: the lines joining each boat's reports
+            velTcf: false, // Vectors: velocities TCF corrected (x our TCF / its TCF)
+            velWind: false, // Vectors: wind ladder (rungs across the wind, kn toward it)
             cogLines: true, // Chart: each boat's SOG/COG line ahead (View, COG indicator)
             names: false, // Chart: boat names beside the hulls (View, Names)
             chartLimits: true // Boats and TCF: cap chart ranges (DRAW.LEAD_NM_PER_H, DRAW.SPEED_SPAN_KN)
@@ -82,6 +83,7 @@ const ND = (() => {
     if (typeof prefs.courseLine !== 'boolean') prefs.courseLine = true;
     if (typeof prefs.cogLines !== 'boolean') prefs.cogLines = true;
     if (typeof prefs.names !== 'boolean') prefs.names = false;
+    delete prefs.vecTails; // the Vectors Tails box went (2026-12-07)
     // Up 'course' used to mean our COG (now 'cog'); 'course' is now the course of marks.
     if (!prefs.upV) {
         if (prefs.up === 'course') prefs.up = 'cog';
@@ -640,8 +642,10 @@ const ND = (() => {
         };
         for (const n of names) add(n, '\u2191 WPT ' + n);
         if (missing != null) add(missing, `\u2191 WPT ${missing} (not found)`);
-        el.value = prefs.up;
+        el.value = shownUp();
     }
+    // What the Up box shows: TCF always works along the course, so there it says Course.
+    const shownUp = () => (prefs.tab === 'tcf' ? 'course' : prefs.up);
 
     // A series cut at time t (history views don't show what came after).
     function upTo(series, t) {
@@ -851,6 +855,7 @@ const ND = (() => {
             if ($('upSel').value !== prefs.up) prefs.up = prefs.upBy[t] = 'waypoint'; // not offered
         }
         $('upSel').disabled = !UP_TABS.includes(t);
+        $('upSel').value = shownUp();
         savePrefs();
         for (const btn of document.querySelectorAll('#tabbar button'))
             btn.classList.toggle('on', btn.dataset.tab === t || (btn.dataset.tab === 'setup' && SETUP.includes(t)));
