@@ -93,14 +93,14 @@ test('phone: loads live data, shows the fleet, layout fits', async () => {
     assert.match(await page.getAttribute('#helpLink', 'href'), /github\.com\/gregw\/signalk-nemesis\/wiki\//);
     assert.equal(await page.locator('.info, #fleetCount').count(), 0);
     assert.deepEqual(await page.locator('#bhead .bh-col b').allTextContents(), ['VMG', 'Lead']);
-    // The top bar is two lines on a phone: title and time, then Show, Up and Mode unlabelled.
+    // The top bar is two lines on a phone: title and time, then Show and Up unlabelled.
     const bar = await page.evaluate(() => {
         const r = (s) => document.querySelector(s).getBoundingClientRect();
         return {
             top: r('.topbar'),
             time: r('#timeBtn'),
             name: r('.brand .name'),
-            sels: ['#showSel', '#upSel', '#modeSel'].map(r),
+            sels: ['#showSel', '#upSel'].map(r),
             labels: document.querySelectorAll('.topbar .ctl-label').length
         };
     });

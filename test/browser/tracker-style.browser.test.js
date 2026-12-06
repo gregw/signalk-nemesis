@@ -169,13 +169,12 @@ test('Show Nemeses: our track drawn only at the nemeses report times, the maths 
     await ctx.close();
 });
 
-test('Vectors, Up = COG, Absolute: our newest hull is on the vertical axis', async () => {
+test('Vectors, Up = COG: our newest hull is on the vertical axis', async () => {
     const ctx = await browser.newContext(TABLET);
     const page = await ctx.newPage();
     await page.goto(srv.url + '?poll=' + POLL);
     await page.locator('#conn', {hasText: 'live'}).waitFor();
     await page.selectOption('#upSel', 'cog');
-    await page.selectOption('#modeSel', 'abs');
     await page.click('#tabbar button[data-tab="vectors"]');
     await page.locator('#polar text', {hasText: 'US'}).waitFor();
     // Our instruments keep going, COG swinging 20 degrees, as on a live server: each fetch

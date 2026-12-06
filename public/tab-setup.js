@@ -82,7 +82,7 @@
     // The settings a review page opens with (not the Setup tab's place, not the selection).
     const EXPORT_PREFS = [
         'tab',
-        'mode',
+        'boatsDelta',
         'up',
         'upV', // the version of up's meanings: without it 'course' reads as an old COG
         'periodMin',

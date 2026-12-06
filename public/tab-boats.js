@@ -26,7 +26,7 @@
     }
 
     /** Chart series in display units (kn, nm) plus the values used for sorting. */
-    function rowData(b, view) {
+    function rowData(b, view, delta) {
         const win = ND.inWindow(b.series, view);
         const off = b.series.length - win.length;
         const vmg = [];
@@ -38,8 +38,8 @@
             if (b.isUs) {
                 // From our whole track, whatever samples of it Show draws.
                 const k = b.atReports ? DERIVE.indexAtOrBefore(view.usSeries, r.t) : i;
-                v = view.mode === 'rel' ? null : DERIVE.ownVmgAbs(b.atReports ? view.usSeries : b.series, k, view.ctx);
-            } else v = DERIVE.vmgToward(b.series, i, view.ctx, view.mode);
+                v = delta ? null : DERIVE.ownVmgAbs(b.atReports ? view.usSeries : b.series, k, view.ctx);
+            } else v = DERIVE.vmgToward(b.series, i, view.ctx, delta ? 'rel' : 'abs');
             vmg.push({t: r.t, v: UNITS.kn(v), src: r.src});
             if (!b.isUs)
                 lead.push({t: r.t, v: UNITS.nm(DERIVE.lead(r, view.usAt(r.t), view.frame, view.wp)), src: r.src});
@@ -59,8 +59,8 @@
             u,
             vmg,
             lead,
-            // Sort values (null: unknown, sorted last either way). VMG is absolute, so the
-            // ranking is the same in both modes.
+            // Sort values (null: unknown, sorted last either way). VMG is absolute: the
+            // ranking by VMG and by delta VMG is the same.
             range: b.isUs ? 0 : s && u ? GEO.distance(u, s) : null,
             sog: s ? num(s.sogMs) : null,
             cog: s ? num(s.cogRad) : null,
@@ -69,8 +69,9 @@
         };
     }
 
-    // Sort by heading (ND.sortSpec): Boat cycles name, SOG, COG and range; VMG and Lead
-    // are one key each. Natural orders: A-Z, fastest, 000 first, nearest, best VMG, most ahead.
+    // Sort by heading (ND.sortSpec): Boat cycles name, SOG, COG and range; VMG steps through
+    // VMG and delta VMG (theirs minus ours), each best first then reversed; Lead is one key.
+    // Natural orders: A-Z, fastest, 000 first, nearest, best VMG, most ahead.
     const GROUPS = {
         boat: [
             {key: 'name', dir: 1},
@@ -78,7 +79,14 @@
             {key: 'cog', dir: 1},
             {key: 'range', dir: 1}
         ],
-        vmg: [{key: 'vmg', dir: -1}],
+        vmg: {
+            steps: [
+                {key: 'vmg', dir: -1},
+                {key: 'vmg', dir: 1},
+                {key: 'dvmg', dir: -1},
+                {key: 'dvmg', dir: 1}
+            ]
+        },
         lead: [{key: 'lead', dir: -1}]
     };
     const KEY_LABEL = {name: 'Boat', sog: 'SOG', cog: 'COG', range: 'Range'};
@@ -94,6 +102,11 @@
         ND.savePrefs();
     }
     const spec = () => ND.sortSpec('sortBoats', GROUPS, 'boat');
+    // Delta VMG sticks: sorting by another column keeps it, and only the VMG heading (sorting
+    // by it again, which starts at VMG) changes it.
+    ND.sortHooks.sortBoats = (sp) => {
+        if (sp.g === 'vmg') ND.prefs.boatsDelta = sp.key === 'dvmg';
+    };
 
     function sortRows(rows, sp) {
         const val = {
@@ -102,6 +115,7 @@
             cog: (r) => r.cog,
             range: (r) => r.range,
             vmg: (r) => r.vmgNow,
+            dvmg: (r) => r.vmgNow,
             lead: (r) => r.leadNow
         }[sp.key];
         // By name or range our own row stays on top; by speed, VMG or lead it takes its place.
@@ -125,7 +139,8 @@
             list.innerHTML = '<div class="empty">Waiting for data from the plugin.</div>';
             return;
         }
-        const rows = view.visible.map((b) => rowData(b, view));
+        const delta = !!ND.prefs.boatsDelta;
+        const rows = view.visible.map((b) => rowData(b, view, delta));
         const sp = spec();
         sortRows(rows, sp);
 
@@ -142,7 +157,7 @@
         vSpan = Math.max(vSpan, 0.2);
         dSpan = Math.max(dSpan, 0.05);
 
-        const fmtV = (v) => (view.mode === 'rel' ? DRAW.signed(v, 1) : v.toFixed(1));
+        const fmtV = (v) => (delta ? DRAW.signed(v, 1) : v.toFixed(1));
         const fmtD = (v) => DRAW.signed(v, Math.abs(v) < 10 ? 1 : 0);
         const html = rows.map((r) => {
             const b = r.b;
@@ -150,13 +165,7 @@
             const sel = view.sel === b.id ? ' hi' : '';
             let hdr;
             if (!s) hdr = '<span class="muted">no fix</span>';
-            else if (view.mode === 'abs' || b.isUs || !r.u)
-                hdr = `${UNITS.fmt(UNITS.kn(s.sogMs), 1)}kn ${pad3(UNITS.deg(s.cogRad))}&deg;`;
-            else {
-                const dS = UNITS.kn(s.sogMs - r.u.sogMs);
-                const dC = ((((UNITS.deg(s.cogRad) - UNITS.deg(r.u.cogRad)) % 360) + 540) % 360) - 180;
-                hdr = `<span class="${dS >= 0 ? 'fast' : 'slow'}">${DRAW.signed(dS, 1)}kn</span> ${DRAW.signed(dC, 0)}&deg;`;
-            }
+            else hdr = `${UNITS.fmt(UNITS.kn(s.sogMs), 1)}kn ${pad3(UNITS.deg(s.cogRad))}&deg;`;
             // Up = Course: the mark this boat's latest report is sailing to (its own pick).
             // The range from us, always, on the line of the next mark.
             const rng =
@@ -195,12 +204,12 @@
 
         const noWp = missing(view);
         const mark = (g) => ND.sortMark(sp, g);
-        const sub = view.mode === 'rel' ? '&Delta;SOG/COG' : 'SOG/COG';
+        const sub = 'SOG/COG';
         const rng = (v) => `<span class="bh-rng" title="height of every chart in this column">${v}</span>`;
         $('bhead').innerHTML =
             `<span class="sp" style="width:30px"></span>` +
             `<button class="bh-id sorth" data-sort="boat" title="sort: name, SOG, COG, range, then each reversed"><b>${sp.g === 'boat' ? KEY_LABEL[sp.key] : 'Boat'}${mark('boat')}</b><span class="bh-sub">${sub}</span></button>` +
-            `<button class="bh-col sorth" data-col="vmg" data-sort="vmg" title="sort by VMG"><b>${view.mode === 'rel' ? '&Delta;' : ''}VMG${mark('vmg')}</b>${rng(noWp || fmtSpan(vSpan, 'kn'))}</button>` +
+            `<button class="bh-col sorth" data-col="vmg" data-sort="vmg" title="sort: VMG, then delta VMG (theirs minus ours), each reversed; delta stays until VMG is sorted again"><b>${delta ? '&Delta;' : ''}VMG${mark('vmg')}</b>${rng(noWp || fmtSpan(vSpan, 'kn'))}</button>` +
             `<button class="bh-col sorth" data-col="lead" data-sort="lead" title="sort by lead"><b>Lead${mark('lead')}</b>${rng(noWp || fmtSpan(dSpan, 'nm'))}</button>`;
         layout();
         const scroll = list.scrollTop; // preserve scroll across re-renders

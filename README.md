@@ -36,7 +36,6 @@ Across the top:
   plotter or nav PC), **Course** (the marks set on Setup, Course), **COG**, **North**, or
   **Upwind** / **Downwind** (into or away from our true wind direction, smoothed over 2
   minutes).
-- **Mode**: **Absolute**, or **Relative** to us.
 - **Time**: live, or step back through the race, and the period the charts show.
 - **Show**: which boats appear: nemeses only, sailing boats, all, those in range, or none.
 
@@ -44,8 +43,9 @@ Tap a heading to sort a table, and a boat to keep it selected on every tab.
 
 The tabs (the **?** beside the title links to [Using the webapp](https://github.com/gregw/signalk-nemesis/wiki/Using-the-webapp)):
 
-- **Boats**: each boat's VMG and lead toward Up as strip charts. Tap a boat's icon to make it
-  a nemesis; tap a chart to enlarge it.
+- **Boats**: each boat's VMG and lead toward Up as strip charts, and its range. Tap a boat's
+  icon to make it a nemesis; tap a chart to enlarge it; the VMG heading also switches to
+  delta VMG (theirs minus ours).
 - **TCF**: time-on-time handicap. See who is beating us on corrected time; TCFs come from the
   CYCA results, or enter them.
 - **Vectors**: every boat's speed and direction, with Up at the top.
