@@ -36,10 +36,10 @@
         return `${fmtStart(r.startT)} · ${name}${fleet}${r.entered ? ' · we are entered' : ''}`;
     }
 
-    // A select the navigator has open must not be rebuilt under their finger.
+    // A select the navigator has open, or a TCF being typed, must not be rebuilt under them.
     const busyUi = () => {
         const a = document.activeElement;
-        return a && a.tagName === 'SELECT' && a.closest('#pane-cyca');
+        return a && (a.tagName === 'SELECT' || a.classList.contains('tcfin')) && a.closest('#pane-cyca');
     };
 
     function renderRaces() {
@@ -173,8 +173,13 @@
                         `<select class="pick" data-name="${esc(r.name)}" aria-label="AIS boat for ${esc(r.name)}">${aisOptions(r, view.snap)}</select>` +
                         `<button class="mapbtn${r.noAis ? ' on' : ''}" data-act="noais" data-entry="${r.entryId}" data-on="${r.noAis ? '0' : '1'}">No AIS</button>`;
                 }
+                // Its TCF, as on the TCF tab: kept on the AIS boat when linked, else the CYCA boat.
+                const tid = r.link || r.id;
+                const tb = view.snap && view.snap.boats.find((b) => b.id === tid);
+                const tcf = tb && tb.tcf > 0 ? tb.tcf : 1;
+                const tcfIn = `<label class="ctcf">TCF <input class="tcfin" type="number" inputmode="decimal" step="0.001" min="0.3" max="3" value="${tcf.toFixed(3)}" data-id="${esc(tid)}" aria-label="TCF ${esc(r.name)}"></label>`;
                 return `<div class="crow${r.needsAction ? ' attn' : ''}${r.link ? ' done' : ''}">
-      <div class="cname"><b>${esc(r.name)}</b><span class="csub">${esc([r.owner, r.club].filter(Boolean).join(' · '))}${r.owner || r.club ? ' · ' : ''}${esc(age)}</span></div>
+      <div class="cname"><b>${esc(r.name)}</b><span class="csub">${esc([r.owner, r.club].filter(Boolean).join(' · '))}${r.owner || r.club ? ' · ' : ''}${esc(age)}</span>${tcfIn}</div>
       <div class="cact">${body}</div>
     </div>`;
             })
@@ -253,6 +258,16 @@
             if (confirm('Remove every CYCA link, from all races?')) write('unlinkAllCyca', true);
         });
         const list = $('cycalist');
+        list.addEventListener('change', (e) => {
+            const inp = e.target.closest('.tcfin');
+            if (!inp) return;
+            const v = Number(inp.value);
+            if (v > 0.3 && v <= 3) ND.setTcf(inp.dataset.id, Number(v.toFixed(4)));
+            else ND.render(true); // put the stored value back
+        });
+        list.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && e.target.classList.contains('tcfin')) e.target.blur();
+        });
         list.addEventListener('click', (e) => {
             const b = e.target.closest('button[data-act]');
             if (!b) return;

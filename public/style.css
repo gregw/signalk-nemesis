@@ -999,6 +999,15 @@ svg .hi {
     display: flex;
     flex-direction: column;
 }
+.ctcf {
+    margin-top: 3px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--steel);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
 .cname b {
     overflow: hidden;
     text-overflow: ellipsis;
