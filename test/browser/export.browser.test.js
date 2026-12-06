@@ -99,7 +99,8 @@ test('the review page works from a file with no network: time, views, nemeses; n
     await page.click('#timeBtn');
     for (let i = 0; i < 12; i++) await page.click('#backBtn');
     await page.locator('#timeBtn.past').waitFor();
-    assert.match(await page.locator('#timeBtnVal').textContent(), /^\+0h5\d · 60m$|^\+1h0\d · 60m$/);
+    assert.match(await page.locator('#timeVal').textContent(), / · race \+(0h5\d|1h0\d)$/);
+    assert.match(await page.locator('#timeBtnVal').textContent(), /^(\w+ )?\d\d:\d\d · 60m$/);
     await page.waitForFunction(() => (ND.model.tracksKey || '').startsWith('at:'));
     // (No dots on the charts: this replay has no course, so VMG and Lead have no values.)
     const back = await page.evaluate(() => {
