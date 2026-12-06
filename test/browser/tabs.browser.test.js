@@ -1417,7 +1417,7 @@ test('Up: a named waypoint picked by hand; one no longer found stays picked and 
 test('Up = Course: each boat toward its own next mark of the named waypoints; COG and North kept', async () => {
     const {ctx, page, errors} = await open(PHONE);
     const opts = await page.$$eval('#upSel option', (os) => os.map((o) => o.value));
-    assert.deepEqual(opts.slice(0, 6), ['waypoint', 'course', 'cog', 'north', 'upwind', 'downwind']);
+    assert.deepEqual(opts.slice(0, 6), ['north', 'course', 'waypoint', 'cog', 'upwind', 'downwind']);
     await tab(page, 'boats');
     assert.equal(await page.locator('#blist .rd.nm .nx').count(), 0, 'no next mark unless Up = Course');
     await page.selectOption('#upSel', 'course');
