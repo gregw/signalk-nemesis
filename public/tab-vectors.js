@@ -135,7 +135,9 @@
                     (DERIVE.ageFrac(proj[i].t, view.now, spanMs) + DERIVE.ageFrac(proj[i + 1].t, view.now, spanMs)) / 2;
                 segs.push([sx(a.x), sy(a.y), sx(c.x), sy(c.y), f]);
             }
-            s += DRAW.taper(segs, color, wMin, wMax, 0.08, 0.9);
+            // Fainter than on the Chart, so overlapping boats show through (2026-12-06); the
+            // Tails box hides the lines, leaving the hulls.
+            if (ND.prefs.vecTails) s += DRAW.taper(segs, color, wMin, wMax, 0.05, 0.5);
             if (b.id === view.sel) {
                 for (const q of proj) {
                     const f = q.newest ? 1 : DERIVE.ageFrac(q.t, view.now, spanMs);
@@ -149,6 +151,8 @@
             const old = new Array(STEPS).fill('');
             const oldTrk = new Array(STEPS).fill('');
             const hiCls = b.id === view.sel ? ' class="hi"' : '';
+            // Current hulls see-through too, ours and the selected boat's less so.
+            const frontOp = b.id === view.sel ? 1 : isUs ? 0.85 : 0.65;
             let front = '';
             for (const q of proj) {
                 const px = sx(q.p.x);
@@ -159,10 +163,10 @@
                     let sz = ((isUs ? 11 : 9) + 4) * 2 * selMul;
                     if (isUs) {
                         sz *= 1.4;
-                        front += `<polygon${hiCls} points="${DRAW.boatIcon(px, py, ang, sz)}" fill="${color}" stroke="#fff" stroke-width="1.8"/>`;
+                        front += `<polygon${hiCls} points="${DRAW.boatIcon(px, py, ang, sz)}" fill="${color}" stroke="#fff" stroke-width="1.8" opacity="${frontOp}"/>`;
                         front += `<text x="${px.toFixed(1)}" y="${(py - sz * 0.55 - 6).toFixed(1)}" text-anchor="middle" font-family="${FONT}" font-size="9" fill="${color}">US</text>`;
                     } else {
-                        front += `<polygon${hiCls} points="${DRAW.boatIcon(px, py, ang, sz)}" ${DRAW.hullStyle(q, color, 1)}/>`;
+                        front += `<polygon${hiCls} points="${DRAW.boatIcon(px, py, ang, sz)}" ${DRAW.hullStyle(q, color, 1)} opacity="${frontOp}"/>`;
                         anyTracker = anyTracker || DRAW.isTracker(q);
                     }
                 } else {
@@ -179,7 +183,7 @@
                 hits.push({id: b.id, t: q.t, x: px, y: py, newest: !!q.newest});
             }
             for (let k = 0; k < STEPS; k++) {
-                const op = (0.25 + (0.6 * (k + 0.5)) / STEPS).toFixed(2);
+                const op = (0.12 + (0.4 * (k + 0.5)) / STEPS).toFixed(2);
                 if (old[k]) s += `<path${hiCls} d="${old[k]}" fill="${color}" opacity="${op}"/>`;
                 if (oldTrk[k])
                     s += `<path${hiCls} d="${oldTrk[k]}" fill="#fff" fill-opacity="0.6" stroke="${color}" stroke-width="1.2" opacity="${op}"/>`;
@@ -188,6 +192,7 @@
         }
         s += '</g>';
         el.innerHTML = s;
+        $('vecTailsChk').checked = !!ND.prefs.vecTails;
         $('scaleLine').innerHTML =
             `ring ${+step.toFixed(2)}kn  max ~${+maxMag.toFixed(2)}kn` +
             (anyTracker ? ' &middot; ' + DRAW.TRACKER_KEY : '');
@@ -212,6 +217,10 @@
     }
 
     function init() {
+        $('vecTailsChk').addEventListener('change', (e) => {
+            ND.setPrefs({vecTails: e.target.checked});
+            ND.render(true);
+        });
         const el = $('polar');
         el.addEventListener('pointerdown', (ev) => {
             const r = el.getBoundingClientRect();
