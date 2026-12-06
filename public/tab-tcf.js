@@ -22,17 +22,12 @@
     }
 
     // How Should is worked out, with the elapsed time.
-    function renderMethod(view) {
+    // Only a problem is shown: why Should is missing (no start time, or a reason from derive).
+    function renderErr(view, reason) {
         const st = view.snap && view.snap.start;
-        const min = Math.round(view.tcfVmgMs / 60e3);
-        const em = st ? Math.floor((view.now - st.t) / 60e3) : -1;
-        const elapsed = !st
-            ? ' &middot; <span class="err">no start time: set it on Setup, Course</span>'
-            : em >= 0
-              ? ` &middot; elapsed ${Math.floor(em / 60)}h${String(em % 60).padStart(2, '0')}`
-              : '';
-        $('tcfMethod').innerHTML =
-            `Should: time owed at the trailing boat's VMG to the waypoint over ${min} min${elapsed}`;
+        const why = !st ? 'no start time: set it on Setup, Course' : reason ? `Should: ${reason}` : '';
+        $('tcfErr').textContent = why;
+        $('tcfErr').classList.toggle('hidden', !why);
     }
 
     // Sort by heading (ND.sortSpec): A-Z, highest TCF, nearest the finish, most Should then
@@ -70,7 +65,6 @@
 
     function render(view, force) {
         if (!force && focusedInput()) return;
-        renderMethod(view);
         const list = $('tcflist');
         if (!view.snap) {
             $('tcfhead').innerHTML = '';
@@ -117,12 +111,7 @@
         const fmtNet = (v) => DRAW.signed(v, Math.abs(v) < 10 ? 1 : 0);
         const chipCls = (v) => (v > 0.05 ? 'pos' : v < -0.05 ? 'neg' : '');
 
-        const caveat =
-            view.frame === 'waypoint' || view.frame === 'course'
-                ? ''
-                : ' (Should is toward the waypoint: compare with Up = Waypoint or Course)';
-        $('tcfNote').innerHTML =
-            ` &middot; vs us, toward ${DRAW.esc(view.upName)}${caveat}${reason ? ` &middot; <span class="err">Should: ${reason}</span>` : ''}`;
+        renderErr(view, reason);
         const h = (g, cls, label, sub, title) =>
             `<button class="${cls} sorth" data-sort="${g}" title="${title}"><b>${label}${ND.sortMark(sp, g)}</b>${sub}</button>`;
         const nmSub = '<span class="bh-sub">nm</span>';
