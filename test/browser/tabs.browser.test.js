@@ -187,8 +187,10 @@ test('sign convention: Boats lead chart agrees with TCF Actual (+ = they are ahe
 test('TCF is toward the course whatever Up is', async () => {
     const {ctx, page, errors} = await open(TABLET);
     const values = async (up) => {
+        await tab(page, 'boats');
         await page.selectOption('#upSel', up);
         await tab(page, 'tcf');
+        assert.ok(await page.locator('#upSel').isDisabled(), 'Up disabled on TCF');
         await page.locator('#tcflist .brow[data-id]:not(.us) .sa .ac').nth(5).waitFor();
         await page.waitForTimeout(POLL * 2);
         return page.$$eval('#tcflist .brow[data-id]:not(.us)', (rows) =>
@@ -581,10 +583,9 @@ test('a boat selected on one tab stays selected on the others', async () => {
     }
     await tab(page, 'tcf');
     await page.locator(`#tcflist .brow.hi[data-id="${id}"]`).waitFor();
-    await page.selectOption('#upSel', 'cog');
+    await page.selectOption('#showSel', 'all');
     await page.click('#tcfhead [data-sort="dtf"]');
     assert.equal(await page.evaluate(() => ND.view.sel), id, 'kept by the top bar and sorting');
-    await page.selectOption('#upSel', 'waypoint');
     assert.deepEqual(errors, []);
     await ctx.close();
 });
@@ -892,6 +893,37 @@ test('configured boat: its configured name everywhere, the AIS name in the popup
     await ctx.close();
 });
 
+test('Up is kept per tab: Boats, Vectors and Chart each their own; disabled on TCF and Setup', async () => {
+    const {ctx, page, errors} = await open(TABLET);
+    const up = () => page.locator('#upSel').inputValue();
+    const want = {boats: 'north', vectors: 'cog', geo: 'course'};
+    for (const [t, v] of Object.entries(want)) {
+        await tab(page, t);
+        await page.selectOption('#upSel', v);
+    }
+    for (const t of ['boats', 'vectors', 'geo']) {
+        await tab(page, t);
+        assert.equal(await up(), want[t], t);
+        assert.equal(await page.locator('#upSel').isDisabled(), false, t);
+    }
+    assert.match(await page.locator('#mapLine').textContent(), /course → /);
+    await tab(page, 'vectors');
+    assert.match(await page.locator('#modeLine').textContent(), /^Vectors · COG up/);
+    for (const t of ['tcf', 'course', 'data']) {
+        await tab(page, t);
+        assert.ok(await page.locator('#upSel').isDisabled(), `disabled on ${t}`);
+    }
+    await page.reload();
+    await page.locator('#conn', {hasText: 'live'}).waitFor();
+    assert.ok(await page.locator('#upSel').isDisabled(), 'still on Data: disabled');
+    for (const t of ['geo', 'boats', 'vectors']) {
+        await tab(page, t);
+        assert.equal(await up(), want[t], `${t} after a reload`);
+    }
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
 test('Up: a named waypoint picked by hand; one no longer found stays picked and shows no waypoint', async () => {
     const {ctx, page, errors} = await open(PHONE);
     const opts = await page.$$eval('#upSel option', (os) => os.map((o) => [o.value, o.textContent]));
@@ -910,11 +942,13 @@ test('Up: a named waypoint picked by hand; one no longer found stays picked and 
     );
     await page.selectOption('#upSel', 'wpt:Mark A');
     await tab(page, 'vectors');
+    await page.selectOption('#upSel', 'wpt:Mark A'); // each tab has its own Up
     assert.match(await page.locator('#modeLine').textContent(), /^Vectors · Mark A up$/);
     await tab(page, 'boats');
     assert.doesNotMatch(await page.locator('#bhead').textContent(), /no waypoint/);
     assert.ok((await page.locator('#blist .spk .dot').count()) > 5, 'charts toward Mark A');
     await tab(page, 'geo');
+    await page.selectOption('#upSel', 'wpt:Mark A');
     assert.ok(
         (await page.locator('#mapoverlay text, #mapcontent text', {hasText: 'Mark A'}).count()) > 0,
         'Mark A on the map'
@@ -924,6 +958,7 @@ test('Up: a named waypoint picked by hand; one no longer found stays picked and 
     // Picked on another visit, then removed from the server's waypoints.
     await page.evaluate(() => {
         const p = JSON.parse(localStorage.getItem('nd_prefs') || '{}');
+        delete p.upBy; // a single stored Up, from before Up was kept per tab
         localStorage.setItem('nd_prefs', JSON.stringify({...p, up: 'wpt:Gone', tab: 'boats'}));
     });
     await page.reload();
@@ -944,6 +979,7 @@ test('Up = Course: each boat toward its own next mark of the named waypoints; CO
     assert.equal(await page.locator('#blist .rd.nm .nx').count(), 0, 'no next mark unless Up = Course');
     await page.selectOption('#upSel', 'course');
     await tab(page, 'vectors');
+    await page.selectOption('#upSel', 'course');
     // The course is Mark A then Cape Byron ("Gone" is configured but not found).
     assert.match(await page.locator('#modeLine').textContent(), /course → Mark A \(not found: Gone\) up$/);
     await tab(page, 'boats');
@@ -977,7 +1013,9 @@ test('Up = Course: each boat toward its own next mark of the named waypoints; CO
             });
         });
     for (const up of ['course', 'north']) {
+        await tab(page, 'boats');
         await page.selectOption('#upSel', up);
+        await tab(page, 'tcf');
         await page.waitForTimeout(POLL * 2);
         const rows = await dtf();
         assert.ok(rows.length > 10, up);
@@ -993,7 +1031,8 @@ test('Up = Course: each boat toward its own next mark of the named waypoints; CO
     await page.evaluate(() => {
         const p = JSON.parse(localStorage.getItem('nd_prefs') || '{}');
         delete p.upV;
-        localStorage.setItem('nd_prefs', JSON.stringify({...p, up: 'course'}));
+        delete p.upBy;
+        localStorage.setItem('nd_prefs', JSON.stringify({...p, up: 'course', tab: 'boats'}));
     });
     await page.reload();
     await page.locator('#conn', {hasText: 'live'}).waitFor();

@@ -55,7 +55,10 @@ test('Setup, Data: Export saves one HTML file with these settings', async () => 
     await page.goto(srv.url + '?poll=' + POLL);
     await page.locator('#conn', {hasText: 'live'}).waitFor();
     await page.selectOption('#showSel', 'all');
+    await page.click('#tabbar button[data-tab="boats"]');
     await page.selectOption('#upSel', 'course');
+    await page.click('#tabbar button[data-tab="geo"]');
+    await page.selectOption('#upSel', 'north');
     await page.click('#tabbar button[data-tab="boats"]');
     await page.click('#bhead [data-sort="vmg"]');
     await page.click('#tabbar button[data-tab="setup"]');
@@ -92,7 +95,7 @@ test('the review page works from a file with no network: time, views, nemeses; n
     await page.locator('#conn', {hasText: /^review · /}).waitFor();
     // The exported settings, no Setup.
     assert.equal(await page.inputValue('#showSel'), 'all');
-    assert.equal(await page.inputValue('#upSel'), 'course');
+    assert.equal(await page.inputValue('#upSel'), 'north', "the Chart's Up");
     assert.equal(await page.locator('#tabbar button[data-tab="setup"]').count(), 0, 'no Setup');
     // Its tab is About alone.
     await page.click('#tabbar button[data-tab="about"]');
@@ -127,6 +130,7 @@ test('the review page works from a file with no network: time, views, nemeses; n
     await page.click('#tabbar button[data-tab="boats"]');
     await page.locator('#blist .brow[data-id]').nth(5).waitFor();
     assert.equal(await page.locator('#bhead [data-sort="vmg"] b').textContent(), 'VMG ▼');
+    assert.equal(await page.inputValue('#upSel'), 'course', "the Boats tab's Up");
     const rows = await page.locator('#blist .brow[data-id]').count();
     assert.ok(rows > 15, `boats ${rows}`);
     await shot(page, 'review-boats');

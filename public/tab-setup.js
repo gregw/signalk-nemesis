@@ -85,6 +85,7 @@
         'boatsDelta',
         'up',
         'upV', // the version of up's meanings: without it 'course' reads as an old COG
+        'upBy', // each tab's own Up
         'periodMin',
         'staleMin',
         'show',
