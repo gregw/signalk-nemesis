@@ -13,7 +13,8 @@
  + The Mode menu is gone: the VMG heading toggles VMG and delta VMG. With Up = North, Boats
    shows SOG and Range in place of VMG and Lead.
  + A selected boat stays selected across tabs and display changes. Its popup has a Nemesis
-   box. Named boats sort before those known only by MMSI.
+   box, and with Up = North, COG, Upwind or Downwind its VMC and DTF are along the course.
+ + Boats: the first column reads VMC when Up is Course, Waypoint or a mark. Named boats sort before those known only by MMSI.
  + Limit chart ranges (Setup, Data, on by default) keeps Lead, Net, VMG and SOG charts to a
    readable scale.
  + Course: each mark has a gate, so a boat's next mark changes when it rounds, not when it

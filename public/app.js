@@ -788,10 +788,12 @@ const ND = (() => {
         if (!s) return;
         const i = b.series.indexOf(s);
         const u = b.isUs ? null : view.usAt(s.t);
-        const wp = view.wp;
-        const vmc = b.isUs
-            ? DERIVE.ownVmgAbs(b.series, i, {...view.ctx, frame: 'waypoint'})
-            : DERIVE.vmgAbs(b.series, i, {...view.ctx, frame: 'waypoint'});
+        // VMC and distance toward Up's target (Waypoint, Course or a mark); with an Up that
+        // has none (North, COG, Upwind, Downwind), along the course when there is one, else
+        // toward the Waypoint (the latest one, which need not be where the boat was heading).
+        const wp = view.frame === 'waypoint' || view.frame === 'course' || !view.course ? view.wp : view.course;
+        const vctx = {...view.ctx, frame: 'waypoint', wp};
+        const vmc = b.isUs ? DERIVE.ownVmgAbs(b.series, i, vctx) : DERIVE.vmgAbs(b.series, i, vctx);
         const dtg = DERIVE.dtg(s, wp);
         let rel = '';
         if (u) {
