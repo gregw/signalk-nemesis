@@ -18,10 +18,10 @@ const TCF_US = 1.012;
 const TCFS = [0.987, 1.034, 1.005, 1.021];
 // hoursIn: null = the command line's; zoomOut: wheel steps out after Fit (3 = 1 zoom level).
 const SHOTS = [
-    {tab: 'boats', periodMin: 60, hoursIn: null},
-    {tab: 'tcf', periodMin: 60, hoursIn: null},
-    {tab: 'vectors', periodMin: 15, hoursIn: null},
-    {tab: 'geo', periodMin: 60, hoursIn: 1.5, base: 'sea', zoomOut: 6}
+    {tab: 'geo', file: 'chart', periodMin: 60, hoursIn: 1.5, base: 'sea', zoomOut: 6},
+    {tab: 'boats', file: 'boats', periodMin: 60, hoursIn: null},
+    {tab: 'vectors', file: 'vectors', periodMin: 15, hoursIn: null},
+    {tab: 'tcf', file: 'race', periodMin: 60, hoursIn: null}
 ];
 
 async function main() {
@@ -39,6 +39,9 @@ async function main() {
         .slice(0, TCFS.length);
     nearest.forEach((b, i) => console.log('nemesis', b.name, TCFS[i]));
     const setUp = async (srv) => {
+        // A course, so the Race tab has DTF and Net: off Sydney Heads to the finish in the data.
+        const heads = {name: 'Heads', lat: -33.835, lon: 151.3}; // TODO(verify): approximate, not the official start line
+        await srv.app.put('navigation.racing.nemesis.setCourse', {marks: [heads, {name: 'Finish', ...srv.sim.finish}]});
         await srv.app.put('navigation.racing.nemesis.setTcf', {id: 'self', tcf: TCF_US});
         for (const [i, b] of nearest.entries()) {
             await srv.app.put('navigation.racing.nemesis.setNemesis', {id: b.id, nemesis: true});
@@ -70,7 +73,7 @@ async function main() {
                 await page.waitForLoadState('networkidle'); // map tiles
             }
             await page.waitForTimeout(1500); // charts settle
-            const file = path.join(OUT, s.tab + '.png');
+            const file = path.join(OUT, s.file + '.png');
             await page.screenshot({path: file});
             console.log('wrote', file);
             await ctx.close();

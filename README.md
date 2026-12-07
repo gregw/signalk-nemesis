@@ -6,9 +6,9 @@ toward where we are heading, who is gaining or losing on us, and who is beating 
 handicap. It works from AIS, and for CYCA races it can add the CYCA race tracker for boats
 out of AIS range.
 
-| Boats | TCF | Vectors | Chart |
+| Chart | Boats | Vectors | Race |
 | --- | --- | --- | --- |
-| <img src="docs/screenshots/boats.png" width="200" alt="Boats tab"> | <img src="docs/screenshots/tcf.png" width="200" alt="TCF tab"> | <img src="docs/screenshots/vectors.png" width="200" alt="Vectors tab"> | <img src="docs/screenshots/geo.png" width="200" alt="Chart tab"> |
+| <img src="docs/screenshots/chart.png" width="200" alt="Chart tab"> | <img src="docs/screenshots/boats.png" width="200" alt="Boats tab"> | <img src="docs/screenshots/vectors.png" width="200" alt="Vectors tab"> | <img src="docs/screenshots/race.png" width="200" alt="Race tab"> |
 
 Six hours into the 2026 Sydney Gold Coast race, from recorded AIS data.
 
