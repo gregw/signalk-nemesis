@@ -616,7 +616,7 @@ test('Boats: headings sort; Boat cycles name, SOG, COG, range, then reversed', a
     );
     // VMG: best first (the latest VMG shown in each chart), our row in its place.
     await page.click('#bhead [data-sort="vmg"]');
-    assert.equal(await page.locator('#bhead [data-sort="vmg"] b').textContent(), 'VMG ▼');
+    assert.equal(await page.locator('#bhead [data-sort="vmg"] b').textContent(), 'VMC ▼');
     assert.equal(await boatHead.textContent(), 'Boat');
     const vmgs = await page.$$eval('#blist .brow[data-id]:not(.gone)', (rows) =>
         rows
@@ -626,11 +626,11 @@ test('Boats: headings sort; Boat cycles name, SOG, COG, range, then reversed', a
     );
     for (let i = 1; i < vmgs.length; i++) assert.ok(vmgs[i] <= vmgs[i - 1] + 0.05, `VMG order ${vmgs}`);
     await page.click('#bhead [data-sort="vmg"]');
-    assert.equal(await page.locator('#bhead [data-sort="vmg"] b').textContent(), 'VMG ▲');
+    assert.equal(await page.locator('#bhead [data-sort="vmg"] b').textContent(), 'VMC ▲');
     // Remembered across a reload.
     await page.reload();
     await page.locator('#blist .brow[data-id]').nth(3).waitFor();
-    assert.equal(await page.locator('#bhead [data-sort="vmg"] b').textContent(), 'VMG ▲');
+    assert.equal(await page.locator('#bhead [data-sort="vmg"] b').textContent(), 'VMC ▲');
     await shot(page, 'phone-boats-sorted');
     assert.deepEqual(errors, []);
     await ctx.close();
@@ -796,6 +796,58 @@ test('a boat selected on one tab stays selected on the others', async () => {
     assert.equal(await page.evaluate(() => ND.view.sel), id, 'kept by the top bar and sorting');
     assert.deepEqual(errors, []);
     await ctx.close();
+});
+
+test('boat popup: with Up = North, VMC and DTF along the course; with Up = Waypoint, toward it', async () => {
+    const saved = (await snapshot()).course.map(({name, waypointId, lat, lon}) =>
+        waypointId ? {name, waypointId} : {name, lat, lon}
+    );
+    // A course nowhere near the waypoint: the boats' latest positions say which is used.
+    const tr = (await srv.app.call('GET', '/signalk/v1/api/nemesis/tracks', {query: {periodS: '3600'}})).body;
+    const A = tr.own[0];
+    const marks = [
+        {name: 'Top', lat: A.lat, lon: A.lon},
+        {name: 'South', lat: A.lat - 1, lon: A.lon}
+    ];
+    assert.equal((await srv.app.put(PUT_PATHS.setCourse, {marks})).status, 200);
+    const {ctx, page, errors} = await open(PHONE);
+    try {
+        await page.selectOption('#upSel', 'north');
+        await tab(page, 'boats');
+        await page.waitForFunction(() => ND.view.course && ND.view.course.marks.length === 2);
+        const row = page.locator('#blist .brow[data-id]:not(.us)').first();
+        const id = await row.getAttribute('data-id');
+        const tipFor = async () => {
+            await row.locator('.bn').tap();
+            await page.locator('#tip').waitFor({state: 'visible'});
+            return page.locator('#tip').textContent();
+        };
+        const want = (useCourse) =>
+            page.evaluate(
+                ([id, useCourse]) => {
+                    const v = ND.view;
+                    const b = v.all.find((x) => x.id === id);
+                    const wp = useCourse ? v.course : v.wp;
+                    const i = b.series.indexOf(b.cur);
+                    const vmc = DERIVE.vmgAbs(b.series, i, {...v.ctx, frame: 'waypoint', wp});
+                    return {vmc: UNITS.fmt(UNITS.kn(vmc), 1), d: UNITS.fmt(UNITS.nm(DERIVE.dtg(b.cur, wp)), 1)};
+                },
+                [id, useCourse]
+            );
+        let t = await tipFor();
+        let w = await want(true);
+        assert.ok(t.includes(`VMC ${w.vmc}kn`) && t.includes(`DTF ${w.d}nm`) && /next (Top|South)/.test(t), t);
+        await page.locator('#tipClose').tap();
+        await page.selectOption('#upSel', 'waypoint');
+        t = await tipFor();
+        w = await want(false);
+        assert.ok(t.includes(`VMC ${w.vmc}kn`) && t.includes(`DTG ${w.d}nm`) && !t.includes('next'), t);
+        assert.deepEqual(errors, []);
+        await ctx.close();
+    } finally {
+        await page.evaluate(() => ND.setPrefs({up: 'waypoint'})).catch(() => {});
+        assert.equal((await srv.app.put(PUT_PATHS.setCourse, {marks: saved})).status, 200);
+    }
 });
 
 test('Chart: a SOG/COG line per current boat as long as the period; TCF box corrects it', async () => {
@@ -990,23 +1042,23 @@ test('Boats VMG heading: VMG and delta VMG each way; delta stays until VMG is so
                 'absolute chips'
             );
     }
-    assert.deepEqual(steps, ['VMG ▼', 'VMG ▲', 'ΔVMG ▼', 'ΔVMG ▲', 'VMG ▼']);
+    assert.deepEqual(steps, ['VMC ▼', 'VMC ▲', 'ΔVMC ▼', 'ΔVMC ▲', 'VMC ▼']);
     // To delta, then another column: still delta, and kept across a reload.
     await page.click('#bhead [data-sort="vmg"]');
     await page.click('#bhead [data-sort="vmg"]');
-    assert.equal(await head(), 'ΔVMG ▼');
+    assert.equal(await head(), 'ΔVMC ▼');
     await page.click('#bhead [data-sort="lead"]');
-    assert.equal(await head(), 'ΔVMG');
+    assert.equal(await head(), 'ΔVMC');
     await page.click('#bhead [data-sort="boat"]');
-    assert.equal(await head(), 'ΔVMG');
+    assert.equal(await head(), 'ΔVMC');
     await page.reload();
     await page.locator('#conn', {hasText: 'live'}).waitFor();
-    assert.equal(await head(), 'ΔVMG');
+    assert.equal(await head(), 'ΔVMC');
     assert.match(await page.locator('#bhead').textContent(), /SOG\/COG/);
     assert.doesNotMatch(await page.locator('#bhead').textContent(), /ΔSOG/);
-    // Sorting by VMG again starts at VMG.
+    // Sorting by VMC again goes back from delta.
     await page.click('#bhead [data-sort="vmg"]');
-    assert.equal(await head(), 'VMG ▼');
+    assert.equal(await head(), 'VMC ▼');
     // Vectors and Chart: no relative view.
     await tab(page, 'vectors');
     assert.match(await page.locator('#modeLine').textContent(), /^Vectors · /);
@@ -1173,7 +1225,7 @@ test('an old Relative mode setting carries over as delta VMG', async () => {
     const page = await ctx.newPage();
     await page.goto(srv.url + '?poll=' + POLL);
     await page.locator('#conn', {hasText: 'live'}).waitFor();
-    await page.locator('#bhead [data-sort="vmg"] b', {hasText: 'ΔVMG'}).waitFor();
+    await page.locator('#bhead [data-sort="vmg"] b', {hasText: 'ΔVMC'}).waitFor();
     assert.equal(await page.evaluate(() => 'mode' in ND.prefs), false);
     await ctx.close();
 });
@@ -1487,7 +1539,7 @@ test('Up = Course: each boat toward its own next mark of the named waypoints; CO
     assert.match(await page.locator('#modeLine').textContent(), /course → Mark A \(not found: Gone\) up$/);
     await tab(page, 'boats');
     const head = await page.locator('#bhead').textContent();
-    assert.match(head, /VMG/);
+    assert.match(head, /VMC/);
     assert.doesNotMatch(head, /no course/);
     assert.ok((await page.locator('#blist .spk .dot').count()) > 5, 'charts along the course');
     const nexts = await page.locator('#blist .brow[data-id] .rd.nm .nx').allTextContents();
