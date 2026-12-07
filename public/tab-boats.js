@@ -245,7 +245,8 @@
 
         const noWp = missing(view);
         const north = view.frame === 'north';
-        const vName = north ? 'SOG' : 'VMG';
+        // Toward a point (Waypoint, Course, a mark) it is VMC; toward a direction, VMG.
+        const vName = north ? 'SOG' : view.frame === 'waypoint' || view.frame === 'course' ? 'VMC' : 'VMG';
         const mark = (g) => ND.sortMark(sp, g);
         const sub = 'SOG/COG';
         const rng = (v) => `<span class="bh-rng" title="height of every chart in this column">${v}</span>`;
