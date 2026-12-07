@@ -95,7 +95,7 @@ test('phone: loads live data, shows the fleet, layout fits', async () => {
     // Help is one link to the wiki beside the title; no per-tab (i) buttons, no boat count.
     assert.match(await page.getAttribute('#helpLink', 'href'), /github\.com\/gregw\/signalk-nemesis\/wiki\//);
     assert.equal(await page.locator('.info, #fleetCount').count(), 0);
-    assert.deepEqual(await page.locator('#bhead .bh-col b').allTextContents(), ['VMG', 'Lead']);
+    assert.deepEqual(await page.locator('#bhead .bh-col b').allTextContents(), ['VMC', 'Lead']);
     // The top bar is two lines on a phone: title and time, then Show and Up unlabelled.
     const bar = await page.evaluate(() => {
         const r = (s) => document.querySelector(s).getBoundingClientRect();

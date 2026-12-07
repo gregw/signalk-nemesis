@@ -138,7 +138,7 @@ test('the review page works from a file with no network: time, views, nemeses; n
     await shot(page, 'review-opens-on-chart');
     await page.click('#tabbar button[data-tab="boats"]');
     await page.locator('#blist .brow[data-id]').nth(5).waitFor();
-    assert.equal(await page.locator('#bhead [data-sort="vmg"] b').textContent(), 'VMG ▼');
+    assert.equal(await page.locator('#bhead [data-sort="vmg"] b').textContent(), 'VMC ▼');
     assert.equal(await page.inputValue('#upSel'), 'course', "the Boats tab's Up");
     const rows = await page.locator('#blist .brow[data-id]').count();
     assert.ok(rows > 15, `boats ${rows}`);
@@ -166,7 +166,7 @@ test('the review page works from a file with no network: time, views, nemeses; n
     await page.click('#tabbar button[data-tab="boats"]');
     await page.click('#bhead [data-sort="vmg"]'); // VMG ▲
     await page.click('#bhead [data-sort="vmg"]'); // delta VMG
-    await page.locator('#bhead [data-sort="vmg"] b', {hasText: 'ΔVMG ▼'}).waitFor();
+    await page.locator('#bhead [data-sort="vmg"] b', {hasText: 'ΔVMC ▼'}).waitFor();
     const nem = page.locator('#blist .brow[data-id]:not(.us) button.bico').first();
     await nem.click();
     await page.locator('#blist .brow[data-id]:not(.us) button.bico.nem').first().waitFor();
@@ -180,7 +180,7 @@ test('the review page works from a file with no network: time, views, nemeses; n
     await page.reload();
     await page.locator('#conn', {hasText: /^review · /}).waitFor();
     await page.click('#tabbar button[data-tab="boats"]');
-    await page.locator('#bhead [data-sort="vmg"] b', {hasText: 'VMG ▼'}).waitFor();
+    await page.locator('#bhead [data-sort="vmg"] b', {hasText: 'VMC ▼'}).waitFor();
     assert.deepEqual(
         requests.filter((u) => !/tile|openstreetmap|openseamap/.test(u)),
         [],
