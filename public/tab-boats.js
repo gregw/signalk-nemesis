@@ -28,12 +28,11 @@
 
     /*
      * Up = North gives no useful VMG or lead toward north: the first column is SOG (delta:
-     * theirs minus ours at their report time), and lead is along our COG at the view time.
+     * theirs minus ours at their report time), and the second is range from us.
      */
-    const northCog = (view) =>
-        view.frame === 'north' && view.usNow && Number.isFinite(view.usNow.cogRad) ? view.usNow.cogRad : null;
     function leadOf(r, u, view) {
-        return view.frame === 'north' ? DERIVE.leadAlong(r, u, northCog(view)) : DERIVE.lead(r, u, view.frame, view.wp);
+        if (view.frame !== 'north') return DERIVE.lead(r, u, view.frame, view.wp);
+        return r && u ? GEO.distance(u, r) : null;
     }
     function sogOf(r, view, delta) {
         if (!r || !Number.isFinite(r.sogMs)) return null;
@@ -92,7 +91,8 @@
             sog: s ? num(s.sogMs) : null,
             cog: s ? num(s.cogRad) : null,
             vmgNow: num(vmgNow),
-            leadNow: b.isUs ? 0 : num(s && u ? leadOf(s, u, view) : null)
+            // The column sorts largest first: most ahead, or with Up = North the nearest.
+            leadNow: b.isUs ? 0 : num(s && u ? (north ? -1 : 1) * leadOf(s, u, view) : null)
         };
     }
 
@@ -193,7 +193,10 @@
         }
 
         const fmtV = (v) => (delta ? DRAW.signed(v, 1) : v.toFixed(1));
-        const fmtD = (v) => DRAW.signed(v, Math.abs(v) < 10 ? 1 : 0);
+        const fmtD =
+            view.frame === 'north'
+                ? (v) => UNITS.fmt(v, Math.abs(v) < 10 ? 1 : 0)
+                : (v) => DRAW.signed(v, Math.abs(v) < 10 ? 1 : 0);
         const html = rows.map((r) => {
             const b = r.b;
             const s = r.s;
@@ -243,8 +246,6 @@
         const noWp = missing(view);
         const north = view.frame === 'north';
         const vName = north ? 'SOG' : 'VMG';
-        const cogNow = northCog(view);
-        const noLead = north && cogNow == null ? '<span class="err">no COG</span>' : null;
         const mark = (g) => ND.sortMark(sp, g);
         const sub = 'SOG/COG';
         const rng = (v) => `<span class="bh-rng" title="height of every chart in this column">${v}</span>`;
@@ -252,7 +253,7 @@
             `<span class="sp" style="width:30px"></span>` +
             `<button class="bh-id sorth" data-sort="boat" title="sort: name, SOG, COG, range, then each reversed"><b>${sp.g === 'boat' ? KEY_LABEL[sp.key] : 'Boat'}${mark('boat')}</b><span class="bh-sub">${sub}</span></button>` +
             `<button class="bh-col sorth" data-col="vmg" data-sort="vmg" title="sort: ${vName}, then delta ${vName} (theirs minus ours), each reversed; delta stays until ${vName} is sorted again"><b>${delta ? '&Delta;' : ''}${vName}${mark('vmg')}</b>${rng(noWp || fmtSpan(vSpan, 'kn'))}</button>` +
-            `<button class="bh-col sorth" data-col="lead" data-sort="lead" title="${north ? 'lead along our COG now; ' : ''}sort by lead"><b>Lead${mark('lead')}${north && cogNow != null ? ` <span class="bh-dir">${pad3(UNITS.deg(cogNow))}&deg;</span>` : ''}</b>${rng(noWp || noLead || fmtSpan(dSpan, 'nm'))}</button>`;
+            `<button class="bh-col sorth" data-col="lead" data-sort="lead" title="${north ? 'range from us; sort nearest first' : 'sort by lead'}"><b>${north ? 'Range' + ND.sortMark({...sp, dir: -sp.dir}, 'lead') : 'Lead' + mark('lead')}</b>${rng(noWp || fmtSpan(dSpan, 'nm'))}</button>`;
         layout();
         const scroll = list.scrollTop; // preserve scroll across re-renders
         list.innerHTML = html.join('');

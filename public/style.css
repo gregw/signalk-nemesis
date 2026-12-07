@@ -1203,12 +1203,6 @@ svg .hi {
 .trkkey {
     white-space: nowrap;
 }
-.bhead .bh-dir {
-    font-family: var(--mono);
-    font-size: 11px;
-    font-weight: 400;
-    color: var(--steel-lt);
-}
 .nx.fin {
     color: var(--accent);
     font-weight: 600;

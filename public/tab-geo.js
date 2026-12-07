@@ -4,7 +4,8 @@
  * Chart tab (id geo, named Geo until 2026-12-06): Web Mercator map rotated so Up is at the top, with the waypoint marker,
  * age-tapered tails over the period, and thin full tracks back to the race start (ours and
  * the selected boat's). Pan and zoom freely; it follows us until the first pan or
- * zoom, and Fit re-frames (and follows again).
+ * zoom, and Fit re-frames (and follows again). Moving the time pans so our boat keeps its
+ * place on screen.
  *
  * Gestures (prototype lessons): all map content has pointer-events: none so every event
  * targets the persistent <svg> root; boats are hit-tested in code. Mouse uses pointer
@@ -29,6 +30,7 @@
     let zoom = 8;
     let fitted = false;
     let follow = true; // keep us in view until the user pans or zooms
+    let anchor = null; // {live, sx, sy}: our screen offset from the centre at the last render
     let moved = false; // panned or zoomed by hand
     let rotDeg = 0;
     let hits = [];
@@ -346,6 +348,7 @@
         const wy0 = Math.min(...ys);
         const wy1 = Math.max(...ys);
         center = {wx: (wx0 + wx1) / 2, wy: (wy0 + wy1) / 2};
+        anchor = null;
         // Rotation-proof: fit the diagonal of the box into the smaller screen side.
         const span = Math.max(1e-7, Math.hypot(wx1 - wx0, wy1 - wy0));
         zoom = Math.max(MIN_Z, Math.min(pts.length < 2 ? 12 : 15, Math.log2((Math.min(W, H) * 0.82) / (256 * span))));
@@ -391,6 +394,12 @@
                 if (trails && !trails.failed && trails.own.length > 1) fitted = true;
             }
         } else if (!fitted && fitTo(view)) fitted = true;
+        if (us && anchor && !(anchor.live && view.live)) {
+            // Looking back (or just back to live): keep us where we were on screen, at the new
+            // Up, as the time moves and its data arrives. A pan, zoom or fit drops the anchor.
+            const [nux, nuy] = rotXY(anchor.sx, anchor.sy, rotDeg);
+            center = {wx: mercX(us.lon) - nux / scale(), wy: mercY(us.lat) - nuy / scale()};
+        }
         if (follow && us) {
             // Nudge just enough to keep us inside the inner 80%, in rotated screen space.
             const [sx, sy] = rotXY(
@@ -412,6 +421,14 @@
                 const [nux, nuy] = rotXY(ddx, ddy, rotDeg);
                 center = {wx: center.wx - nux / scale(), wy: center.wy - nuy / scale()};
             }
+        }
+        if (us) {
+            const [sx, sy] = rotXY(
+                (mercX(us.lon) - center.wx) * scale(),
+                (mercY(us.lat) - center.wy) * scale(),
+                -rotDeg
+            );
+            anchor = {live: view.live, sx, sy};
         }
         draw(view, boats);
     }
@@ -499,9 +516,7 @@
                     const len = (b.isUs ? 13 : 11) * 2 * (b.id === view.sel ? 1.5 : 1);
                     s += `<polygon${hi} points="${DRAW.boatIcon(q.px, q.py, ang, len)}" ${DRAW.hullStyle(q, b.color, 1.3)}/>`;
                     anyTracker = anyTracker || DRAW.isTracker(q);
-                    if (b.isUs)
-                        s += `<text ${upright(q.px, q.py - 15)} x="${q.px.toFixed(1)}" y="${(q.py - 15).toFixed(1)}" text-anchor="middle" font-family="${FONT}" font-size="9" fill="${b.color}">US</text>`;
-                    else if (ND.prefs.names)
+                    if (ND.prefs.names)
                         // Beside the hull, upright whatever the rotation, haloed to read over tracks.
                         s += `<text class="bname" ${upright(q.px, q.py)} x="${(q.px + 14).toFixed(1)}" y="${(q.py + 4).toFixed(1)}" font-family="${FONT}" font-size="10" fill="${b.color}" stroke="#fff" stroke-width="3" paint-order="stroke">${DRAW.esc(b.name)}</text>`;
                 } else {
@@ -565,6 +580,7 @@
     // A pan or zoom: stop following us (Fit follows again).
     function goAbs() {
         follow = false;
+        anchor = null;
         moved = true;
     }
 

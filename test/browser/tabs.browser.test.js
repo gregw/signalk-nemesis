@@ -424,6 +424,43 @@ test('vectors: tapping a boat selects it, draws its velocity shafts, popup insid
     await ctx.close();
 });
 
+test('geo: stepping the time pans so our boat keeps its place on screen', async () => {
+    const {ctx, page, errors} = await open(PHONE);
+    await tab(page, 'geo');
+    await page.waitForTimeout(POLL * 2);
+    // Our offset from the map centre in screen pixels, from the map state and our position.
+    const ourSpot = () =>
+        page.evaluate(() => {
+            const s = ND.tabs.geo.state();
+            const u = ND.view.usNow;
+            const sin = Math.sin((u.lat * Math.PI) / 180);
+            const wx = u.lon / 360 + 0.5;
+            const wy = 0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI);
+            const sc = 256 * 2 ** s.zoom;
+            const x = (wx - s.center.wx) * sc;
+            const y = (wy - s.center.wy) * sc;
+            const a = (-s.rotDeg * Math.PI) / 180;
+            return {x: x * Math.cos(a) - y * Math.sin(a), y: x * Math.sin(a) + y * Math.cos(a), t: ND.view.now};
+        });
+    // Drag us off centre, so following alone would not put us back.
+    const box = await page.locator('#map').boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2 + 90, {steps: 5});
+    await page.mouse.up();
+    await page.waitForTimeout(POLL);
+    const a = await ourSpot();
+    for (const btn of ['#timeBack', '#timeBack', '#timeFwd']) {
+        await page.click(btn);
+        await page.waitForTimeout(POLL * 2);
+        const b = await ourSpot();
+        assert.notEqual(b.t, a.t, 'the time moved');
+        assert.ok(Math.hypot(b.x - a.x, b.y - a.y) < 1, `our spot ${JSON.stringify(a)} -> ${JSON.stringify(b)}`);
+    }
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
 test('geo: pinch zooms about the fingers, drag pans, Fit follows us again', async () => {
     const {ctx, page, errors} = await open(PHONE);
     await tab(page, 'geo');
@@ -979,7 +1016,7 @@ test('Boats VMG heading: VMG and delta VMG each way; delta stays until VMG is so
     await ctx.close();
 });
 
-test('Boats with Up = North: SOG in place of VMG, and lead along our COG now', async () => {
+test('Boats with Up = North: SOG in place of VMG, and Range in place of Lead', async () => {
     const {ctx, page, errors} = await open(TABLET);
     await page.selectOption('#showSel', 'all');
     await page.selectOption('#upSel', 'north');
@@ -997,20 +1034,34 @@ test('Boats with Up = North: SOG in place of VMG, and lead along our COG now', a
     const both = rows.filter((r) => r.sog && r.chip);
     assert.ok(both.length > 10, `rows ${both.length}`);
     for (const r of both) assert.equal(r.chip, r.sog);
-    // Lead: along our COG at the view time, named in the heading.
-    const r = await page.evaluate(() => {
-        const v = ND.view;
-        const cog = v.usNow.cogRad;
-        const id = document.querySelector('#blist .brow[data-id]:not(.us)').dataset.id;
-        const b = v.all.find((x) => x.id === id);
-        const want = DERIVE.leadAlong(b.cur, v.usAt(b.cur.t), cog) / 1852;
-        const chip = document.querySelector(
-            `#blist .brow[data-id="${CSS.escape(id)}"] [data-chart="lead"] .cv`
-        ).textContent;
-        return {deg: String(Math.round((cog * 180) / Math.PI) % 360).padStart(3, '0'), want, chip};
-    });
-    assert.match(await page.locator('#bhead [data-sort="lead"] b').textContent(), new RegExp(`^Lead ${r.deg}°$`));
-    assert.equal(Number(r.chip.replace('−', '-')), Number(r.want.toFixed(Math.abs(r.want) < 10 ? 1 : 0)));
+    // Range: the distance from us, unsigned, as shown under each name.
+    assert.equal(await page.locator('#bhead [data-sort="lead"] b').textContent(), 'Range');
+    const ranges = await page.$$eval('#blist .brow[data-id]:not(.us)', (els) =>
+        els.map((e) => ({
+            rg: (e.querySelector('.rg') || {}).textContent,
+            chip: (e.querySelector('[data-chart="lead"] .cv') || {}).textContent
+        }))
+    );
+    const withBoth = ranges.filter((r) => r.rg && r.chip);
+    assert.ok(withBoth.length > 10, `rows ${withBoth.length}`);
+    for (const r of withBoth) {
+        assert.doesNotMatch(r.chip, /^[+−-]/, 'no sign');
+        const nm = Number(r.rg.replace('nm', ''));
+        if (nm < 10) assert.equal(r.chip, nm.toFixed(1));
+    }
+    // Sorting by it: nearest first, our row on top.
+    await page.click('#bhead [data-sort="lead"]');
+    assert.equal(await page.locator('#bhead [data-sort="lead"] b').textContent(), 'Range ▲');
+    const order = await page.$$eval('#blist .brow[data-id]', (els) =>
+        els.map((e) =>
+            e.classList.contains('us')
+                ? 0
+                : Number(((e.querySelector('.rg') || {}).textContent || 'NaN').replace('nm', ''))
+        )
+    );
+    const known = order.filter((x) => Number.isFinite(x));
+    assert.equal(order[0], 0, 'us first');
+    for (let i = 1; i < known.length; i++) assert.ok(known[i] >= known[i - 1] - 0.05, `nearest first: ${known}`);
     // Delta: theirs minus ours.
     await page.click('#bhead [data-sort="vmg"]');
     await page.click('#bhead [data-sort="vmg"]');
@@ -1246,6 +1297,9 @@ test('Chart: basemap selector; View popup with Course, Wind, COG indicator, TCF 
     const names = () => page.locator('#mapcontent text.bname').count();
     assert.ok((await lines()) > 5);
     assert.equal(await names(), 0);
+    const ourName = await page.evaluate(() => ND.view.visible.find((b) => b.isUs).name);
+    const allText = await page.locator('#mapcontent text').allTextContents();
+    assert.ok(!allText.includes('US') && !allText.includes(ourName), `no label on us with Names off: ${allText}`);
     await page.locator('#cogLbl').tap();
     await page.waitForTimeout(POLL);
     assert.equal(await lines(), 0, 'no COG indicator lines');
@@ -1254,9 +1308,12 @@ test('Chart: basemap selector; View popup with Course, Wind, COG indicator, TCF 
     await page.waitForTimeout(POLL);
     const n = await names();
     assert.ok(n > 5, `names ${n}`);
-    // Each name is one of the shown boats', ours not among them (it says US).
-    const shown = await page.evaluate(() => ND.view.visible.filter((b) => !b.isUs).map((b) => b.name));
-    for (const t of await page.locator('#mapcontent text.bname').allTextContents()) assert.ok(shown.includes(t), t);
+    // Each name is one of the shown boats', ours among them by our vessel name.
+    const shown = await page.evaluate(() => ND.view.visible.map((b) => b.name));
+    const texts = await page.locator('#mapcontent text.bname').allTextContents();
+    for (const t of texts) assert.ok(shown.includes(t), t);
+    const ours = await page.evaluate(() => ND.view.visible.find((b) => b.isUs).name);
+    assert.ok(texts.includes(ours), `our name ${ours} in ${texts}`);
     await shot(page, 'phone-geo-names');
     // A tap outside closes it; the choices are remembered.
     await page.locator('#mapLine').tap();
