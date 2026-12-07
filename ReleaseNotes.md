@@ -11,7 +11,7 @@
  + Sorting by tapping a heading on Boats and Race. Tapping a strip chart widens it, then
    doubles the row height. Charts read left to right, newest at the right.
  + The Mode menu is gone: the VMG heading toggles VMG and delta VMG. With Up = North, Boats
-   shows SOG and lead along our COG.
+   shows SOG and Range in place of VMG and Lead.
  + A selected boat stays selected across tabs and display changes. Its popup has a Nemesis
    box. Named boats sort before those known only by MMSI.
  + Limit chart ranges (Setup, Data, on by default) keeps Lead, Net, VMG and SOG charts to a
@@ -25,9 +25,10 @@
    sailed since the start, ignoring short tacks, so a finished fleet shows who went the
    longer way. Expected over Actual, each boat's next mark under its name, and after a
    finish Net settles to the result.
- + Chart: basemap selector and a View popup (Course, Wind, TCF, COG indicator, Names), SOG/COG
-   lines per boat, course legs dashed, and our whole track and the selected boat's back to
-   the start.
+ + Chart: basemap selector and a View popup (Course, Wind, TCF, COG indicator, Names, which
+   now labels us by vessel name too), SOG/COG lines per boat, course legs dashed, and our
+   whole track and the selected boat's back to the start. Moving the time keeps our boat in
+   its place on screen.
  + Vectors: boats drawn see-through. The tails are replaced by a TCF box (velocities scaled
    by TCF) and a Wind box (a wind ladder, on by default).
  + Wind ladders on Chart and Vectors show arrows for the way the wind blows.
