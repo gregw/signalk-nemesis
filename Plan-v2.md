@@ -1,0 +1,147 @@
+# Plan: Nemesis 2.0 and a race tracker import plugin
+
+Status: draft, started 2026-12-10. Nothing here is built. Items marked `TODO(verify)` have not been checked against signalk-server 2.30.0 (the HALPI2 version); checks so far were against the 2.38.0 install in `/usr/lib/node_modules/signalk-server`.
+
+## 1. Goal
+
+Move race tracker data (CYCA feed, YB) out of Nemesis into a dedicated plugin that publishes it into the Signal K data model under the competitors' own AIS vessel contexts. Nemesis then works from tracked vessels of any source, telling them apart by `$source`.
+
+Benefits: other Signal K clients see tracker positions for AIS boats out of range; Nemesis loses its CYCA specific ingest; other tracker sources can be added as publishers.
+
+## 2. Preconditions
+
+- **Permission (pending).** Greg wrote to YB Tracking (support@ybtracking.com) and the CYCA Sailing Office (sailingoffice@cyca.com.au) on 2026-12-10. Findings so far:
+  - YB "Race Viewer & Data Terms of Use" (https://www.ybtracking.com/raceviewerdatatermsofuse) forbid automated access (5.1(a)), republishing or making Tracking Data available through another application (5.1(c)), race monitoring services (5.1(d)) and feed access (7.1) without written authorisation.
+  - The 2026-27 CYCA Summer Program, General Conditions of Racing 17.2 (RRS 41 e), as replaced by Permanent Amendment 2 of 1 Dec 2026, lets a boat retrieve data from CYCA event websites and `http://yb.tl/Links/BWPS2026` while racing. It is a racing rule permission to receive, not a licence to redistribute.
+- **The importer runs on board.** A shore server polling the feed and sending processed or linked data to the boat risks RRS 41 e)'s ban on information customised for a particular boat.
+- **Tracker data stays on board.** It must not reach AIS output (NMEA 2000 or 0183 AIS re-emission) or server-to-server sharing off the boat, unless permission says otherwise.
+
+## 3. Decisions so far (Greg, 2026-12-10)
+
+1. A dedicated plugin imports tracker data as tracked vessels. Working name `signalk-race-tracker` (name not decided). It is one plugin with a source adapter per tracker; the CYCA feed is a variant of YB (CYCA races are YB tracked). It ships with at least three sources, YB, CYCA and one other, so the general core is shaped by more than one feed.
+2. **Publish only mapped boats.** The importer publishes a tracker boat only when a mapping to its AIS MMSI(s) has been acknowledged for the current race. No synthetic (uuid) contexts: poor identity data is not published into Signal K.
+3. Every race boat is required to carry AIS and so has an MMSI. An MMSI not yet seen on AIS can be looked up and entered by hand.
+4. **Mapping page**, as in the current CYCA tab: all known tracker boats, unmapped first, proposed mappings highlighted. MMSIs can be picked from seen AIS boats or entered manually, more than one per boat allowed.
+5. **Persistence of mappings.** YB trackers are allocated race by race, so a race mapping is per race. A name to MMSI(s) table is persisted across races and only proposes the mapping next race; it is applied once acknowledged.
+6. **Several MMSIs for one boat.** Typically only one is active in a race. If two are active, only one is published to, and it must go stale before publishing switches to the other.
+7. Nemesis 2.0 keeps its built-in CYCA fetch, deprecated, and hides it when the importer is detected.
+
+## 4. What the current plugin does (for reference)
+
+- `lib/cyca-state.js`: links keyed by normalised CYCA name (`nameKey`, `lib/cyca-feed.js:245`) to **one** MMSI, persisted in `cyca-state.json` and applied **automatically** in later races. One MMSI links to at most one name. "No AIS" marks are per race, by `entryId`.
+- `lib/cyca-mapping.js`: rows ranked needs-action, unlinked, linked, No AIS; candidates only from AIS boats already seen (`store.all()`), suggested by `lib/cyca-match.js` position matching.
+- Differences to resolve: one MMSI becomes MMSI(s); automatic carry-over becomes a proposal to acknowledge; manual MMSI entry; "No AIS" becomes "MMSI unknown".
+
+## 5. Signal K facts this relies on
+
+Checked in signalk-server 2.38.0 source, `TODO(verify)` on 2.30.0:
+
+- `app.handleMessage(id, delta)` accepts any context; only a missing context or `vessels.self` is rewritten to self (`dist/index.js:453`).
+- A source label matching `^[A-Za-z0-9-_.]+$` is kept, otherwise replaced by the plugin id; `$source` is derived from it (`dist/index.js:484-491`).
+- An update's own `timestamp` is kept unless `overrideTimestampWithNow` is set (`dist/index.js:512`), so slot times survive.
+- AIS contexts are `vessels.urn:mrn:imo:mmsi:<mmsi>` from both N2K (`n2k-signalk/dist/mmsi-context.js`) and VDM (`nmea0183-signalk/dist/hooks/VDM.js:473`).
+- One context holds the same path from several sources; source priority picks the one exposed. `TODO(verify)` how priorities behave when an AIS source and a tracker source both write `navigation.position` for the same vessel, and whether the tracker value can be hidden from clients that should not use it.
+- Custom paths (e.g. `racing.*`) on another vessel's context: `TODO(verify)` accepted and served without warnings on 2.30.0.
+- `app.getPluginsList()` and `app.registerHistoryProvider` exist in 2.38.0 (`dist/interfaces/plugins.js`). `TODO(verify)` both on 2.30.0, and that `getPluginsList` is reachable from a plugin's app object.
+
+## 6. The importer plugin
+
+### 6.1 Responsibilities
+
+- Race selection, feed polling and backoff (from `lib/cyca-feed.js`, `cyca-races.js`).
+- Mapping state and page (from `lib/cyca-state.js`, `cyca-mapping.js`, `cyca-match.js`), reworked per section 3.
+- Publishing mapped boats into their AIS contexts.
+- History of tracker fixes for the race, served over its own API (or as a history provider, see 5).
+- Race metadata: official IRC TCFs, finish times, divisions (from `lib/cyca-handicap.js`, `cyca-auto-tcf.js`, `cyca-finish-times.js`).
+
+### 6.2 Mapping model
+
+- `nameMap`: normalised tracker name to `mmsi[]`, persisted across races. Only proposes.
+- `raceMap`: for the selected race, tracker entry id to `mmsi[]`, acknowledged by the navigator. Cleared when the race changes.
+- Proposals, highlighted on the page, in order: `nameMap` hit, then position match against seen AIS boats.
+- Acknowledging a race mapping updates `nameMap` for that name.
+- One MMSI maps to at most one entry per race.
+- **Active MMSI** (decision 6): of a boat's mapped MMSIs, the one with the latest AIS report is made active when none is; the active one stays until it is stale (Nemesis `STALE_MIN` equivalent, default 30 minutes), then the most recent other becomes active. With none heard yet, the first listed. Tracker fixes are published only to the active MMSI's context. `TODO(verify)` the stale threshold to use in the importer, and that the switch is persisted so a restart does not flip it.
+
+### 6.3 Publishing
+
+- Context: `vessels.urn:mrn:imo:mmsi:<mmsi>` of the mapped boat.
+- Source: label `<plugin id>.<feed>` (e.g. `.cyca`, `.yb`), so every consumer can tell tracker fixes from AIS.
+- Timestamp: the fix time (CYCA: the 10 minute slot, as now).
+- Paths: `navigation.position`, `navigation.courseOverGroundTrue` (rad), `navigation.speedOverGround` (m/s); metadata under a custom `racing.*` branch (entry, sail number, division, TCF, DTG/DTL in metres, finish). `TODO(verify)` naming against any existing Signal K convention for racing data.
+- Never into `vessels.self`. Our own entry is published under no context; Nemesis gets it from the importer's API (open, see 9).
+- Only the latest fix goes into the data model. History and backfill go through the API.
+
+### 6.4 Persistence
+
+Atomic writes (temp file then rename), as `lib/persist.js`. Survives restart mid-race: selected race, `raceMap`, `nameMap`, active MMSIs, fixes for the race.
+
+### 6.5 Source adapters
+
+One plugin, a core and one adapter per tracker. An adapter could be split into its own plugin later only for heavy dependencies, a different licence or permission terms, or a different maintainer; then the core becomes a shared library so mapping and publishing rules stay identical. Two plugins each writing to the same MMSI contexts under their own rules must be avoided: nothing would coordinate which source is active for a boat.
+
+**Core (general to any tracker):**
+
+- Mapping tracker boats to MMSI(s): per-race acknowledged map, cross-race name map, position-match proposals, manual entry, the mapping page. Trackers identify boats by name or sail number, not MMSI, so this is needed for every source.
+- Publishing into the active MMSI's context, source label, fix timestamps.
+- Deriving SOG and COG from consecutive fixes where a source gives position only (raw YB).
+- History and backfill API, persistence, race picker UI.
+- Safeguards: on board only, never to AIS output or off-boat sharing.
+
+**Adapter (specific to each tracker):**
+
+- Race discovery and identifiers (CYCA race ids; YB race keys like `bwp2023`).
+- Transport, authentication, polling cadence and rate limits (CYCA: 10 minute slot snapshots; YB: its own fix times; others may stream).
+- Fields present and their units (CYCA: SOG/COG as strings in knots and degrees, DTG/DTL in nm).
+- What the fix time means (CYCA: the slot only; YB: real fix times).
+- Entry identity and its stability across races.
+- Extras: CYCA's IRC TCFs, official finish times, divisions; others have their own or none.
+- The provider's and organiser's terms.
+
+**Adapter interface (sketch):** `listRaces()`, `entries(race)`, `fixes(race, since)` returning normalised fixes `{entryKey, name, sailNo?, t, lat, lon, sogMs?, cogRad?}` in SI, and optional `metadata(race)` (TCFs, finishes, divisions). The core owns polling schedule, backoff, mapping, publishing and storage.
+
+**Sources for the first release:** YB (`yb.tl` feeds), CYCA (feeds.cycaracing.com v2, as today) and one other. Candidates found by search on 2026-12-10, none of their feeds, formats or terms verified: Blue Water Tracks and PredictWind (satellite, offshore), TracTrac (event GPS units; SAP Sailing Analytics has a connector and a documented REST API, https://www.sapsailing.com/sailingserver/webservices/api/v1/), eStela and Kwindoo (phone or app based). Pick the third by which Australian races use it and whether its feed and terms allow this use.
+
+## 7. Nemesis 2.0
+
+### 7.1 Ingest
+
+- Generalise `lib/ais-adapter.js` (currently only contexts matching `^vessels\.urn:mrn:imo:mmsi:(\d{1,9})$`) to keep the MMSI identity but classify each update by `$source`: AIS or tracker.
+- The merge rules stay in Nemesis and depend on the report's source, not on which seam supplied it: tracker fixes fill only AIS gaps over 10 minutes; "AIS in range" counts AIS only; the Sailing filter is unchanged.
+- A tracker seam with two implementations: built-in CYCA (deprecated) and Signal K import. Both produce the same normalised reports, keyed by MMSI.
+
+### 7.2 Detecting the importer
+
+- Primary: deltas on `vessels.*` whose `$source` starts with the importer's label.
+- Secondary: the importer is installed and enabled (see 5).
+- Config `trackerSource: auto | builtin | signalk`, default `auto`.
+- Decide at start-up and when the navigator changes it, never mid-race on its own. If the importer goes quiet during a race, warn; do not start the built-in poller. Running both would poll twice and duplicate every boat.
+- Start-up ordering: Nemesis may start before the importer publishes anything. `auto` should use the installed-and-enabled check, or wait a grace period, before choosing `builtin`.
+- With the importer in use, the CYCA tab hides race picking and mapping and says where tracker data comes from.
+
+### 7.3 Migration
+
+- The importer seeds `nameMap` from Nemesis's `cyca-state.json` links through a documented Nemesis export endpoint, not by reading another plugin's data dir. Idempotent.
+- Nemesis journal keys `cyca:<entryId>` for linked boats already resolve to the MMSI; unlinked `cyca:` boats are no longer produced by the importer (section 3, decision 2). Decide whether old journals keep showing them for replay.
+
+### 7.4 Versioning
+
+- 2.0: tracker seam, Signal K import, built-in CYCA deprecated in UI and README.
+- 2.x: `auto` prefers the importer.
+- 3.0: remove the built-in source.
+
+## 8. Testing
+
+- Unit: mapping model (proposal, acknowledge, race change, MMSI uniqueness), source classification, gap-fill merge by source, detection and its stickiness.
+- Real server (2.30.0 under Node 22.22.2, recipe in the project memory): importer and Nemesis together, both orders of start-up, importer disabled mid-race, restart mid-race.
+- Replay: Gold Coast 2026 through the AIS simulator with the recorded tracks fed through the importer, compared with 1.x results.
+- Browser (Playwright): the mapping page, manual MMSI entry, hidden CYCA tab.
+
+## 9. Open questions (Greg's call)
+
+1. The importer's name.
+2. The third source (6.5).
+3. Our own tracker entry: how Nemesis gets it (importer API, or a `racing.*` path on `vessels.self`, which would put tracker data on our own context).
+4. Whether TCFs and finish times move to the importer or stay CYCA-aware in Nemesis.
+5. Old `cyca:` boats in journals after the upgrade (7.3).
+6. Whether to start the Nemesis-side generalisation (7.1) before YB and CYCA reply.
