@@ -111,10 +111,63 @@
     }
 
     /*
+     * The export dialog (decided 2026-12-14): permission to distribute the data is in doubt,
+     * so the export first warns, and lists the sources of tracked boats (GET /export/sources)
+     * to tick; an unticked one is left out of the file. Every source starts ticked.
+     */
+    let dialogSeq = 0;
+    function openExportDialog() {
+        if (exporting) return;
+        const pop = $('exportPop');
+        const list = $('exportSrcs');
+        const go = $('exportGo');
+        const seq = ++dialogSeq;
+        list.innerHTML = '<span class="note">reading the sources</span>';
+        go.disabled = true;
+        pop.classList.remove('hidden');
+        go.focus();
+        fetch(ND.API + '/export/sources', {cache: 'no-store'})
+            .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
+            .then((d) => {
+                if (seq !== dialogSeq) return;
+                const srcs = Array.isArray(d.sources) ? d.sources : [];
+                list.innerHTML = srcs.length
+                    ? '<span class="note">Include boats from:</span>' +
+                      srcs
+                          .map(
+                              (x) =>
+                                  `<label><input type="checkbox" data-src="${DRAW.esc(x.id)}" checked />` +
+                                  `${DRAW.esc(x.label)} <span class="note">(${x.boats} boat${x.boats === 1 ? '' : 's'})</span></label>`
+                          )
+                          .join('')
+                    : '<span class="note">No other boats: only our own track.</span>';
+                go.disabled = false;
+            })
+            .catch((e) => {
+                if (seq !== dialogSeq) return;
+                list.innerHTML = `<span class="err">Could not read the sources: ${DRAW.esc(e.message)}</span>`;
+            });
+    }
+
+    function closeExportDialog() {
+        dialogSeq++;
+        $('exportPop').classList.add('hidden');
+    }
+
+    function exportFromDialog() {
+        const exclude = [...$('exportSrcs').querySelectorAll('input[data-src]')]
+            .filter((c) => !c.checked)
+            .map((c) => c.dataset.src);
+        closeExportDialog();
+        exportPage(exclude);
+    }
+
+    /*
      * GET /export as a file download. Fetched (not followed as a link) so the button can say
      * it is working (reading the whole race from CYCA takes a while) and show refusals.
+     * exclude: source ids to leave out.
      */
-    async function exportPage() {
+    async function exportPage(exclude = []) {
         if (exporting) return;
         exporting = true;
         const btn = $('exportBtn');
@@ -126,6 +179,7 @@
             prefs.tab = 'geo'; // a review page opens on the Chart: the whole course and our track
             const q = new URLSearchParams({prefs: JSON.stringify(prefs)});
             if (ND.model.viewT != null) q.set('toT', String(Math.round(ND.model.viewT)));
+            if (exclude.length) q.set('exclude', exclude.join(','));
             const r = await fetch(ND.API + '/export?' + q, {cache: 'no-store'});
             if (!r.ok) {
                 let why = 'HTTP ' + r.status;
@@ -155,7 +209,17 @@
     }
 
     function initData() {
-        $('exportBtn').addEventListener('click', exportPage);
+        $('exportBtn').addEventListener('click', openExportDialog);
+        $('exportGo').addEventListener('click', exportFromDialog);
+        $('exportCancel').addEventListener('click', closeExportDialog);
+        $('exportClose').addEventListener('click', closeExportDialog);
+        // A tap on the shade outside the box cancels; Escape too.
+        $('exportPop').addEventListener('click', (e) => {
+            if (e.target === $('exportPop')) closeExportDialog();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !$('exportPop').classList.contains('hidden')) closeExportDialog();
+        });
         $('tcfClearAll').addEventListener('click', async () => {
             if (!confirm('Set every TCF back to 1.000, ours too?')) return;
             try {

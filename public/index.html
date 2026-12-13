@@ -72,6 +72,25 @@
             </div>
         </div>
 
+        <div class="exportpop hidden" id="exportPop">
+            <div class="exportbox" role="dialog" aria-modal="true" aria-labelledby="exportTitle">
+                <div class="trow">
+                    <b id="exportTitle">Export review page</b>
+                    <button class="popx" id="exportClose" aria-label="close" title="close">&times;</button>
+                </div>
+                <p class="exportwarn" id="exportWarn">
+                    The review page holds other boats' positions from AIS and race trackers. Do not distribute it (send,
+                    post or share it) without appropriate permission from the owners of that data, such as the race
+                    organiser and the tracking provider.
+                </p>
+                <div class="exportsrcs" id="exportSrcs"></div>
+                <div class="trow exportbtns">
+                    <button class="mapbtn" id="exportCancel">Cancel</button>
+                    <button class="mapbtn" id="exportGo">Export</button>
+                </div>
+            </div>
+        </div>
+
         <nav class="tabbar" id="tabbar">
             <button data-tab="geo">Chart</button>
             <button data-tab="boats">Boats</button>
@@ -287,7 +306,7 @@
                     <button
                         class="mapbtn"
                         id="exportBtn"
-                        title="one HTML file to send: the race from the start to the time shown, with these settings, viewable anywhere without the boat"
+                        title="one HTML file: the race from the start to the time shown, with these settings, viewable anywhere without the boat; asks which sources to include"
                     >
                         Export review page
                     </button>

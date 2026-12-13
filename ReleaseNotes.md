@@ -1,3 +1,9 @@
+## Unreleased
+ + Export review page now opens a dialog first. It warns that the file holds other boats'
+   positions from AIS and race trackers and should not be distributed without appropriate
+   permission, and lists each source of tracked boats to tick; an unticked source is left
+   out of the file.
+
 ## 1.0.0 Raced offshore: a reworked webapp, finishes, full tracks, automatic TCFs and review pages
  + Fix: with NMEA 0183 instruments, our own boat often had no COG or SOG, so "Us" showed no
    speed and our VMG and the boats' Lead dropped out.

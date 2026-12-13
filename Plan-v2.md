@@ -111,6 +111,7 @@ One plugin, a core and one adapter per tracker. An adapter could be split into i
 
 - Generalise `lib/ais-adapter.js` (currently only contexts matching `^vessels\.urn:mrn:imo:mmsi:(\d{1,9})$`) to also accept `vessels.urn:mrn:signalk:uuid:*` contexts from the importer's source (No AIS boats), keyed by context, and to classify each update by `$source`: AIS or tracker. Other uuid contexts are ignored.
 - The merge rules stay in Nemesis and depend on the report's source, not on which seam supplied it: tracker fixes fill only AIS gaps over 10 minutes; "AIS in range" counts AIS only; the Sailing filter is unchanged.
+- Review page export (built in 1.x, 2026-12-14): a dialog warns not to distribute the file without appropriate permission and ticks the sources of tracked boats to include (`GET /export/sources`, `/export?exclude=`, `lib/export-sources.js`). In 2.0 its sources come from each report's `$source`, one per importer feed (YB, CYCA, the third), plus AIS.
 - A tracker seam with two implementations: built-in CYCA (deprecated) and Signal K import. Both produce the same normalised reports, keyed by MMSI.
 
 ### 7.2 Detecting the importer

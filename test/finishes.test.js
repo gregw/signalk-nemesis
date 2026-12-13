@@ -49,6 +49,23 @@ test('a finish is found, kept after the track is trimmed, and saved across a res
     assert.equal(h.update('b', rs.slice(4)), null, 'cleared');
 });
 
+test('in memory only (an export): the same finish, nothing read or written', async () => {
+    const dir = tmpdir();
+    const live = new Finishes(dir);
+    live.setCourse(COURSE);
+    const t = live.update('b', track());
+    await live.save();
+    const before = fs.readFileSync(path.join(dir, 'finishes.json'), 'utf8');
+    const f = new Finishes(null);
+    f.setCourse([A, F]); // a different course: a live one would forget its finishes and save
+    f.setCourse(COURSE);
+    assert.equal(f.update('b', track()), t);
+    f.clear();
+    await f.save();
+    assert.equal(fs.readFileSync(path.join(dir, 'finishes.json'), 'utf8'), before);
+    assert.deepEqual(fs.readdirSync(dir), ['finishes.json']);
+});
+
 test('walked incrementally within a budget; a report inserted among them walks again', () => {
     const f = new Finishes(tmpdir());
     f.setCourse(COURSE);

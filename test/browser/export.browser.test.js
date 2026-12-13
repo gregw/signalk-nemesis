@@ -65,8 +65,29 @@ test('Setup, Data: Export saves one HTML file with these settings', async () => 
     await page.click('#subbar button[data-tab="data"]');
     const btn = page.locator('#exportBtn');
     assert.equal((await btn.textContent()).trim(), 'Export review page to now');
-    const dl = page.waitForEvent('download');
+    // The dialog: a warning, then every source of tracked boats, ticked.
     await btn.click();
+    await page.locator('#exportPop:not(.hidden)').waitFor();
+    assert.match(
+        await page.locator('#exportWarn').textContent(),
+        /Do not distribute it[\s\S]*without appropriate permission/
+    );
+    await page.locator('#exportSrcs input[data-src="cyca"]').waitFor();
+    assert.deepEqual(
+        await page.$$eval('#exportSrcs input[data-src]', (cs) => cs.map((c) => [c.dataset.src, c.checked])),
+        [
+            ['ais', true],
+            ['cyca', true]
+        ]
+    );
+    assert.match(
+        await page.locator('#exportSrcs').textContent(),
+        /AIS \(\d+ boats\)[\s\S]*CYCA race tracker \(YB\) \(\d+ boats\)/
+    );
+    await shot(page, 'export-dialog');
+    const dl = page.waitForEvent('download');
+    await page.click('#exportGo');
+    await page.locator('#exportPop.hidden').waitFor({state: 'attached'});
     const d = await dl;
     assert.match(d.suggestedFilename(), /^nemesis-[a-z0-9-]+-\d{8}-\d{4}Z\.html$/);
     file = path.join(tmpdir(), d.suggestedFilename());
@@ -74,6 +95,70 @@ test('Setup, Data: Export saves one HTML file with these settings', async () => 
     if (SHOT_DIR) fs.copyFileSync(file, path.join(SHOT_DIR, 'review.html')); // to look at by hand
     await page.locator('#exportMsg', {hasText: /^saved nemesis-.* MB\)$/}).waitFor();
     assert.ok(fs.statSync(file).size > 300e3, `size ${fs.statSync(file).size}`);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
+test('Export dialog: cancel, Escape and the shade export nothing; an unticked source is left out; fits a phone', async () => {
+    const ctx = await browser.newContext({...PHONE, acceptDownloads: true});
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    const exports = [];
+    page.on('request', (r) => {
+        if (/\/export(\?|$)/.test(r.url())) exports.push(r.url());
+    });
+    await page.goto(srv.url + '?poll=' + POLL);
+    await page.locator('#conn', {hasText: 'live'}).waitFor();
+    await page.click('#tabbar button[data-tab="setup"]');
+    await page.click('#subbar button[data-tab="data"]');
+    const open = async () => {
+        await page.click('#exportBtn');
+        await page.locator('#exportSrcs input[data-src="cyca"]').waitFor();
+    };
+    const closed = () => page.locator('#exportPop.hidden').waitFor({state: 'attached'});
+    await open();
+    // On a phone the box is inside the screen, its buttons a finger's size.
+    const fit = await page.evaluate(() => {
+        const r = document.querySelector('.exportbox').getBoundingClientRect();
+        const go = document.getElementById('exportGo').getBoundingClientRect();
+        return {in: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, goH: go.height};
+    });
+    assert.ok(fit.in, 'inside the viewport');
+    assert.ok(fit.goH >= 36, `button ${fit.goH}px`);
+    await shot(page, 'export-dialog-phone');
+    await page.click('#exportCancel');
+    await closed();
+    await open();
+    await page.keyboard.press('Escape');
+    await closed();
+    await open();
+    await page.mouse.click(5, 5); // the shade
+    await closed();
+    await page.waitForTimeout(200);
+    assert.deepEqual(exports, [], 'nothing exported');
+
+    await open();
+    await page.uncheck('#exportSrcs input[data-src="cyca"]');
+    const dl = page.waitForEvent('download');
+    await page.click('#exportGo');
+    const d = await dl;
+    assert.equal(exports.length, 1);
+    assert.equal(new URL(exports[0]).searchParams.get('exclude'), 'cyca');
+    const f = path.join(tmpdir(), d.suggestedFilename());
+    await d.saveAs(f);
+    const html = fs.readFileSync(f, 'utf8');
+    const a = html.indexOf('window.ND_STATIC = ');
+    const data = JSON.parse(html.slice(a + 'window.ND_STATIC = '.length, html.indexOf(';\n</script>', a)));
+    const rows = Object.values(data.boats).flat();
+    assert.ok(rows.length > 100);
+    assert.equal(rows.filter((r) => r[5] === 'cyca').length, 0, 'no tracker fixes');
+    assert.deepEqual(data.snapshot.excludedSources, ['cyca']);
+    // Opened again: every source ticked again.
+    await open();
+    assert.ok(await page.isChecked('#exportSrcs input[data-src="cyca"]'));
+    await page.click('#exportClose');
+    await closed();
     assert.deepEqual(errors, []);
     await ctx.close();
 });

@@ -36,6 +36,7 @@ const {fetchFinishTimes} = require('./lib/cyca-finish-times');
 const OFFICIAL_FINISH_MS = 5 * 60e3;
 const {AutoTcfs} = require('./lib/cyca-auto-tcf');
 const exporter = require('./lib/export');
+const exportSources = require('./lib/export-sources');
 const VERSION = require('./package.json').version;
 const {StartTime, RacerStartAdapter} = require('./lib/start-time');
 const {Journal} = require('./lib/journal');
@@ -699,7 +700,8 @@ module.exports = function (app, deps = {}) {
         // The review page: one HTML file with the webapp and the data from the race start to
         // toT (default now) baked in (lib/export.js). With a CYCA race picked, every CYCA
         // boat's track is first read from the start (cyca=0 skips it). prefs: the webapp's
-        // settings (JSON). One export at a time.
+        // settings (JSON). exclude: sources of tracked boats to leave out, comma separated
+        // (lib/export-sources.js; decided 2026-12-14). One export at a time.
         router.get(prefix + '/export', async (req, res) => {
             const s = running(res);
             if (!s) return;
@@ -717,9 +719,11 @@ module.exports = function (app, deps = {}) {
                 if (!prefs || typeof prefs !== 'object' || Array.isArray(prefs))
                     return res.status(400).json({error: 'bad prefs'});
             }
+            const exclude = exportSources.parseExclude(req.query.exclude);
+            if (!exclude) return res.status(400).json({error: 'bad exclude'});
             s.exporting = true;
             try {
-                const data = await exportData(s, {toT, now, prefs, cyca: req.query.cyca !== '0'});
+                const data = await exportData(s, {toT, now, prefs, cyca: req.query.cyca !== '0', exclude});
                 if (state !== s) return res.status(503).json({error: 'plugin restarted'});
                 if (data.error) return res.status(data.status).json({error: data.error});
                 res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -733,6 +737,15 @@ module.exports = function (app, deps = {}) {
             } finally {
                 s.exporting = false;
             }
+        });
+
+        // The sources of tracked boats an export would hold, for its dialog: {sources: [{id,
+        // label, boats}]}. A picked CYCA race counts even before its tracks are read.
+        router.get(prefix + '/export/sources', (req, res) => {
+            const s = running(res);
+            if (!s) return;
+            const also = s.cycaState.raceId !== null ? ['cyca'] : [];
+            res.json({sources: exportSources.sourcesOf({view: viewOf(s), own: s.own, also})});
         });
 
         router.get(prefix + '/tracks', (req, res) => {
@@ -908,11 +921,16 @@ module.exports = function (app, deps = {}) {
         return {fromT: st.t, toT, own, boat};
     }
 
-    /** The snapshot at `now` from a store view (the live one, or one cut at an export time). */
-    function snapshotOf(s, now, view) {
+    /**
+     * The snapshot at `now` from a store view (the live one, or one cut at an export time).
+     * opts (an export leaving sources out): own, an OwnState view; finishes, a Finishes of
+     * its own (memory only, so the live record is untouched); noCyca, no CYCA race summary
+     * and no official finish times.
+     */
+    function snapshotOf(s, now, view, opts = {}) {
         const snap = buildSnapshot({
             store: view,
-            own: s.own,
+            own: opts.own || s.own,
             userState: s.userState,
             waypoint: s.waypoints.get(),
             start: s.startTime.get(),
@@ -924,12 +942,12 @@ module.exports = function (app, deps = {}) {
             staleMs: s.cfg.staleSeconds * 1000,
             now
         });
-        snap.cyca = cycaSummary(s, now);
+        snap.cyca = opts.noCyca ? null : cycaSummary(s, now);
         // Our vessel name, so the webapp can show it in place of "Us".
         snap.ownName = selfName(app);
         snap.course = resolveCourse(s.course.marks, s.waypoints.waypoints());
         snap.version = VERSION;
-        addFinishes(s, snap, view, now);
+        addFinishes(s, snap, view, now, opts);
         return snap;
     }
 
@@ -937,18 +955,18 @@ module.exports = function (app, deps = {}) {
      * Each boat's finish time (boats[].finishT) and ours (ownFinishT), when at or before now,
      * from lib/finishes.js over the course in the snapshot.
      */
-    function addFinishes(s, snap, view, now) {
-        const f = s.finishes;
-        const off = officialFinishes(s);
+    function addFinishes(s, snap, view, now, opts = {}) {
+        const f = opts.finishes || s.finishes;
+        const off = opts.noCyca ? null : officialFinishes(s);
         f.setCourse(
             snap.course.filter((m) => m.found),
             snap.start ? snap.start.t : null
         );
-        f.allow(FINISH_WALK_BUDGET);
+        f.allow(opts.finishes ? Infinity : FINISH_WALK_BUDGET); // an export's own walks it all
         const ids = new Set([OWN_ID]);
         // CYCA's official time where it has one (the line is not at the finish mark), else ours.
         const ownOff = off ? off.byName.get(nameKey(selfName(app) || '')) : undefined;
-        const ownItems = s.own.between(-Infinity, now);
+        const ownItems = (opts.own || s.own).between(-Infinity, now);
         const ownT = f.update(OWN_ID, ownItems) ?? null;
         const ownFin = ownOff ?? ownT;
         if (Number.isFinite(ownFin) && ownFin <= now) {
@@ -1077,23 +1095,35 @@ module.exports = function (app, deps = {}) {
     // An hour before the start is kept: the webapp's windows reach back before the period.
     const EXPORT_LEAD_MS = 3600e3;
 
-    async function exportData(s, {toT, now, prefs, cyca}) {
+    async function exportData(s, {toT, now, prefs, cyca, exclude = new Set()}) {
         const st = s.startTime.get();
         const startT = st && st.t < toT ? st.t : null;
-        if (cyca && s.cycaState.raceId !== null && s.cyca.race && Number.isFinite(s.cyca.race.startT))
+        const noCyca = exclude.has('cyca');
+        if (cyca && !noCyca && s.cycaState.raceId !== null && s.cyca.race && Number.isFinite(s.cyca.race.startT))
             await fillWholeRace(s, Math.min(startT ?? Infinity, s.cyca.race.startT), toT);
-        const view = viewOf(s);
+        // Sources left out (lib/export-sources.js): views hiding their reports, and finishes
+        // walked afresh in memory from what is left.
+        const view = exportSources.filterView(viewOf(s), exclude);
+        const own = exportSources.filterOwn(s.own, exclude);
+        const trail = exportSources.filterTrail(s.trail, exclude);
+        const snapOpts = exclude.size ? {own, noCyca, finishes: new Finishes(null)} : {};
         let oldest = Infinity;
         for (const b of view.all()) if (b.track.items.length) oldest = Math.min(oldest, b.track.items[0].t);
+        if (!Number.isFinite(oldest)) {
+            // No boats (all their sources left out): from our own oldest sample.
+            const o = own.between(-Infinity, toT)[0];
+            if (o) oldest = o.t;
+        }
         const fromT = Math.max(
             startT != null ? startT - EXPORT_LEAD_MS : -Infinity,
             Number.isFinite(oldest) ? oldest : toT
         );
-        const rows = exporter.exportRows({view, own: s.own, trail: s.trail, fromT, toT});
+        const rows = exporter.exportRows({view, own, trail, fromT, toT});
         if (rows.rows > exporter.MAX_ROWS)
             return {error: `too much data (${rows.rows} rows): export a shorter time`, status: 413};
-        const snapshot = snapshotOf(s, toT, exporter.cutView(view, toT));
+        const snapshot = snapshotOf(s, toT, exporter.cutView(view, toT), snapOpts);
         snapshot.oldestT = fromT;
+        snapshot.excludedSources = [...exclude];
         const listing = snapshot.cyca && snapshot.cyca.listing;
         const name = (listing && listing.name) || (snapshot.ownName ? snapshot.ownName : 'race');
         const stamp = new Date(toT).toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');

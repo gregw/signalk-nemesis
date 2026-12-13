@@ -121,3 +121,78 @@ test('export reads the whole race from CYCA first, beside what the plugin has', 
     const again = dataOf((await app.call('GET', API + '/export', {query: {cyca: '0'}})).body);
     assert.equal(cycaRows(again).length, b.length);
 });
+
+test('export leaves out the sources asked (exclude), listed by /export/sources; live finishes untouched', async (t) => {
+    const dataDir = tmpdir();
+    fs.writeFileSync(
+        path.join(dataDir, 'cyca-state.json'),
+        JSON.stringify({version: 1, raceId: recordedId('tollgate'), tcfsDone: [recordedId('tollgate')]})
+    );
+    const {app, plugin} = await replayTo(4, {
+        race: 'tollgate2026',
+        recorded: 'tollgate',
+        dataDir,
+        selfName: 'Kanreki',
+        fetch: handicapFeed()
+    });
+    t.after(() => plugin.stop());
+    await plugin.whenReady();
+    const srcs = (await app.call('GET', API + '/export/sources')).body.sources;
+    assert.deepEqual(
+        srcs.map((x) => x.id),
+        ['ais', 'cyca']
+    );
+    assert.deepEqual(
+        srcs.map((x) => x.label),
+        ['AIS', 'CYCA race tracker (YB)']
+    );
+    for (const x of srcs) assert.ok(x.boats > 5, `${x.id} ${x.boats} boats`);
+
+    const all = dataOf((await app.call('GET', API + '/export')).body);
+    const liveBefore = (await app.call('GET', API + '/snapshot')).body;
+    const finishesFile = path.join(dataDir, 'finishes.json');
+    await new Promise((r) => setTimeout(r, 50)); // the live snapshot's own save, written in the background
+    const fileBefore = fs.existsSync(finishesFile) ? fs.readFileSync(finishesFile, 'utf8') : null;
+    const rowsOf = (d) => Object.values(d.boats).flat();
+
+    // No CYCA: no tracker fix anywhere, ours included; no CYCA boat, entry or race summary.
+    const noCyca = dataOf((await app.call('GET', API + '/export', {query: {exclude: 'cyca'}})).body);
+    assert.ok(
+        rowsOf(all).some((r) => r[5] === 'cyca'),
+        'the full export has tracker fixes'
+    );
+    assert.equal(rowsOf(noCyca).filter((r) => r[5] === 'cyca').length, 0);
+    assert.ok(rowsOf(noCyca).length > 100);
+    assert.equal(noCyca.own.filter((r) => r[6] === 'cyca').length, 0, 'none of our tracker fixes');
+    assert.ok(noCyca.own.length > 100, 'our instruments kept');
+    assert.equal(Object.keys(noCyca.boats).filter((id) => id.startsWith('cyca:')).length, 0);
+    assert.equal(noCyca.snapshot.cyca, null);
+    for (const b of noCyca.snapshot.boats) {
+        assert.ok(!b.id.startsWith('cyca:') && !b.cycaId, b.id);
+        assert.ok(b.latest.src !== 'cyca', `${b.id} latest from AIS`);
+    }
+    assert.deepEqual(noCyca.snapshot.excludedSources, ['cyca']);
+    assert.deepEqual(all.snapshot.excludedSources, []);
+
+    // No AIS: tracker fixes only.
+    const noAis = dataOf((await app.call('GET', API + '/export', {query: {exclude: 'ais'}})).body);
+    assert.ok(rowsOf(noAis).length > 100);
+    assert.equal(rowsOf(noAis).filter((r) => r[5] === 'ais').length, 0);
+    assert.ok(noAis.snapshot.cyca, 'the CYCA race kept');
+
+    // Neither: only us.
+    const none = dataOf((await app.call('GET', API + '/export', {query: {exclude: 'ais,cyca'}})).body);
+    assert.deepEqual(none.boats, {});
+    assert.equal(none.snapshot.boats.length, 0);
+    assert.ok(none.own.length > 100);
+
+    assert.equal((await app.call('GET', API + '/export', {query: {exclude: 'yb'}})).status, 400);
+
+    // The live snapshot's finishes and the finishes file are as before.
+    const liveAfter = (await app.call('GET', API + '/snapshot')).body;
+    const fins = (s) => s.boats.map((b) => [b.id, b.finishT ?? null]);
+    assert.deepEqual(fins(liveAfter), fins(liveBefore));
+    assert.equal(liveAfter.ownFinishT ?? null, liveBefore.ownFinishT ?? null);
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(fs.existsSync(finishesFile) ? fs.readFileSync(finishesFile, 'utf8') : null, fileBefore);
+});
