@@ -4,7 +4,7 @@ Status: draft, started 2026-12-10. Nothing here is built. Items marked `TODO(ver
 
 ## 1. Goal
 
-Move race tracker data (CYCA feed, YB) out of Nemesis into a dedicated plugin that publishes it into the Signal K data model under the competitors' own AIS vessel contexts. Nemesis then works from tracked vessels of any source, telling them apart by `$source`.
+Move race tracker data (CYCA feed, YB) out of Nemesis into a dedicated plugin that publishes it into the Signal K data model under the competitors' own AIS vessel contexts, or a uuid context for a boat explicitly marked No AIS. Nemesis then works from tracked vessels of any source, telling them apart by `$source`.
 
 Benefits: other Signal K clients see tracker positions for AIS boats out of range; Nemesis loses its CYCA specific ingest; other tracker sources can be added as publishers.
 
@@ -19,8 +19,8 @@ Benefits: other Signal K clients see tracker positions for AIS boats out of rang
 ## 3. Decisions so far (Greg, 2026-12-10)
 
 1. A dedicated plugin imports tracker data as tracked vessels. Working name `signalk-race-tracker` (name not decided). It is one plugin with a source adapter per tracker; the CYCA feed is a variant of YB (CYCA races are YB tracked). It ships with at least three sources, YB, CYCA and one other, so the general core is shaped by more than one feed.
-2. **Publish only mapped boats.** The importer publishes a tracker boat only when a mapping to its AIS MMSI(s) has been acknowledged for the current race. No synthetic (uuid) contexts: poor identity data is not published into Signal K.
-3. Every race boat is required to carry AIS and so has an MMSI. An MMSI not yet seen on AIS can be looked up and entered by hand.
+2. **Publish only acknowledged boats.** The importer publishes a tracker boat only when the navigator has acknowledged, for the current race, either a mapping to its AIS MMSI(s) or an explicit **No AIS** mark. Unmapped, unmarked boats are never published: poor identity data is not put into Signal K.
+3. Races at Category 2 and 3+ require AIS (2026-27 Summer Program GCR 17.3, Special Regulation 3.29.1), so those boats have an MMSI. An MMSI not yet seen on AIS can be looked up and entered by hand. Some races do not make AIS compulsory; there a boat without AIS can be marked No AIS and is published under a context of its own (6.3).
 4. **Mapping page**, as in the current CYCA tab: all known tracker boats, unmapped first, proposed mappings highlighted. MMSIs can be picked from seen AIS boats or entered manually, more than one per boat allowed.
 5. **Persistence of mappings.** YB trackers are allocated race by race, so a race mapping is per race. A name to MMSI(s) table is persisted across races and only proposes the mapping next race; it is applied once acknowledged.
 6. **Several MMSIs for one boat.** Typically only one is active in a race. If two are active, only one is published to, and it must go stale before publishing switches to the other.
@@ -30,7 +30,7 @@ Benefits: other Signal K clients see tracker positions for AIS boats out of rang
 
 - `lib/cyca-state.js`: links keyed by normalised CYCA name (`nameKey`, `lib/cyca-feed.js:245`) to **one** MMSI, persisted in `cyca-state.json` and applied **automatically** in later races. One MMSI links to at most one name. "No AIS" marks are per race, by `entryId`.
 - `lib/cyca-mapping.js`: rows ranked needs-action, unlinked, linked, No AIS; candidates only from AIS boats already seen (`store.all()`), suggested by `lib/cyca-match.js` position matching.
-- Differences to resolve: one MMSI becomes MMSI(s); automatic carry-over becomes a proposal to acknowledge; manual MMSI entry; "No AIS" becomes "MMSI unknown".
+- Differences to resolve: one MMSI becomes MMSI(s); automatic carry-over becomes a proposal to acknowledge; manual MMSI entry; "No AIS" stays, but now means the boat is published under its own uuid context (decision 2), so it must be an explicit choice, distinct from "MMSI not yet known".
 
 ## 5. Signal K facts this relies on
 
@@ -56,16 +56,19 @@ Checked in signalk-server 2.38.0 source, `TODO(verify)` on 2.30.0:
 
 ### 6.2 Mapping model
 
-- `nameMap`: normalised tracker name to `mmsi[]`, persisted across races. Only proposes.
-- `raceMap`: for the selected race, tracker entry id to `mmsi[]`, acknowledged by the navigator. Cleared when the race changes.
-- Proposals, highlighted on the page, in order: `nameMap` hit, then position match against seen AIS boats.
-- Acknowledging a race mapping updates `nameMap` for that name.
+- `nameMap`: normalised tracker name to either `mmsi[]` or `{noAis: true, uuid}`, persisted across races. Only proposes.
+- `raceMap`: for the selected race, tracker entry id to `mmsi[]` or No AIS, acknowledged by the navigator. Cleared when the race changes.
+- Each row is in one of three states: unmapped (not published), mapped to MMSI(s), or marked No AIS. Unmapped is the default; there is no automatic No AIS.
+- Proposals, highlighted on the page, in order: `nameMap` hit (an MMSI list or No AIS), then position match against seen AIS boats.
+- Acknowledging a race mapping or No AIS mark updates `nameMap` for that name.
+- A No AIS boat's uuid is generated once (`urn:mrn:signalk:uuid:<v4>`) and kept in `nameMap`, so the boat has the same context race after race. If it later appears on AIS, the navigator maps it to its MMSI; its uuid context then goes stale and is no longer published to.
 - One MMSI maps to at most one entry per race.
 - **Active MMSI** (decision 6): of a boat's mapped MMSIs, the one with the latest AIS report is made active when none is; the active one stays until it is stale (Nemesis `STALE_MIN` equivalent, default 30 minutes), then the most recent other becomes active. With none heard yet, the first listed. Tracker fixes are published only to the active MMSI's context. `TODO(verify)` the stale threshold to use in the importer, and that the switch is persisted so a restart does not flip it.
 
 ### 6.3 Publishing
 
-- Context: `vessels.urn:mrn:imo:mmsi:<mmsi>` of the mapped boat.
+- Context: `vessels.urn:mrn:imo:mmsi:<mmsi>` of the mapped boat's active MMSI; for a boat marked No AIS, `vessels.urn:mrn:signalk:uuid:<uuid>` from `nameMap` (the schema's uuid form, `signalk-schema/schemas/vessel.json`).
+- A No AIS context carries `name` and the `racing.*` metadata but nothing that makes it look like an AIS target (no `mmsi`, no `sensors.ais.*`). `TODO(verify)` how chart plotter clients (Freeboard) show a uuid vessel with only tracker data.
 - Source: label `<plugin id>.<feed>` (e.g. `.cyca`, `.yb`), so every consumer can tell tracker fixes from AIS.
 - Timestamp: the fix time (CYCA: the 10 minute slot, as now).
 - Paths: `navigation.position`, `navigation.courseOverGroundTrue` (rad), `navigation.speedOverGround` (m/s); metadata under a custom `racing.*` branch (entry, sail number, division, TCF, DTG/DTL in metres, finish). `TODO(verify)` naming against any existing Signal K convention for racing data.
@@ -83,7 +86,7 @@ One plugin, a core and one adapter per tracker. An adapter could be split into i
 **Core (general to any tracker):**
 
 - Mapping tracker boats to MMSI(s): per-race acknowledged map, cross-race name map, position-match proposals, manual entry, the mapping page. Trackers identify boats by name or sail number, not MMSI, so this is needed for every source.
-- Publishing into the active MMSI's context, source label, fix timestamps.
+- Publishing into the active MMSI's context (or the No AIS uuid context), source label, fix timestamps.
 - Deriving SOG and COG from consecutive fixes where a source gives position only (raw YB).
 - History and backfill API, persistence, race picker UI.
 - Safeguards: on board only, never to AIS output or off-boat sharing.
@@ -106,7 +109,7 @@ One plugin, a core and one adapter per tracker. An adapter could be split into i
 
 ### 7.1 Ingest
 
-- Generalise `lib/ais-adapter.js` (currently only contexts matching `^vessels\.urn:mrn:imo:mmsi:(\d{1,9})$`) to keep the MMSI identity but classify each update by `$source`: AIS or tracker.
+- Generalise `lib/ais-adapter.js` (currently only contexts matching `^vessels\.urn:mrn:imo:mmsi:(\d{1,9})$`) to also accept `vessels.urn:mrn:signalk:uuid:*` contexts from the importer's source (No AIS boats), keyed by context, and to classify each update by `$source`: AIS or tracker. Other uuid contexts are ignored.
 - The merge rules stay in Nemesis and depend on the report's source, not on which seam supplied it: tracker fixes fill only AIS gaps over 10 minutes; "AIS in range" counts AIS only; the Sailing filter is unchanged.
 - A tracker seam with two implementations: built-in CYCA (deprecated) and Signal K import. Both produce the same normalised reports, keyed by MMSI.
 
@@ -122,7 +125,7 @@ One plugin, a core and one adapter per tracker. An adapter could be split into i
 ### 7.3 Migration
 
 - The importer seeds `nameMap` from Nemesis's `cyca-state.json` links through a documented Nemesis export endpoint, not by reading another plugin's data dir. Idempotent.
-- Nemesis journal keys `cyca:<entryId>` for linked boats already resolve to the MMSI; unlinked `cyca:` boats are no longer produced by the importer (section 3, decision 2). Decide whether old journals keep showing them for replay.
+- Nemesis journal keys `cyca:<entryId>` for linked boats already resolve to the MMSI; unlinked `cyca:` boats are no longer produced by the importer unless marked No AIS (section 3, decision 2). Seed No AIS entries in `nameMap` only from an explicit current-race mark, never from old unlinked boats. Decide whether old journals keep showing unlinked boats for replay.
 
 ### 7.4 Versioning
 
