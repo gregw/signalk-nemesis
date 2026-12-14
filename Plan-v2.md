@@ -151,6 +151,6 @@ One plugin, a core and one adapter per tracker. An adapter could be split into i
 1. The importer's name.
 2. The third source (6.5).
 3. Our own tracker entry: how Nemesis gets it (importer API, or a `racing.*` path on `vessels.self`, which would put tracker data on our own context).
-4. Whether TCFs and finish times move to the importer or stay CYCA-aware in Nemesis.
+4. ~~Whether TCFs and finish times move to the importer or stay CYCA-aware in Nemesis.~~ Decided (Greg, 2026-12-15): the importer only supplies facts from the feed (each boat's official TCF, division and official finish time, via `metadata(race)`), with no judgement about which TCF to use. Nemesis keeps the choice of TCF (manual, auto-apply from the feed, which division), finish detection from tracks with official times preferred, and the whole Race tab. So Nemesis works on AIS alone, and the importer stays free of handicap rules. Of the current Setup, CYCA tab, the race selection and mapping move to the importer; its TCF part stays in Nemesis.
 5. Old `cyca:` boats in journals after the upgrade (7.3).
 6. Whether to start the Nemesis-side generalisation (7.1) before YB and CYCA reply.
