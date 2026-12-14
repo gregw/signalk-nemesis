@@ -40,7 +40,8 @@ Checked in signalk-server 2.38.0 source, `TODO(verify)` on 2.30.0:
 - A source label matching `^[A-Za-z0-9-_.]+$` is kept, otherwise replaced by the plugin id; `$source` is derived from it (`dist/index.js:484-491`).
 - An update's own `timestamp` is kept unless `overrideTimestampWithNow` is set (`dist/index.js:512`), so slot times survive.
 - AIS contexts are `vessels.urn:mrn:imo:mmsi:<mmsi>` from both N2K (`n2k-signalk/dist/mmsi-context.js`) and VDM (`nmea0183-signalk/dist/hooks/VDM.js:473`).
-- One context holds the same path from several sources; source priority picks the one exposed. `TODO(verify)` how priorities behave when an AIS source and a tracker source both write `navigation.position` for the same vessel, and whether the tracker value can be hidden from clients that should not use it.
+- One context holds the same path from several sources, each kept under the path's `values[<$source>]`. Source priorities apply only to `vessels.self` (`dist/deltaPriority.js`, `if (delta.context === selfContext)`): on another vessel the exposed value of each path is simply the last to arrive, whatever its timestamp. Paths are independent, so after a tracker fix a boat's position, COG and SOG are the tracker's while `navigation.headingTrue` is still the last AIS one. Seen with `test/sim/tracker-feed.js` (Cabbage Tree 2026, 2026-12-14), where a 6 hour old AIS position also sat over a fresh tracker fix because it was sent later.
+- The server's built-in `sk-ais-status` marks every other vessel, a uuid tracker boat included, `sensors.ais.status: unconfirmed` (seen 2026-12-14). So a No AIS context does get an AIS-looking path, not from us (6.3).
 - Custom paths (e.g. `racing.*`) on another vessel's context: `TODO(verify)` accepted and served without warnings on 2.30.0.
 - `app.getPluginsList()` and `app.registerHistoryProvider` exist in 2.38.0 (`dist/interfaces/plugins.js`). `TODO(verify)` both on 2.30.0, and that `getPluginsList` is reachable from a plugin's app object.
 
@@ -68,10 +69,12 @@ Checked in signalk-server 2.38.0 source, `TODO(verify)` on 2.30.0:
 ### 6.3 Publishing
 
 - Context: `vessels.urn:mrn:imo:mmsi:<mmsi>` of the mapped boat's active MMSI; for a boat marked No AIS, `vessels.urn:mrn:signalk:uuid:<uuid>` from `nameMap` (the schema's uuid form, `signalk-schema/schemas/vessel.json`).
-- A No AIS context carries `name` and the `racing.*` metadata but nothing that makes it look like an AIS target (no `mmsi`, no `sensors.ais.*`). `TODO(verify)` how chart plotter clients (Freeboard) show a uuid vessel with only tracker data.
+- A No AIS context carries `name` and the `racing.*` metadata but nothing that makes it look like an AIS target (no `mmsi`, no `sensors.ais.*`); the server's `sk-ais-status` still adds `sensors.ais.status` (5), so consumers cannot rely on that path to tell AIS boats. `TODO(verify)` how chart plotter clients (Freeboard) show a uuid vessel with only tracker data.
 - Source: label `<plugin id>.<feed>` (e.g. `.cyca`, `.yb`), so every consumer can tell tracker fixes from AIS.
 - Timestamp: the fix time (CYCA: the 10 minute slot, as now).
 - Paths: `navigation.position`, `navigation.courseOverGroundTrue` (rad), `navigation.speedOverGround` (m/s); metadata under a custom `racing.*` branch (entry, sail number, division, TCF, DTG/DTL in metres, finish). `TODO(verify)` naming against any existing Signal K convention for racing data.
+- **AIS first.** For a boat linked to an MMSI, a tracker fix is published only when the context has had no AIS position for the AIS gap (10 minutes, as the merge rule in 7.1). While AIS is received, the exposed values stay one coherent AIS fix and an older tracker fix never overwrites a newer AIS one (5).
+- **Name.** Under an MMSI context the tracker name is published only when the context has no name yet, or one that differs by more than case and spacing (AIS sends `CALIBRE 12`, the tracker `Calibre 12`). AIS sends names only in its static reports, rare from Class B, so a linked boat often has no name otherwise. A No AIS context always gets the name.
 - Never into `vessels.self`. Our own entry is published under no context; Nemesis gets it from the importer's API (open, see 9).
 - Only the latest fix goes into the data model. History and backfill go through the API.
 
@@ -112,6 +115,7 @@ One plugin, a core and one adapter per tracker. An adapter could be split into i
 - Generalise `lib/ais-adapter.js` (currently only contexts matching `^vessels\.urn:mrn:imo:mmsi:(\d{1,9})$`) to also accept `vessels.urn:mrn:signalk:uuid:*` contexts from the importer's source (No AIS boats), keyed by context, and to classify each update by `$source`: AIS or tracker. Other uuid contexts are ignored.
 - The merge rules stay in Nemesis and depend on the report's source, not on which seam supplied it: tracker fixes fill only AIS gaps over 10 minutes; "AIS in range" counts AIS only; the Sailing filter is unchanged.
 - Review page export (built in 1.x, 2026-12-14): a dialog warns not to distribute the file without appropriate permission and ticks the sources of tracked boats to include (`GET /export/sources`, `/export?exclude=`, `lib/export-sources.js`). In 2.0 its sources come from each report's `$source`, one per importer feed (YB, CYCA, the third), plus AIS.
+- **A fix is one source and one time.** Build a report only from position, COG and SOG with the same `$source` and timestamp, and take heading only from that same source and timestamp (an AIS position report carries all four in one update; a tracker fix has no heading). The Coalescer already groups by context and timestamp; it adds `$source`. Never take a path's exposed value on another vessel as part of a fix (5).
 - A tracker seam with two implementations: built-in CYCA (deprecated) and Signal K import. Both produce the same normalised reports, keyed by MMSI.
 
 ### 7.2 Detecting the importer
