@@ -13,14 +13,20 @@
  *      - a boat marked No AIS (or, with --unlinked uuid, any unlinked boat): its own
  *        context vessels.urn:mrn:signalk:uuid:<uuid>, the uuid fixed by the boat's name;
  *      - other unlinked boats and our own entry: not published.
+ *    A linked boat's fix is held back unless its fix time is more than --gap seconds
+ *    (default 180) after the boat's latest AIS position, so it never lands behind AIS
+ *    (Plan-v2.md 6.3, AIS first). A name goes in only when the context has none, or one
+ *    that differs by more than case and spacing (once per boat). Both are decided from
+ *    the server's own state, read over REST before each fix is sent.
  *    $source is signalk-race-tracker.cyca (the plan's working name and feed). The server
  *    keeps an update's $source when the update has no `source` object (signalk-server
  *    2.38.0 dist/index.js handleMessage). The timestamp is the fix's 10 minute slot; each
  *    fix is sent --lag seconds after its slot, as a poller would see it. Paths:
  *    navigation.position, navigation.courseOverGroundTrue (rad),
  *    navigation.speedOverGround (m/s), and the boat's name.
- *    As the importer would, only each boat's latest fix up to now goes in at the start
- *    (--history sends them all), then fixes follow live.
+ *    As the importer would, only each boat's latest fix up to now goes in at the start,
+ *    once the log's history has been sent (--history sends them all), then fixes follow
+ *    live.
  *
  *   node test/sim/tracker-feed.js --log0183 <log folder> \
  *     --journal <boat data>/plugin-config-data/signalk-nemesis \
@@ -38,6 +44,7 @@ function parseArgs(argv) {
     const a = {url: 'ws://127.0.0.1:3000', tcpPort: 10111, tags: true, live: false, lagS: 60, unlinked: 'skip'};
     a.ownMmsi = '503029690'; // Kanreki, as live-feed.js and tools/build-tollgate2026.js
     a.history = false;
+    a.gapS = 180;
     for (let i = 0; i < argv.length; i++) {
         const v = () => argv[++i];
         if (argv[i] === '--log0183') a.log0183 = v();
@@ -52,12 +59,14 @@ function parseArgs(argv) {
         else if (argv[i] === '--unlinked') a.unlinked = v();
         else if (argv[i] === '--own-mmsi') a.ownMmsi = v();
         else if (argv[i] === '--history') a.history = true;
+        else if (argv[i] === '--gap') a.gapS = Number(v());
         else if (argv[i] === '--no-ais') a.noAis = v().split(',');
         else throw new Error(`unknown argument ${argv[i]}`);
     }
     if (!a.journal) throw new Error('--journal <plugin data dir> is needed (it holds journal/ and cyca-state.json)');
     if (!['skip', 'uuid'].includes(a.unlinked)) throw new Error('--unlinked is skip or uuid');
     if (!Number.isFinite(a.lagS) || a.lagS < 0) throw new Error('--lag is seconds, 0 or more');
+    if (!Number.isFinite(a.gapS) || a.gapS < 0) throw new Error('--gap is seconds, 0 or more');
     return a;
 }
 
@@ -141,6 +150,7 @@ function trackerEvents(fixes, contexts, {shiftMs, lagMs}) {
         if (Number.isFinite(r.sogMs)) values.push({path: 'navigation.speedOverGround', value: r.sogMs});
         out.push({
             t: t + lagMs,
+            fixT: t,
             boatId: r.boatId,
             d: {context: c.context, updates: [{$source: SOURCE, timestamp: new Date(t).toISOString(), values}]}
         });
@@ -155,6 +165,34 @@ function startBatch(events, now, latestOnly) {
     const last = new Map();
     for (const e of due) last.set(e.boatId, e);
     return [...last.values()].sort((a, b) => a.t - b.t);
+}
+
+const normName = (n) => String(n).trim().replace(/\s+/g, ' ').toLowerCase();
+
+/** The time of a vessel's latest position from any source but ours (REST tree), or null. */
+function latestAisMs(vessel) {
+    const pos = vessel && vessel.navigation && vessel.navigation.position;
+    if (!pos) return null;
+    const each = pos.values ? Object.entries(pos.values) : [[pos.$source, pos]];
+    let latest = null;
+    for (const [src, v] of each) {
+        const t = v && Date.parse(v.timestamp);
+        if (src !== SOURCE && Number.isFinite(t) && (latest === null || t > latest)) latest = t;
+    }
+    return latest;
+}
+
+/**
+ * Whether to send a tracker fix, and the boat's name with it, given the server's current
+ * state of the context (null when the server does not know it): {fix, name}.
+ * named: the contexts already given our name in this run.
+ */
+function decide(c, fixT, vessel, {gapMs, named}) {
+    const ais = c.how === 'mmsi' ? latestAisMs(vessel) : null;
+    const fix = ais === null || fixT > ais + gapMs;
+    const has = vessel && typeof vessel.name === 'string' && vessel.name.trim() ? vessel.name : null;
+    const name = !has || (normName(has) !== normName(c.name) && !named.has(c.context));
+    return {fix, name};
 }
 
 function nameDelta(c, now) {
@@ -181,37 +219,94 @@ async function main() {
     );
 
     let query = 'subscribe=none';
+    const headers = {};
     if (args.user) {
         const token = await login(args.url, args.user, await readPassword(`password for ${args.user}: `));
         query += '&token=' + encodeURIComponent(token);
+        headers.Authorization = 'Bearer ' + token;
         console.log(`logged in as ${args.user}`);
     }
-    const ws = new WebSocket(args.url.replace(/\/$/, '') + '/signalk/v1/stream?' + query);
+    const base = args.url.replace(/\/$/, '');
+    const ws = new WebSocket(base + '/signalk/v1/stream?' + query);
     await new Promise((resolve, reject) => {
         ws.onopen = resolve;
         ws.onerror = (e) => reject(new Error('WebSocket error ' + (e.message || '')));
     });
     const send = (d) => ws.send(JSON.stringify(d));
-    for (const c of contexts.values()) send(nameDelta(c, now));
-    const first = startBatch(events, now, !args.history);
-    for (const e of first) send(e.d);
+    const api = base.replace(/^ws/, 'http') + '/signalk/v1/api/vessels/';
+    const contextOf = new Map([...contexts.values()].map((c) => [c.context, c]));
+    const named = new Set();
+    const tally = {sent: 0, held: 0, names: 0, failed: 0};
+
+    /** The server's state of a context: the vessel tree, null if unknown, undefined on error. */
+    async function vesselOf(context) {
+        try {
+            const res = await fetch(api + context.slice('vessels.'.length), {headers});
+            if (res.status === 404) return null;
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return await res.json();
+        } catch (e) {
+            if (!tally.failed++) console.log(`tracker: cannot read the server's state (${e.message}): fixes held back`);
+            return undefined;
+        }
+    }
+
+    async function offer(e) {
+        const c = contextOf.get(e.d.context);
+        const vessel = await vesselOf(c.context);
+        if (vessel === undefined) return void tally.held++;
+        const {fix, name} = decide(c, e.fixT, vessel, {gapMs: args.gapS * 1000, named});
+        if (name) {
+            send(nameDelta(c, Date.now()));
+            named.add(c.context);
+            tally.names++;
+        }
+        if (fix) {
+            send(e.d);
+            tally.sent++;
+        } else tally.held++;
+    }
+    const report = (what) =>
+        console.log(
+            `tracker: ${what}: ${tally.sent} fixes sent, ${tally.held} held back behind AIS, ${tally.names} names sent`
+        );
+
     let i = events.findIndex((e) => e.t > now);
     if (i < 0) i = events.length;
-    console.log(`tracker: sent ${first.length} fixes up to now`);
-    if (!args.user) console.log('nothing showing? with security on the server drops these: use --user');
-
-    const trackerLive = (async () => {
+    async function startTracker() {
+        await new Promise((resolve) => setTimeout(resolve, args.log0183 ? 3000 : 0)); // let the server parse the backlog
+        for (const e of startBatch(events, now, !args.history)) await offer(e);
+        report('up to now');
+        if (!args.user) console.log('nothing showing? with security on the server drops these: use --user');
+    }
+    async function trackerLive() {
         if (!args.live) return;
+        let shown = Date.now();
         for (; i < events.length; i++) {
             const wait = events[i].t - Date.now();
             if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
-            send(events[i].d);
+            await offer(events[i]);
+            if (Date.now() - shown >= 600e3) {
+                shown = Date.now();
+                report('so far');
+            }
         }
-        console.log('tracker: end of the fixes');
-    })();
-    if (args.log0183) await playLog({...args, real: false, hoursSet: false, hours: 0}, now);
-    else console.log('no --log0183: tracker boats only');
-    await trackerLive;
+        report('end of the fixes');
+    }
+
+    let live;
+    if (args.log0183) {
+        const onHistory = async () => {
+            await startTracker();
+            live = trackerLive();
+        };
+        await playLog({...args, real: false, hoursSet: false, hours: 0}, now, {onHistory});
+    } else {
+        console.log('no --log0183: tracker boats only');
+        await startTracker();
+        live = trackerLive();
+    }
+    await live;
     await new Promise((resolve) => setTimeout(resolve, 1000));
     ws.close();
 }
@@ -223,4 +318,14 @@ if (require.main === module) {
     });
 }
 
-module.exports = {parseArgs, readTrackerData, boatUuid, contextsOf, trackerEvents, startBatch, SOURCE};
+module.exports = {
+    parseArgs,
+    readTrackerData,
+    boatUuid,
+    contextsOf,
+    trackerEvents,
+    startBatch,
+    latestAisMs,
+    decide,
+    SOURCE
+};

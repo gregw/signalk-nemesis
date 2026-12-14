@@ -229,9 +229,10 @@ function shiftLog(lines, {at, hours = 0, real = false}, now) {
 
 /**
  * --log0183: serve the log over TCP, the history once the server connects, then live.
- * `now` is the moment the log's `--at` maps to (tracker-feed.js shares it).
+ * `now` is the moment the log's `--at` maps to, and `onHistory` runs once the history is
+ * sent (both for tracker-feed.js).
  */
-async function playLog(args, now = Date.now()) {
+async function playLog(args, now = Date.now(), {onHistory} = {}) {
     const lines = readLog(args.log0183);
     const line = (x) => (args.tags === false ? x.s : tagged(x.s, x.t)) + '\r\n';
     if (!lines.length) throw new Error(`no NMEA 0183 sentences in ${args.log0183}`);
@@ -278,6 +279,7 @@ async function playLog(args, now = Date.now()) {
         if (!c.write(line(out[i]))) await new Promise((resolve) => c.once('drain', resolve));
     }
     console.log(`sent ${i} history sentences${args.real ? '' : ' up to now'}`);
+    if (onHistory) await onHistory();
     if (!args.live) {
         c.end();
         server.close();

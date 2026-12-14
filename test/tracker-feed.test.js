@@ -129,8 +129,55 @@ test('arguments', () => {
     assert.throws(() => tf.parseArgs([]), /--journal/);
     assert.throws(() => tf.parseArgs(['--journal', 'x', '--unlinked', 'all']), /skip or uuid/);
     assert.throws(() => tf.parseArgs(['--journal', 'x', '--bogus']), /unknown argument/);
+    assert.throws(() => tf.parseArgs(['--journal', 'x', '--gap', '-1']), /--gap/);
+    assert.equal(tf.parseArgs(['--journal', 'x']).gapS, 180);
     const a = tf.parseArgs(['--journal', 'x', '--at', '2026-12-05T06:00+11:00', '--no-ais', 'A,B', '--lag', '0']);
     assert.equal(a.at, Date.parse('2026-12-04T19:00:00Z'));
     assert.deepEqual(a.noAis, ['A', 'B']);
     assert.equal(a.lagS, 0);
+});
+
+test('the latest AIS position time ignores our own source', () => {
+    const iso = (t) => new Date(t).toISOString();
+    assert.equal(tf.latestAisMs(null), null);
+    assert.equal(tf.latestAisMs({name: 'X'}), null);
+    assert.equal(tf.latestAisMs({navigation: {position: {$source: 'c.AI', timestamp: iso(T0)}}}), T0);
+    assert.equal(tf.latestAisMs({navigation: {position: {$source: tf.SOURCE, timestamp: iso(T0)}}}), null);
+    const both = {
+        $source: tf.SOURCE,
+        timestamp: iso(T0 + 600e3),
+        values: {
+            [tf.SOURCE]: {timestamp: iso(T0 + 600e3)},
+            'c.AI': {timestamp: iso(T0)},
+            'n2k.43': {timestamp: iso(T0 + 5e3)}
+        }
+    };
+    assert.equal(tf.latestAisMs({navigation: {position: both}}), T0 + 5e3);
+});
+
+test('a linked fix goes only when over the gap after AIS; uuid boats always', () => {
+    const iso = (t) => new Date(t).toISOString();
+    const linked = {context: 'vessels.urn:mrn:imo:mmsi:503093780', name: 'Calibre 12', how: 'mmsi'};
+    const vessel = {name: 'CALIBRE  12', navigation: {position: {$source: 'c.AI', timestamp: iso(T0)}}};
+    const opts = {gapMs: 180e3, named: new Set()};
+    assert.deepEqual(tf.decide(linked, T0 + 10e3, vessel, opts), {fix: false, name: false}, '10 s after AIS');
+    assert.equal(tf.decide(linked, T0 + 180e3, vessel, opts).fix, false, 'exactly the gap');
+    assert.equal(tf.decide(linked, T0 + 181e3, vessel, opts).fix, true);
+    assert.equal(tf.decide(linked, T0 - 600e3, vessel, opts).fix, false, 'never behind AIS');
+    assert.deepEqual(tf.decide(linked, T0, null, opts), {fix: true, name: true}, 'unknown to the server');
+    const uuid = {context: 'vessels.urn:mrn:signalk:uuid:x', name: 'Min River (DH)', how: 'unlinked'};
+    assert.equal(tf.decide(uuid, T0, vessel, opts).fix, true, 'a uuid context has no AIS to wait for');
+});
+
+test('a name goes when there is none, or a different one once', () => {
+    const c = {context: 'vessels.urn:mrn:imo:mmsi:1', name: 'Western Morning', how: 'mmsi'};
+    const named = new Set();
+    const d = (name) => tf.decide(c, T0, name === undefined ? {} : {name}, {gapMs: 0, named}).name;
+    assert.equal(d(undefined), true);
+    assert.equal(d('  '), true);
+    assert.equal(d(' western   MORNING '), false, 'case and spacing only');
+    assert.equal(d('WSTRN MORNING'), true, 'differs');
+    named.add(c.context);
+    assert.equal(d('WSTRN MORNING'), false, 'not again: AIS would flip it back each static report');
+    assert.equal(d(undefined), true, 'gone: put it back');
 });
