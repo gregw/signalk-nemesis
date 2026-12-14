@@ -1,4 +1,4 @@
-## Unreleased
+## 1.0.2 Screenshots in the app store
  + The app store shows the screenshots, in the README and in its screenshot gallery.
 
 ## 1.0.1 Export dialog: a permission warning and a choice of sources
