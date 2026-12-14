@@ -69,7 +69,8 @@ Checked in signalk-server 2.38.0 source, `TODO(verify)` on 2.30.0:
 ### 6.3 Publishing
 
 - Context: `vessels.urn:mrn:imo:mmsi:<mmsi>` of the mapped boat's active MMSI; for a boat marked No AIS, `vessels.urn:mrn:signalk:uuid:<uuid>` from `nameMap` (the schema's uuid form, `signalk-schema/schemas/vessel.json`).
-- A No AIS context carries `name` and the `racing.*` metadata but nothing that makes it look like an AIS target (no `mmsi`, no `sensors.ais.*`); the server's `sk-ais-status` still adds `sensors.ais.status` (5), so consumers cannot rely on that path to tell AIS boats. `TODO(verify)` how chart plotter clients (Freeboard) show a uuid vessel with only tracker data.
+- A No AIS context carries `name` and the `racing.*` metadata but nothing that makes it look like an AIS target (no `mmsi`, no `sensors.ais.*`); the server's `sk-ais-status` still adds `sensors.ais.status` (5), so consumers cannot rely on that path to tell AIS boats.
+- How other apps show them (tried 2026-12-14 with `test/sim/tracker-feed.js`, Cabbage Tree 2026): Freeboard-SK shows a uuid tracker boat (Min River) without a problem; the Binnacle plotter plugin does not show it. Wanted: Freeboard-SK showing tracker boats in a different colour, told apart by `$source`. Greg has had PRs accepted by Freeboard-SK, so once the importer has more than one source, offer them a PR for it.
 - Source: label `<plugin id>.<feed>` (e.g. `.cyca`, `.yb`), so every consumer can tell tracker fixes from AIS.
 - Timestamp: the fix time (CYCA: the 10 minute slot, as now).
 - Paths: `navigation.position`, `navigation.courseOverGroundTrue` (rad), `navigation.speedOverGround` (m/s); metadata under a custom `racing.*` branch (entry, sail number, division, TCF, DTG/DTL in metres, finish). `TODO(verify)` naming against any existing Signal K convention for racing data.
