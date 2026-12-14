@@ -1,4 +1,4 @@
-## Unreleased
+## 1.0.1 Export dialog: a permission warning and a choice of sources
  + Export review page now opens a dialog first. It warns that the file holds other boats'
    positions from AIS and race trackers and should not be distributed without appropriate
    permission, and lists each source of tracked boats to tick; an unticked source is left
