@@ -227,15 +227,18 @@ function shiftLog(lines, {at, hours = 0, real = false}, now) {
     return {shiftMs, out: lines.map((l) => ({t: l.t + shiftMs, s: retime(l.s, l.t, shiftMs)}))};
 }
 
-/** --log0183: serve the log over TCP, the history once the server connects, then live. */
-async function playLog(args) {
+/**
+ * --log0183: serve the log over TCP, the history once the server connects, then live.
+ * `now` is the moment the log's `--at` maps to (tracker-feed.js shares it).
+ */
+async function playLog(args, now = Date.now()) {
     const lines = readLog(args.log0183);
     const line = (x) => (args.tags === false ? x.s : tagged(x.s, x.t)) + '\r\n';
     if (!lines.length) throw new Error(`no NMEA 0183 sentences in ${args.log0183}`);
     const {shiftMs, out} = shiftLog(
         lines,
         {at: args.at, hours: args.hoursSet ? args.hours : 0, real: !!args.real},
-        Date.now()
+        now
     );
     const local = (t) => new Date(t).toLocaleString('en-AU', {hour12: false, timeZoneName: 'short'});
     console.log(`log: ${local(lines[0].t)} to ${local(lines.at(-1).t)}, ${lines.length} sentences`);
@@ -331,4 +334,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = {parseArgs, login, ownDelta, startLine, shiftLog, playLog};
+module.exports = {parseArgs, login, readPassword, ownDelta, startLine, shiftLog, playLog, parseTime};
