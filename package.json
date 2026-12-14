@@ -17,7 +17,11 @@
         "public/",
         "README.md",
         "ReleaseNotes.md",
-        "LICENSE"
+        "LICENSE",
+        "docs/screenshots/chart.png",
+        "docs/screenshots/boats.png",
+        "docs/screenshots/vectors.png",
+        "docs/screenshots/race.png"
     ],
     "keywords": [
         "signalk-node-server-plugin",
@@ -32,7 +36,13 @@
     "signalk-plugin-enabled-by-default": false,
     "signalk": {
         "appIcon": "assets/signalk-nemesis-72x72.png",
-        "displayName": "Nemesis Delta"
+        "displayName": "Nemesis Delta",
+        "screenshots": [
+            "docs/screenshots/chart.png",
+            "docs/screenshots/boats.png",
+            "docs/screenshots/vectors.png",
+            "docs/screenshots/race.png"
+        ]
     },
     "engines": {
         "node": ">=22"

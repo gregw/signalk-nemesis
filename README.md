@@ -8,7 +8,7 @@ out of AIS range.
 
 | Chart | Boats | Vectors | Race |
 | --- | --- | --- | --- |
-| <img src="docs/screenshots/chart.png" width="200" alt="Chart tab"> | <img src="docs/screenshots/boats.png" width="200" alt="Boats tab"> | <img src="docs/screenshots/vectors.png" width="200" alt="Vectors tab"> | <img src="docs/screenshots/race.png" width="200" alt="Race tab"> |
+| ![Chart tab](docs/screenshots/chart.png) | ![Boats tab](docs/screenshots/boats.png) | ![Vectors tab](docs/screenshots/vectors.png) | ![Race tab](docs/screenshots/race.png) |
 
 Six hours into the 2026 Sydney Gold Coast race, from recorded AIS data.
 
