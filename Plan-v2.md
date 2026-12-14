@@ -64,6 +64,11 @@ Checked in signalk-server 2.38.0 source, `TODO(verify)` on 2.30.0:
 - Acknowledging a race mapping or No AIS mark updates `nameMap` for that name.
 - A No AIS boat's uuid is generated once (`urn:mrn:signalk:uuid:<v4>`) and kept in `nameMap`, so the boat has the same context race after race. If it later appears on AIS, the navigator maps it to its MMSI; its uuid context then goes stale and is no longer published to.
 - One MMSI maps to at most one entry per race.
+- **When a mapping stops applying** (Greg, 2026-12-15):
+  - Race change: `raceMap` is cleared (above).
+  - An entry's name changes within a race: if it differs only in case and spacing, nothing happens. Otherwise publishing for that entry stops and its row is flagged needs action until the navigator acknowledges it again (a corrected typo or a new sponsor name, or the tracker moved to another boat; only the navigator can tell).
+  - An entry drops out of the feed (withdrawn, retired): publishing stops, the mapping is kept in case it returns.
+  - A name change matters most where the feed shows no clear race boundary. The YB season link (`yb.tl/Links/BWPS2026`) is one key for the season, while races also have their own keys (Tollgate: `bwps2026_2`). `TODO(verify)` whether that feed keeps tracker ids from race to race; if it does, a name change may be the only sign a tracker now belongs to another boat.
 - **Active MMSI** (decision 6): of a boat's mapped MMSIs, the one with the latest AIS report is made active when none is; the active one stays until it is stale (Nemesis `STALE_MIN` equivalent, default 30 minutes), then the most recent other becomes active. With none heard yet, the first listed. Tracker fixes are published only to the active MMSI's context. `TODO(verify)` the stale threshold to use in the importer, and that the switch is persisted so a restart does not flip it.
 
 ### 6.3 Publishing
