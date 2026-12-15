@@ -642,6 +642,25 @@
         return o == null ? null : v - o;
     }
 
+    /**
+     * TCF corrected relative performance (m/s, + = they gain on us on corrected time) of
+     * the report at index i of a boat's series; ratio = our TCF / theirs. North up: their
+     * SOG x ratio minus our SOG at their report time. Other Ups: their VMG (VMC for
+     * Waypoint and Course) toward Up x ratio minus ours over the same interval (ourVmgFor).
+     * Null when either side is unknown.
+     */
+    function relPerf(reports, i, ctx, ratio) {
+        const s = reports[i];
+        if (!s || !fin(ratio)) return null;
+        if (ctx.frame === 'north') {
+            const u = stateAt(ctx.us, s.t, ctx.usGapMs);
+            return u && fin(s.sogMs) && fin(u.sogMs) ? s.sogMs * ratio - u.sogMs : null;
+        }
+        const v = vmgAbs(reports, i, ctx);
+        const o = v == null ? null : ourVmgFor(reports, i, ctx);
+        return o == null ? null : v * ratio - o;
+    }
+
     /** Our own absolute VMG at index j of our series (VMC over at least OWN_VMC_MIN_MS). */
     function ownVmgAbs(us, j, ctx) {
         const u = us[j];
@@ -886,6 +905,7 @@
         vmgAbs,
         ourVmgFor,
         vmgToward,
+        relPerf,
         ownVmgAbs,
         leadAlong,
         lead,

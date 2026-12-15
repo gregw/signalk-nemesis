@@ -890,6 +890,89 @@ test('Chart: a SOG/COG line per current boat as long as the period; TCF box corr
     await ctx.close();
 });
 
+test('Chart: a relative performance halo per other boat, TCF corrected, by Up; dashed without a TCF', async () => {
+    const {ctx, page, errors} = await open(TABLET);
+    let id = null;
+    try {
+        await tab(page, 'geo');
+        await page.locator('#mapcontent circle.perf').nth(5).waitFor({state: 'attached'});
+        // Each halo: DERIVE.relPerf at the boat's newest report, green when +, red when -.
+        const halos = () =>
+            page.evaluate(() => {
+                const v = ND.view;
+                const us = v.all.find((x) => x.isUs);
+                return [...document.querySelectorAll('#mapcontent circle.perf')].map((c) => {
+                    const b = v.all.find((x) => x.id === c.dataset.id);
+                    const k = b.series.length - 1;
+                    const want = DERIVE.relPerf(b.series, k, v.ctx, us.tcf / b.tcf);
+                    return {
+                        id: b.id,
+                        us: !!b.isUs,
+                        tcf: b.tcf,
+                        dv: Number(c.dataset.dv),
+                        want,
+                        fill: c.getAttribute('fill'),
+                        dashed: c.hasAttribute('stroke-dasharray'),
+                        r: Number(c.getAttribute('r'))
+                    };
+                });
+            });
+        const check = async (up) => {
+            const hs = await halos();
+            assert.ok(hs.length > 5, `${up}: halos ${hs.length}`);
+            for (const h of hs) {
+                assert.ok(!h.us, 'none on us');
+                assert.ok(Math.abs(h.dv - h.want) < 1e-3, `${up} ${JSON.stringify(h)}`);
+                assert.equal(h.fill, h.dv >= 0 ? '#1e9e3a' : '#d23a2a', `${up} colour ${JSON.stringify(h)}`);
+                assert.equal(h.dashed, h.tcf === 1, `${up} dashed only without a TCF`);
+            }
+            return hs;
+        };
+        const hs = await check('waypoint');
+        // At most one per other boat's hull; the check above covers near-level ones (no dead band).
+        const hulls = await page.locator('#mapcontent polygon').count();
+        assert.ok(hs.length <= hulls - 1, `halos ${hs.length}, hulls ${hulls}`);
+        await shot(page, 'tablet-chart-relperf');
+        // A TCF: solid, and its value corrected by our TCF / its TCF.
+        id = hs.find((h) => h.dv > 0).id;
+        assert.equal((await srv.app.put(PUT_PATHS.setTcf, {id, tcf: 1.25})).status, 200);
+        await page.waitForFunction((id) => ND.view.all.find((b) => b.id === id).tcf === 1.25, id);
+        await page.waitForTimeout(POLL * 2);
+        const h = (await check('waypoint tcf')).find((x) => x.id === id);
+        assert.equal(h.dashed, false);
+        for (const up of ['north', 'cog', 'course']) {
+            await page.selectOption('#upSel', up);
+            await page.waitForTimeout(POLL);
+            await check(up);
+        }
+        // North up: plain corrected SOG against ours.
+        await page.selectOption('#upSel', 'north');
+        await page.waitForTimeout(POLL);
+        const north = await page.evaluate((id) => {
+            const v = ND.view;
+            const b = v.all.find((x) => x.id === id);
+            const s = b.series[b.series.length - 1];
+            const u = DERIVE.stateAt(v.ctx.us, s.t, v.ctx.usGapMs);
+            const c = document.querySelector(`#mapcontent circle.perf[data-id="${CSS.escape(id)}"]`);
+            return {dv: Number(c.dataset.dv), want: (s.sogMs * v.all.find((x) => x.isUs).tcf) / 1.25 - u.sogMs};
+        }, id);
+        assert.ok(Math.abs(north.dv - north.want) < 1e-3, JSON.stringify(north));
+        // The tick box turns them off, and is remembered.
+        await openView(page);
+        assert.equal(await page.isChecked('#relPerfChk'), true, 'on by default');
+        await page.uncheck('#relPerfChk');
+        await page.waitForTimeout(POLL);
+        assert.equal(await page.locator('#mapcontent circle.perf').count(), 0);
+        assert.equal(await page.evaluate(() => ND.prefs.relPerf), false);
+        await page.check('#relPerfChk');
+        assert.deepEqual(errors, []);
+    } finally {
+        await page.evaluate(() => ND.setPrefs({up: 'waypoint', relPerf: true})).catch(() => {});
+        if (id) await srv.app.put(PUT_PATHS.setTcf, {id, tcf: 1});
+        await ctx.close();
+    }
+});
+
 test('Chart: an out-and-back course draws its return leg beside the outbound, both dashed', async () => {
     const saved = (await snapshot()).course.map(({name, waypointId, lat, lon}) =>
         waypointId ? {name, waypointId} : {name, lat, lon}
@@ -1338,7 +1421,7 @@ test('Chart: basemap selector; View popup with Course, Wind, COG indicator, TCF 
     assert.ok(await page.locator('#viewpop').isHidden(), 'closed until View');
     await openView(page);
     const labels = (await page.locator('#viewpop label').allTextContents()).map((x) => x.trim());
-    assert.deepEqual(labels, ['Course', 'Wind', 'COG indicator', 'TCF', 'Names']);
+    assert.deepEqual(labels, ['Course', 'Wind', 'COG indicator', 'TCF', 'Names', 'Relative performance']);
     const pop = await page.locator('#viewpop').boundingBox();
     assert.ok(pop.x >= 0 && pop.x + pop.width <= head.vw, `popup inside the screen ${JSON.stringify(pop)}`);
     assert.equal(await page.isChecked('#cogChk'), true, 'COG indicator on by default');

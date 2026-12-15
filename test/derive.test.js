@@ -400,6 +400,27 @@ test('relative VMG is theirs minus ours over the same interval', () => {
     near(D.vmgToward(s, 0, ctxOf('cog', [at(5000, 0, 0, 0, 9)]), 'rel') / KN, -2, 1e-9, 'slower than us');
 });
 
+test('relative performance: TCF corrected, SOG with North up, VMG toward Up otherwise (worked values)', () => {
+    // North up: their 8 kn SOG x 1.0 / 1.25 = 6.4 kn against our 6 kn, whatever the COGs.
+    const s = [at(1000, 0, 0, 120, 8)];
+    const us = [at(1000, 0, 0.01, 0, 6)];
+    near(D.relPerf(s, 0, ctxOf('north', us), 1 / 1.25) / KN, 0.4, 1e-9, 'north: corrected SOG');
+    near(D.relPerf(s, 0, ctxOf('north', us), 1) / KN, 2, 1e-9, 'north: TCF 1');
+    assert.equal(D.relPerf(s, 0, ctxOf('north', []), 1), null, 'north: no own state');
+    // COG up (our COG 0): theirs 8 cos 120 = -4 kn, x 1.1 = -4.4, less our 6 = -10.4.
+    near(D.relPerf(s, 0, ctxOf('cog', us), 1.1) / KN, -10.4, 1e-9, 'cog: along our COG');
+    // Waypoint: they close 3 nm in 30 min (6 kn) x 0.9 = 5.4 against our 4 kn: +1.4.
+    const r = [at(0, 0, 0), at(1800e3, north(3), 0)];
+    const us2 = [at(0, 0, 0), at(900e3, north(0.5), 0), at(1800e3, north(2), 0)];
+    near(D.relPerf(r, 1, ctxOf('waypoint', us2), 0.9) / KN, 1.4, 0.02, 'waypoint: corrected VMC');
+    // Upwind (TWD 0): they beat at 45 deg, 8 kn: 5.657 kn x 1 against our 6 cos 45 = 4.243.
+    const w = (u) => ({...u, twdRad: 0});
+    const wus = [w(at(0, 0, 0, 45, 6)), w(at(60e3, north(0.1), 0, 45, 6))];
+    near(D.relPerf([at(60e3, 0, 0, 315, 8)], 0, ctxOf('upwind', wus), 1) / KN, 2 * Math.cos(45 * DEG), 1e-9, 'upwind');
+    assert.equal(D.relPerf([at(60e3, 0, 0, 315, 8)], 0, ctxOf('upwind', us), 1), null, 'no wind, no value');
+    assert.equal(D.relPerf(s, 0, ctxOf('north', us), NaN), null, 'no ratio');
+});
+
 test('own VMC spans at least a minute of our samples', () => {
     const us = [at(0, 0, 0), at(30e3, north(0.05), 0), at(60e3, north(0.1), 0), at(61e3, north(0.1), 0)];
     near(D.ownVmgAbs(us, 3, ctxOf('waypoint', us)) / KN, 6 * (60 / 61), 0.05, 'from the sample 61 s back');

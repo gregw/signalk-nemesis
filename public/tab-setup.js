@@ -101,6 +101,7 @@
         'vecTcf',
         'cogLines',
         'names',
+        'relPerf',
         'velTcf',
         'velWind'
     ];

@@ -257,6 +257,28 @@
         const end = GEO.destination(q, q.cogRad, q.sogMs * ratio * (view.periodMs / 1000));
         return projPx(mercX(end.lon), mercY(end.lat));
     }
+    /*
+     * Relative performance halo (View, Relative performance): a ring under each other
+     * boat's hull, green when it gains on us on corrected time, red when it loses
+     * (DERIVE.relPerf at its newest report), larger and stronger up to PERF_FULL_MS.
+     * Every boat with a value gets one, however small. Dashed when the boat has no TCF
+     * set (the server gives 1.000, which also is what setting 1.000 stores).
+     */
+    const PERF_FULL_MS = 1852 / 3600; // 1 kn
+    const PERF_GOOD = '#1e9e3a';
+    const PERF_BAD = '#d23a2a';
+    function perfHalo(q, b, view, len) {
+        const k = b.series.length - 1;
+        if (b.isUs || k < 0 || b.series[k].t !== q.t) return '';
+        const dv = DERIVE.relPerf(b.series, k, view.ctx, vecRatio(b, view));
+        if (dv == null) return '';
+        const f = Math.min(1, Math.abs(dv) / PERF_FULL_MS);
+        const col = dv >= 0 ? PERF_GOOD : PERF_BAD;
+        const r = len * (0.6 + 0.23 * f);
+        const dash = b.tcf === 1 ? ' stroke-dasharray="3 2"' : '';
+        return `<circle class="perf" data-id="${DRAW.esc(b.id)}" data-dv="${dv.toFixed(4)}" cx="${q.px.toFixed(1)}" cy="${q.py.toFixed(1)}" r="${r.toFixed(1)}" fill="${col}" fill-opacity="${(0.12 + 0.25 * f).toFixed(2)}" stroke="${col}" stroke-width="${(1 + 2 * f).toFixed(2)}" stroke-opacity="0.9"${dash}/>`;
+    }
+
     /** Our TCF over the boat's (1 for us, or with either unknown). */
     function vecRatio(b, view) {
         const us = view.all.find((x) => x.isUs);
@@ -485,11 +507,21 @@
         let anyTracker = false;
         const z = (x) => (x.b.id === view.sel ? 2 : x.b.isUs ? 1 : 0); // us, then the selection, on top
         boats.sort((a, b) => z(a) - z(b));
-        for (const {b, pts} of boats) {
-            const proj = pts.map((p) => {
+        const projected = boats.map(({b, pts}) => ({
+            b,
+            proj: pts.map((p) => {
                 const [px, py] = projPx(p.wx, p.wy);
                 return {...p, px, py};
-            });
+            })
+        }));
+        const hullLen = (b) => (b.isUs ? 13 : 11) * 2 * (b.id === view.sel ? 1.5 : 1);
+        if (ND.prefs.relPerf)
+            // Under every track and hull, so a ring never hides another boat.
+            for (const {b, proj} of projected) {
+                const q = proj[proj.length - 1];
+                if (q.newest) s += perfHalo(q, b, view, hullLen(b));
+            }
+        for (const {b, proj} of projected) {
             for (const q of proj) {
                 const [ox, oy] = rotXY(q.px - cx, q.py - cy, -rotDeg); // screen position after rotation
                 hits.push({id: b.id, t: q.t, x: cx + ox, y: cy + oy, newest: !!q.newest});
@@ -513,7 +545,7 @@
                         s += `<line class="vec" data-id="${DRAW.esc(b.id)}" x1="${q.px.toFixed(1)}" y1="${q.py.toFixed(1)}" x2="${e[0].toFixed(1)}" y2="${e[1].toFixed(1)}" stroke="${b.color}" stroke-width="${b.id === view.sel ? 2.4 : 1.2}" stroke-linecap="round" opacity="${b.id === view.sel ? 1 : 0.7}"/>`;
                     const th = Number.isFinite(q.cogRad) ? q.cogRad : 0;
                     const ang = Math.atan2(-Math.cos(th), Math.sin(th)); // north-up screen direction
-                    const len = (b.isUs ? 13 : 11) * 2 * (b.id === view.sel ? 1.5 : 1);
+                    const len = hullLen(b);
                     s += `<polygon${hi} points="${DRAW.boatIcon(q.px, q.py, ang, len)}" ${DRAW.hullStyle(q, b.color, 1.3)}/>`;
                     anyTracker = anyTracker || DRAW.isTracker(q);
                     if (ND.prefs.names)
@@ -541,6 +573,7 @@
         $('vecTcfLbl').classList.toggle('off', !ND.prefs.cogLines);
         $('cogChk').checked = !!ND.prefs.cogLines;
         $('namesChk').checked = !!ND.prefs.names;
+        $('relPerfChk').checked = !!ND.prefs.relPerf;
         $('courseChk').checked = !!ND.prefs.courseLine;
         $('courseChk').disabled = !view.course;
         $('courseLbl').classList.toggle('off', !view.course);
@@ -744,7 +777,8 @@
             ['windChk', 'ladder'],
             ['vecTcfChk', 'vecTcf'],
             ['cogChk', 'cogLines'],
-            ['namesChk', 'names']
+            ['namesChk', 'names'],
+            ['relPerfChk', 'relPerf']
         ])
             $(id).addEventListener('change', (e) => {
                 ND.setPrefs({[key]: e.target.checked});
