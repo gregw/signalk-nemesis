@@ -890,7 +890,7 @@ test('Chart: a SOG/COG line per current boat as long as the period; TCF box corr
     await ctx.close();
 });
 
-test('Chart: a relative performance halo per other boat, TCF corrected, by Up; dashed without a TCF', async () => {
+test('Chart: a relative performance halo per other boat, as sailed or TCF corrected, by Up; dashed without a TCF', async () => {
     const {ctx, page, errors} = await open(TABLET);
     let id = null;
     try {
@@ -904,11 +904,13 @@ test('Chart: a relative performance halo per other boat, TCF corrected, by Up; d
                 return [...document.querySelectorAll('#mapcontent circle.perf')].map((c) => {
                     const b = v.all.find((x) => x.id === c.dataset.id);
                     const k = b.series.length - 1;
-                    const want = DERIVE.relPerf(b.series, k, v.ctx, us.tcf / b.tcf);
+                    const tcf = ND.prefs.vecTcf;
+                    const want = DERIVE.relPerf(b.series, k, v.ctx, tcf ? us.tcf / b.tcf : 1);
                     return {
                         id: b.id,
                         us: !!b.isUs,
                         tcf: b.tcf,
+                        dashWant: tcf && b.tcf === 1,
                         dv: Number(c.dataset.dv),
                         want,
                         fill: c.getAttribute('fill'),
@@ -924,11 +926,23 @@ test('Chart: a relative performance halo per other boat, TCF corrected, by Up; d
                 assert.ok(!h.us, 'none on us');
                 assert.ok(Math.abs(h.dv - h.want) < 1e-3, `${up} ${JSON.stringify(h)}`);
                 assert.equal(h.fill, h.dv >= 0 ? '#1e9e3a' : '#d23a2a', `${up} colour ${JSON.stringify(h)}`);
-                assert.equal(h.dashed, h.tcf === 1, `${up} dashed only without a TCF`);
+                assert.equal(h.dashed, h.dashWant, `${up} dashed only corrected, without a TCF`);
             }
             return hs;
         };
+        // As sailed at first (TCF unticked): no dashes.
+        assert.equal(await page.evaluate(() => ND.prefs.vecTcf), false);
+        const hs0 = await check('waypoint as sailed');
+        assert.ok(hs0.every((h) => !h.dashed));
+        // TCF ticked: corrected, dashed without a TCF.
+        await openView(page);
+        await page.check('#vecTcfChk');
+        await page.waitForTimeout(POLL);
         const hs = await check('waypoint');
+        assert.ok(
+            hs.some((h) => h.dashed),
+            'no TCFs set: dashed'
+        );
         // At most one per other boat's hull; the check above covers near-level ones (no dead band).
         const hulls = await page.locator('#mapcontent polygon').count();
         assert.ok(hs.length <= hulls - 1, `halos ${hs.length}, hulls ${hulls}`);
@@ -957,17 +971,31 @@ test('Chart: a relative performance halo per other boat, TCF corrected, by Up; d
             return {dv: Number(c.dataset.dv), want: (s.sogMs * v.all.find((x) => x.isUs).tcf) / 1.25 - u.sogMs};
         }, id);
         assert.ok(Math.abs(north.dv - north.want) < 1e-3, JSON.stringify(north));
-        // The tick box turns them off, and is remembered.
+        // Unticked TCF: as sailed again, the 1.25 no longer counts.
         await openView(page);
+        await page.uncheck('#vecTcfChk');
+        await page.waitForTimeout(POLL);
+        await check('north as sailed');
+        // The tick box turns them off, and is remembered. TCF stays usable while either
+        // COG indicator or Relative performance is ticked.
         assert.equal(await page.isChecked('#relPerfChk'), true, 'on by default');
         await page.uncheck('#relPerfChk');
         await page.waitForTimeout(POLL);
         assert.equal(await page.locator('#mapcontent circle.perf').count(), 0);
         assert.equal(await page.evaluate(() => ND.prefs.relPerf), false);
+        assert.equal(await page.isDisabled('#vecTcfChk'), false, 'COG indicator still on');
+        await page.uncheck('#cogChk');
+        await page.waitForTimeout(POLL);
+        assert.equal(await page.isDisabled('#vecTcfChk'), true, 'neither: TCF greyed out');
         await page.check('#relPerfChk');
+        await page.waitForTimeout(POLL);
+        assert.equal(await page.isDisabled('#vecTcfChk'), false, 'Relative performance alone');
+        await page.check('#cogChk');
         assert.deepEqual(errors, []);
     } finally {
-        await page.evaluate(() => ND.setPrefs({up: 'waypoint', relPerf: true})).catch(() => {});
+        await page
+            .evaluate(() => ND.setPrefs({up: 'waypoint', relPerf: true, vecTcf: false, cogLines: true}))
+            .catch(() => {});
         if (id) await srv.app.put(PUT_PATHS.setTcf, {id, tcf: 1});
         await ctx.close();
     }
@@ -1438,7 +1466,7 @@ test('Chart: basemap selector; View popup with Course, Wind, COG indicator, TCF 
     await page.locator('#cogLbl').tap();
     await page.waitForTimeout(POLL);
     assert.equal(await lines(), 0, 'no COG indicator lines');
-    assert.equal(await page.isDisabled('#vecTcfChk'), true, 'TCF greyed out without them');
+    assert.equal(await page.isDisabled('#vecTcfChk'), false, 'TCF still corrects the halos');
     await page.locator('#namesLbl').tap();
     await page.waitForTimeout(POLL);
     const n = await names();
