@@ -49,7 +49,8 @@
  *
  * --start <time> is the race's recorded start: the start to set on Setup, Course (moved with
  * the log; as recorded with --real) is printed (Cabbage Tree 2026: 2026-12-04T17:00+11:00,
- * the CYCA race list's start and the start the boat had set).
+ * the CYCA race list's start and the start the boat had set; it had divisional starts,
+ * Division 1 at 17:00 and Division 2 at 17:05, and the plugin keeps one start per race).
  *
  * --journal <plugin data dir> --tracker-file <path>: the CYCA fixes the plugin journalled on
  * board, shifted to the log's clock, written as a recorded race file (test/sim/journal-race.js,
