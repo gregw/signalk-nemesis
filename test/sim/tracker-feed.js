@@ -36,9 +36,9 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const {login, readPassword, playLog, parseTime} = require('./live-feed');
+const {readTrackerData} = require('./journal-race');
 
 const SOURCE = 'signalk-race-tracker.cyca';
-const SEGMENT_RE = /^seg-\d+(\.thin)?\.jsonl$/;
 
 function parseArgs(argv) {
     const a = {url: 'ws://127.0.0.1:3000', tcpPort: 10111, tags: true, live: false, lagS: 60, unlinked: 'skip'};
@@ -68,31 +68,6 @@ function parseArgs(argv) {
     if (!Number.isFinite(a.lagS) || a.lagS < 0) throw new Error('--lag is seconds, 0 or more');
     if (!Number.isFinite(a.gapS) || a.gapS < 0) throw new Error('--gap is seconds, 0 or more');
     return a;
-}
-
-/** The plugin data dir's tracker records: {fixes: [Report], names: Map<boatId, name>, state}. */
-function readTrackerData(dir) {
-    const state = JSON.parse(fs.readFileSync(path.join(dir, 'cyca-state.json'), 'utf8'));
-    const jdir = path.join(dir, 'journal');
-    const fixes = [];
-    const names = new Map();
-    for (const f of fs
-        .readdirSync(jdir)
-        .filter((x) => SEGMENT_RE.test(x))
-        .sort()) {
-        for (const line of fs.readFileSync(path.join(jdir, f), 'utf8').split('\n')) {
-            let r;
-            try {
-                r = JSON.parse(line);
-            } catch {
-                continue; // blank or torn line
-            }
-            if (r.k === 'r' && r.src === 'cyca') fixes.push(r);
-            else if (r.k === 'n' && typeof r.id === 'string' && r.id.startsWith('cyca:') && r.name)
-                names.set(r.id, r.name);
-        }
-    }
-    return {fixes, names, state};
 }
 
 /** A fixed uuid for a tracker boat, from its name (RFC 4122 layout, version 5 style). */

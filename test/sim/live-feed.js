@@ -48,10 +48,16 @@
  * sentences as recorded: then only the live part has the boat's timing.
  *
  * --start <time> is the race's recorded start: the start to set on Setup, Course (moved with
- * the log; as recorded with --real) is printed (Cabbage Tree 2026: 2026-12-04T17:05+11:00).
+ * the log; as recorded with --real) is printed (Cabbage Tree 2026: 2026-12-04T17:00+11:00,
+ * the CYCA race list's start and the start the boat had set).
+ *
+ * --journal <plugin data dir> --tracker-file <path>: the CYCA fixes the plugin journalled on
+ * board, shifted to the log's clock, written as a recorded race file (test/sim/journal-race.js,
+ * lib/recorded-race.js) for the CYCA tab, as --tracker-file does for --race. The race and
+ * its start come from the journal's cyca-races.json, so --start is then optional.
  *
  *   node test/sim/live-feed.js --log0183 <file or folder> [--at <time> | --hours 6]
- *       [--start <time>] [--live] [--tcp-port 10111] [--no-tags]
+ *       [--start <time>] [--journal <dir> --tracker-file <path>] [--live] [--tcp-port 10111] [--no-tags]
  */
 
 const {toDelta, rmbDelta, windDelta} = require('./ais-sim');
@@ -59,6 +65,7 @@ const fs = require('node:fs');
 const net = require('node:net');
 const {readLog, retime, tagged} = require('./nmea0183-log');
 const {race, shiftTracker} = require('./races');
+const {journalRace} = require('./journal-race');
 
 function parseArgs(argv) {
     const a = {race: 'gc2026', url: 'ws://127.0.0.1:3000', hours: 6, live: false, selfContext: null, user: null};
@@ -80,8 +87,12 @@ function parseArgs(argv) {
         else if (argv[i] === '--self') a.selfContext = argv[++i];
         else if (argv[i] === '--user') a.user = argv[++i];
         else if (argv[i] === '--tracker-file') a.trackerFile = argv[++i];
+        else if (argv[i] === '--journal') a.journal = argv[++i];
         else throw new Error(`unknown argument ${argv[i]}`); // a mistyped option is not ignored
     }
+    if (a.journal && !a.log0183) throw new Error('--journal goes with --log0183');
+    if (a.log0183 && a.trackerFile && !a.journal)
+        throw new Error('--tracker-file with --log0183 needs --journal <plugin data dir>');
     if (a.real && a.live) throw new Error('--real sends the log at its own times, once: not with --live');
     if (a.real && !a.tags) throw new Error('--real needs the tag blocks (the server would stamp it all now)');
     return a;
@@ -246,13 +257,23 @@ async function playLog(args, now = Date.now(), {onHistory} = {}) {
     if (args.real) {
         console.log(`at the recorded times, up to ${local(out.length ? out.at(-1).t : lines[0].t)}`);
     } else console.log(`recorded ${local(Date.now() - shiftMs)} is now`);
-    // The start to set: the log cannot tell, so only from --start (moved with the log).
+    // The race's tracker fixes from the boat's journal, on the log's clock, as a recorded
+    // race file: its start (from the journal's race list) is the start to set.
+    if (args.trackerFile) {
+        const tracker = journalRace(args.journal, {start: args.start});
+        if (args.start == null) args = {...args, start: Date.parse(tracker.race.start)};
+        writeAtomic(args.trackerFile, JSON.stringify(shiftTracker(tracker, shiftMs)));
+        console.log(
+            `wrote ${args.trackerFile}: ${tracker.race.name}, ${tracker.boats.length} boats; pick it on the CYCA tab (refresh the race list)`
+        );
+    }
+    // The start to set: the log cannot tell, so from --start or the journal (moved with the log).
     if (args.start != null) {
         const startT = args.start + shiftMs;
         console.log(startLine(startT, Math.round((Date.now() - startT) / 360e3) / 10));
     } else
         console.log(
-            'race start: not known from a log; give its recorded start with --start (e.g. --start 2026-12-04T17:05+11:00) to be told the time to set on Setup, Course'
+            'race start: not known from a log; give its recorded start with --start (e.g. --start 2026-12-04T17:00+11:00) to be told the time to set on Setup, Course'
         );
 
     const clients = new Set();
