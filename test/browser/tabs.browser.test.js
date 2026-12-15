@@ -853,6 +853,11 @@ test('boat popup: with Up = North, VMC and DTF along the course; with Up = Waypo
 test('Chart: a SOG/COG line per current boat as long as the period; TCF box corrects it', async () => {
     const {ctx, page, errors} = await open(TABLET);
     await tab(page, 'geo');
+    // COG indicator lines on, uncorrected (both not the defaults).
+    await openView(page);
+    await page.check('#cogChk');
+    await page.uncheck('#vecTcfChk');
+    await page.locator('#mapLine').tap();
     await page.locator('#mapcontent line.vec').nth(5).waitFor({state: 'attached'});
     // Each line: as far as the boat sails in the period at its SOG, along its COG.
     const measure = () =>
@@ -895,6 +900,11 @@ test('Chart: a relative performance halo per other boat, as sailed or TCF correc
     let id = null;
     try {
         await tab(page, 'geo');
+        // COG indicator lines on, uncorrected (both not the defaults).
+        await openView(page);
+        await page.check('#cogChk');
+        await page.uncheck('#vecTcfChk');
+        await page.locator('#mapLine').tap();
         await page.locator('#mapcontent circle.perf').nth(5).waitFor({state: 'attached'});
         // Each halo: DERIVE.relPerf at the boat's newest report, green when +, red when -.
         const halos = () =>
@@ -994,7 +1004,7 @@ test('Chart: a relative performance halo per other boat, as sailed or TCF correc
         assert.deepEqual(errors, []);
     } finally {
         await page
-            .evaluate(() => ND.setPrefs({up: 'waypoint', relPerf: true, vecTcf: false, cogLines: true}))
+            .evaluate(() => ND.setPrefs({up: 'waypoint', relPerf: true, vecTcf: true, cogLines: false}))
             .catch(() => {});
         if (id) await srv.app.put(PUT_PATHS.setTcf, {id, tcf: 1});
         await ctx.close();
@@ -1432,7 +1442,7 @@ test('Limit chart ranges: lead and Net at most 5 nm per hour of period, speed 10
     await ctx.close();
 });
 
-test('Chart: basemap selector; View popup with Course, Wind, COG indicator, TCF and Names', async () => {
+test('Chart: basemap selector; View popup with Course, Wind, Names, COG indicator, Relative performance and TCF', async () => {
     const {ctx, page, errors} = await open(PHONE);
     await tab(page, 'geo');
     // One line of header on a phone, the basemap a selector.
@@ -1449,20 +1459,25 @@ test('Chart: basemap selector; View popup with Course, Wind, COG indicator, TCF 
     assert.ok(await page.locator('#viewpop').isHidden(), 'closed until View');
     await openView(page);
     const labels = (await page.locator('#viewpop label').allTextContents()).map((x) => x.trim());
-    assert.deepEqual(labels, ['Course', 'Wind', 'COG indicator', 'TCF', 'Names', 'Relative performance']);
+    assert.deepEqual(labels, ['Course', 'Wind', 'Names', 'COG indicator', 'Relative performance', 'TCF']);
     const pop = await page.locator('#viewpop').boundingBox();
     assert.ok(pop.x >= 0 && pop.x + pop.width <= head.vw, `popup inside the screen ${JSON.stringify(pop)}`);
-    assert.equal(await page.isChecked('#cogChk'), true, 'COG indicator on by default');
+    assert.equal(await page.isChecked('#cogChk'), false, 'COG indicator off by default');
+    assert.equal(await page.isChecked('#relPerfChk'), true, 'Relative performance on by default');
+    assert.equal(await page.isChecked('#vecTcfChk'), true, 'TCF on by default');
     assert.equal(await page.isChecked('#namesChk'), false, 'Names off by default');
     await shot(page, 'phone-geo-view');
 
     const lines = () => page.locator('#mapcontent line.vec').count();
     const names = () => page.locator('#mapcontent text.bname').count();
-    assert.ok((await lines()) > 5);
+    assert.equal(await lines(), 0);
     assert.equal(await names(), 0);
     const ourName = await page.evaluate(() => ND.view.visible.find((b) => b.isUs).name);
     const allText = await page.locator('#mapcontent text').allTextContents();
     assert.ok(!allText.includes('US') && !allText.includes(ourName), `no label on us with Names off: ${allText}`);
+    await page.locator('#cogLbl').tap();
+    await page.waitForTimeout(POLL);
+    assert.ok((await lines()) > 5, 'COG indicator lines');
     await page.locator('#cogLbl').tap();
     await page.waitForTimeout(POLL);
     assert.equal(await lines(), 0, 'no COG indicator lines');
@@ -1486,7 +1501,7 @@ test('Chart: basemap selector; View popup with Course, Wind, COG indicator, TCF 
     await page.waitForTimeout(POLL * 3);
     assert.equal(await lines(), 0);
     assert.ok((await names()) > 5);
-    await page.evaluate(() => ND.setPrefs({cogLines: true, names: false}));
+    await page.evaluate(() => ND.setPrefs({cogLines: false, names: false}));
     assert.deepEqual(errors, []);
     await ctx.close();
 });

@@ -62,10 +62,10 @@ const ND = (() => {
             base: 'white',
             ladder: true, // Chart wind ladder
             courseLine: true, // Chart course
-            vecTcf: false, // Chart SOG/COG lines TCF corrected
+            vecTcf: true, // Chart: COG indicator lines and relative performance halos TCF corrected (View, TCF)
             velTcf: false, // Vectors: velocities TCF corrected (x our TCF / its TCF)
             velWind: true, // Vectors: wind ladder (rungs across the wind, kn toward it)
-            cogLines: true, // Chart: each boat's SOG/COG line ahead (View, COG indicator)
+            cogLines: false, // Chart: each boat's SOG/COG line ahead (View, COG indicator)
             names: false, // Chart: boat names beside the hulls (View, Names)
             relPerf: true, // Chart: a halo per boat, green gaining on us on corrected time, red losing (View)
             chartLimits: true // Boats and TCF: cap chart ranges (DRAW.LEAD_NM_PER_H, DRAW.SPEED_SPAN_KN)
