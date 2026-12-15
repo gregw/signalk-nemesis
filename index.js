@@ -296,6 +296,7 @@ module.exports = function (app, deps = {}) {
                     cyca.setRace(null);
                     cyca.setRace(raceId);
                     state.backfillPlanner.reset();
+                    state.officialFin = null; // its finishes move with the new start
                 })
         });
         /*
@@ -1034,9 +1035,17 @@ module.exports = function (app, deps = {}) {
                 fetchFinishTimes({fetch: s.cyca.fetch, raceId: feedId})
                     .then((r) => {
                         if (!r.ok || o.raceId !== raceId) return;
+                        // A recorded race replayed on another clock: its feed race's finishes
+                        // move with it, by the file's start less the feed race's start.
+                        let shift = 0;
+                        if (raceId < 0) {
+                            const recStart = s.recorded.startTOf(raceId);
+                            if (!Number.isFinite(recStart) || !Number.isFinite(r.startT)) return;
+                            shift = recStart - r.startT;
+                        }
                         o.data = {
-                            byEntry: new Map(r.finishes.map((f) => [f.entryId, f.t])),
-                            byName: new Map(r.finishes.map((f) => [nameKey(f.name), f.t]))
+                            byEntry: new Map(r.finishes.map((f) => [f.entryId, f.t + shift])),
+                            byName: new Map(r.finishes.map((f) => [nameKey(f.name), f.t + shift]))
                         };
                     })
                     .catch(() => {})
