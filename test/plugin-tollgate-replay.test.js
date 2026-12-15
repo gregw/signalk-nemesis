@@ -98,4 +98,35 @@ test('Tollgate 2026: AIS boats with their real MMSIs, the fleet from the recorde
     // Within the 5 s check, without a Refresh.
     await until(async () => (await app.call('GET', API + '/snapshot')).body.cyca.race?.startT === startNow, 8000);
     assert.equal((await app.call('GET', API + '/snapshot')).body.cyca.race.startT, startNow);
+    // The old run's tracker fixes went, from the tracks and the journal: what comes back is
+    // on the new run's clock only (no fix from both runs, an hour apart, side by side).
+    const newShift = shiftMs - 3600e3;
+    await until(async () => {
+        const tr = (await app.call('GET', API + '/tracks', {query: {periodS: '3600', ids: 'cyca:19066'}})).body;
+        return (tr.boats['cyca:19066'] || []).length > 0;
+    });
+    assert.equal((await app.put(PUT_PATHS.setNemesis, {id: 'cyca:19066', nemesis: true})).status, 200);
+    await sleep(300);
+    const after =
+        (await app.call('GET', API + '/tracks', {query: {periodS: '7200', ids: 'cyca:19066'}})).body.boats[
+            'cyca:19066'
+        ] || [];
+    assert.ok(after.length >= 1, 'polled again');
+    // A slot's place on the new clock (the old one an hour off lands on another slot).
+    const onClock = (r, shift) => {
+        const y = yb.get(r.t - shift);
+        return !!y && y[1] === r.lat && y[2] === r.lon;
+    };
+    for (const r of after) assert.ok(onClock(r, newShift), `on the new clock: ${new Date(r.t).toISOString()}`);
+    await plugin.whenReady();
+    const jdir = path.join(dataDir, 'journal');
+    await sleep(1500); // the journal's flush and drop
+    const old = [];
+    for (const f of fs.readdirSync(jdir))
+        for (const line of fs.readFileSync(path.join(jdir, f), 'utf8').split('\n')) {
+            if (!line) continue;
+            const r = JSON.parse(line);
+            if (r.k === 'r' && r.src === 'cyca' && r.boatId === 'cyca:19066' && !onClock(r, newShift)) old.push(r.t);
+        }
+    assert.deepEqual(old, [], 'no old run fix left in the journal');
 });

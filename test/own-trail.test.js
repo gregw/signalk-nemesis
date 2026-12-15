@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {OwnTrail} = require('../lib/own-trail');
+const {OwnState} = require('../lib/own-state');
 
 const p = (t) => ({t, lat: -33 + t / 1e9, lon: 151, cogRad: 1});
 
@@ -41,4 +42,17 @@ test('bounded by span and count; bad input ignored; clear', () => {
     assert.equal(tr.add(null), false);
     tr.clear();
     assert.equal(tr.between(0, 1e12).length, 0);
+});
+
+test('dropSource: our tracker fixes go, instrument positions stay', () => {
+    const tr = new OwnTrail({intervalMs: 1000});
+    tr.add({t: 0, lat: 1, lon: 1});
+    tr.add({t: 5000, lat: 2, lon: 2, src: 'cyca'});
+    assert.equal(tr.dropSource('cyca'), 1);
+    assert.deepEqual(tr.between(-Infinity, Infinity), [{t: 0, lat: 1, lon: 1}]);
+    const own = new OwnState({minIntervalMs: 1000});
+    own.add({t: 0, lat: 1, lon: 1});
+    own.add({t: 5000, lat: 2, lon: 2, src: 'cyca'});
+    assert.equal(own.dropSource('cyca'), 1);
+    assert.deepEqual(own.between(-Infinity, Infinity).map((x) => x.t), [0]);
 });

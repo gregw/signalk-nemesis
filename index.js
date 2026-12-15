@@ -287,16 +287,28 @@ module.exports = function (app, deps = {}) {
         // Recorded races (recorded-race-<key>.json in the data dir) are offered beside the
         // feed's; picking one serves the feed's requests from its file.
         // A replay rewrites its file with new times each run: the selected race is then
-        // picked afresh, so its start is read again and its polls start over.
+        // picked afresh, so its start is read again and its polls start over. The tracker
+        // fixes already held are on the old run's clock (a whole race loaded, or a backfill
+        // after Clear history but before the new run wrote the file): they go, from the
+        // tracks, our own track and the journal, and the new run's are polled afresh.
         const recorded = new RecordedRaces({
             dataDir: app.getDataDirPath(),
             onChange: (raceId) =>
                 setImmediate(() => {
                     if (!state || state.cyca !== cyca || state.cycaState.raceId !== raceId) return;
+                    const s = state;
+                    s.store.dropSource('cyca');
+                    s.own.dropSource('cyca');
+                    s.trail.dropSource('cyca');
+                    s.ais.forgetNames(); // a boat dropped with its fixes is named again
+                    s.journal
+                        .drop((r) => (r.k === 'r' || r.k === 'o' || r.k === 'p') && r.src === 'cyca')
+                        .catch((e) => app.error(`Dropping old tracker fixes from the journal failed: ${e.message}`));
+                    s.filled++; // the webapp refetches its tracks
                     cyca.setRace(null);
                     cyca.setRace(raceId);
-                    state.backfillPlanner.reset();
-                    state.officialFin = null; // its finishes move with the new start
+                    s.backfillPlanner.reset();
+                    s.officialFin = null; // its finishes move with the new start
                 })
         });
         /*

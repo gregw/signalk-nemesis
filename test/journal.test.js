@@ -181,3 +181,35 @@ test('TrackStore.thin thins only history older than the recent window, increment
     s.thin(now + 10 * MIN, 6 * H, 2 * MIN);
     assert.equal(s.get('a').track.items.length, before - 5, 'next 10 min thinned to 5');
 });
+
+test('drop removes the picked records from every segment and the buffer, keeping the rest', async () => {
+    const clock = {now: T0};
+    const {j, dir} = make(clock);
+    await j.load(() => {});
+    j.append(rep('a', T0));
+    j.append({...rep('cyca:1', T0), src: 'cyca'});
+    await j.flush();
+    clock.now = T0 + 15 * MIN; // a second segment
+    j.append({...rep('cyca:1', T0 + 10 * MIN), src: 'cyca'});
+    j.append({k: 'n', id: 'cyca:1', name: 'One'});
+    await j.flush();
+    fs.appendFileSync(path.join(dir, fs.readdirSync(dir).sort()[0]), '{"k":"r","boa'); // a torn line
+    j.append({...rep('cyca:1', T0 + 20 * MIN), src: 'cyca'}); // still buffered
+    j.append(rep('a', T0 + 20 * MIN));
+    await j.drop((r) => r.k === 'r' && r.src === 'cyca');
+    await j.flush();
+    const got = await loadAll(j);
+    assert.deepEqual(
+        got.map((r) => [r.k, r.boatId || r.id, r.t ?? null]),
+        [
+            ['r', 'a', T0],
+            ['n', 'cyca:1', null],
+            ['r', 'a', T0 + 20 * MIN]
+        ]
+    );
+    assert.ok(
+        fs.readFileSync(path.join(dir, fs.readdirSync(dir).sort()[0]), 'utf8').endsWith('{"k":"r","boa\n'),
+        'torn line kept'
+    );
+    assert.ok(!fs.readdirSync(dir).some((f) => f.endsWith('.tmp')));
+});

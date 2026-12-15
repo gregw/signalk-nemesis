@@ -64,3 +64,28 @@ test('currentReport bridges gaps up to the stale threshold', () => {
     assert.equal(currentReport(b, stale, stale).t, 0);
     assert.equal(currentReport(b, stale + 1, stale), null);
 });
+
+test('dropSource: reports from a source go; a boat left with none is forgotten', () => {
+    const s = new TrackStore();
+    s.add(r('503000001', 1000));
+    s.add(r('503000001', 2000, {src: 'cyca'}));
+    s.add(r('cyca:7', 1500, {src: 'cyca'}));
+    s.setName('cyca:7', 'Seven');
+    assert.equal(s.dropSource('cyca'), 2);
+    assert.deepEqual(
+        s.get('503000001').track.items.map((x) => x.t),
+        [1000]
+    );
+    assert.equal(s.get('503000001').lastHeard, 1000);
+    assert.equal(s.get('cyca:7'), null);
+    const b = new RingBuffer(5);
+    [1, 2, 3].forEach((t) => b.insert({t, src: t === 2 ? 'x' : 'y'}));
+    assert.equal(
+        b.removeWhere((x) => x.src === 'x'),
+        1
+    );
+    assert.deepEqual(
+        b.items.map((x) => x.t),
+        [1, 3]
+    );
+});
