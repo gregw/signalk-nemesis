@@ -68,7 +68,7 @@ const ND = (() => {
             cogLines: false, // Chart: each boat's SOG/COG line ahead (View, COG indicator)
             names: false, // Chart: boat names beside the hulls (View, Names)
             relPerf: true, // Chart: a halo per boat, green gaining on us on corrected time, red losing (View)
-            chartLimits: true // Boats and TCF: cap chart ranges (DRAW.LEAD_NM_PER_H, DRAW.SPEED_SPAN_KN)
+            chartLimits: true // Boats and Race: cap strip chart ranges (DRAW.LEAD_NM_PER_H, DRAW.SPEED_SPAN_KN)
         },
         REVIEW ? window.ND_STATIC_SOURCE.data.prefs || {} : loadPrefs()
     );

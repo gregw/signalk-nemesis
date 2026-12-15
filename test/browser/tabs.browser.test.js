@@ -1358,7 +1358,7 @@ async function snapshot() {
     return (await srv.app.call('GET', '/signalk/v1/api/nemesis/snapshot')).body;
 }
 
-test('Limit chart ranges: lead and Net at most 5 nm per hour of period, speed 10 kn; untick to fit all', async () => {
+test('Limit strip chart ranges: lead and Net at most 5 nm per hour of period, speed 10 kn; untick to fit all', async () => {
     const {ctx, page, errors} = await open(TABLET);
     // Ten minutes back, so the data does not move between the readings compared below.
     await page.click('#timeBack');

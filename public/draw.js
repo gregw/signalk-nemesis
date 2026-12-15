@@ -170,7 +170,7 @@ const DRAW = (() => {
         return [a, z];
     }
 
-    // Chart range limits (Setup, Data: Limit chart ranges): a lead or TCF Net chart at most
+    // Chart range limits (Setup, Data: Limit strip chart ranges): a lead or TCF Net chart at most
     // this many nm high per hour of period; a VMG or SOG chart at most this many kn.
     const LEAD_NM_PER_H = 5;
     const SPEED_SPAN_KN = 10;

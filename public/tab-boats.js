@@ -5,7 +5,7 @@
  * SOG/COG, and two strip charts over the period, newest on the right: VMG toward Up and
  * lead toward Up. Sign: + = they are doing better than us (wiki section 8).
  * Every chart is centred on its own data (on its latest value when a capped column is
- * shorter than its data: Setup, Data, Limit chart ranges); a column shares one window height. Tapping a
+ * shorter than its data: Setup, Data, Limit strip chart ranges); a column shares one window height. Tapping a
  * chart widens its column, then doubles the row height, then goes back (layout()).
  */
 (() => {
@@ -184,7 +184,7 @@
         }
         vSpan = Math.max(vSpan, 0.2);
         dSpan = Math.max(dSpan, 0.05);
-        // Limit chart ranges (Setup, Data): one bad report must not flatten the column.
+        // Limit strip chart ranges (Setup, Data): one bad report must not flatten the column.
         // Rows twice as tall allow twice the range (decided 2026-12-06).
         if (ND.prefs.chartLimits !== false) {
             const k = ND.prefs.boatsChart === 2 ? 2 : 1;
