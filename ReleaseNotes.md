@@ -1,3 +1,14 @@
+## 1.0.3 Relative performance halos on the Chart
+ + Chart: a relative performance halo under each other boat, green when it is gaining on us
+   and red when losing, larger and stronger up to 1 kn. As sailed, or on corrected time with
+   View, TCF; dashed when corrected and the boat has no TCF set. Turned on and off with
+   View, Relative performance.
+ + Chart View: TCF and Relative performance are on by default, COG indicator off; the
+   options are reordered.
+ + Setup: Limit chart ranges is now Limit strip chart ranges.
+ + Recorded races: official finish times move with the replay, and when the file is
+   rewritten the tracker fixes held from the earlier run are dropped.
+
 ## 1.0.2 Screenshots in the app store
  + The app store shows the screenshots, in the README and in its screenshot gallery.
 
