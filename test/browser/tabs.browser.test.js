@@ -957,6 +957,19 @@ test('Chart: a relative performance halo per other boat, as sailed or TCF correc
         const hulls = await page.locator('#mapcontent polygon').count();
         assert.ok(hs.length <= hulls - 1, `halos ${hs.length}, hulls ${hulls}`);
         await shot(page, 'tablet-chart-relperf');
+        // Selecting a boat leaves its halo the same size (and so do the others).
+        const radii = (list) => Object.fromEntries(list.map((x) => [x.id, x.r]));
+        const before = radii(hs);
+        const pick = hs[0].id;
+        await page.evaluate((id) => ND.select(id), pick);
+        await page.waitForFunction((id) => ND.view.sel === id, pick);
+        await page.waitForTimeout(POLL);
+        const after = radii(await halos());
+        assert.equal(after[pick], before[pick], `selected halo r ${before[pick]} -> ${after[pick]}`);
+        assert.deepEqual(after, before);
+        await shot(page, 'tablet-chart-relperf-selected');
+        await page.evaluate(() => ND.select(null));
+        await page.waitForTimeout(POLL);
         // A TCF: solid, and its value corrected by our TCF / its TCF.
         id = hs.find((h) => h.dv > 0).id;
         assert.equal((await srv.app.put(PUT_PATHS.setTcf, {id, tcf: 1.25})).status, 200);

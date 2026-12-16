@@ -515,12 +515,15 @@
                 return {...p, px, py};
             })
         }));
-        const hullLen = (b) => (b.isUs ? 13 : 11) * 2 * (b.id === view.sel ? 1.5 : 1);
+        const baseLen = (b) => (b.isUs ? 13 : 11) * 2;
+        const hullLen = (b) => baseLen(b) * (b.id === view.sel ? 1.5 : 1);
         if (ND.prefs.relPerf)
-            // Under every track and hull, so a ring never hides another boat.
+            // Under every track and hull, so a ring never hides another boat. Sized from the
+            // unselected hull: selecting a boat must not change its ring, or the sizes no
+            // longer compare.
             for (const {b, proj} of projected) {
                 const q = proj[proj.length - 1];
-                if (q.newest) s += perfHalo(q, b, view, hullLen(b));
+                if (q.newest) s += perfHalo(q, b, view, baseLen(b));
             }
         for (const {b, proj} of projected) {
             for (const q of proj) {
