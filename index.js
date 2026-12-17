@@ -35,6 +35,7 @@ const {fetchFinishTimes} = require('./lib/cyca-finish-times');
 // Official finish times are read from the CYCA results this often while a race is picked.
 const OFFICIAL_FINISH_MS = 5 * 60e3;
 const {AutoTcfs} = require('./lib/cyca-auto-tcf');
+const {CycaDivisions, fetchDivisions} = require('./lib/cyca-divisions');
 const exporter = require('./lib/export');
 const exportSources = require('./lib/export-sources');
 const VERSION = require('./package.json').version;
@@ -398,10 +399,22 @@ module.exports = function (app, deps = {}) {
             markDone: (id) => cycaState.markTcfsDone(id),
             onError: (e) => app.error(`IRC TCFs from CYCA: ${e.message}`)
         });
+        // Each boat's division (Show, Div <n>), read once per race picked and kept on disk.
+        state.divisions = new CycaDivisions({
+            dataDir: app.getDataDirPath(),
+            getDivisions: (raceId) => {
+                const feedId = raceId < 0 ? mine0.recorded.feedRaceIdOf(raceId) : raceId;
+                if (feedId === null)
+                    return Promise.resolve({ok: false, error: 'the recorded race does not name its CYCA race'});
+                return fetchDivisions({fetch: mine0.cyca.fetch, raceId: feedId});
+            },
+            onError: (e) => app.error(`Divisions from CYCA: ${e.message}`)
+        });
         recorded.scan().then(() => {
             if (state && state.cyca === cyca) {
                 cyca.setRace(cycaState.raceId);
                 state.autoTcfs.setRace(cycaState.raceId);
+                state.divisions.setRace(cycaState.raceId);
             }
         });
         // A selected recorded race's file is checked every 5 s: a new replay run is picked
@@ -474,6 +487,7 @@ module.exports = function (app, deps = {}) {
             state.waypoints,
             state.cyca,
             state.autoTcfs,
+            state.divisions,
             state.journal
         ]) {
             try {
@@ -529,7 +543,10 @@ module.exports = function (app, deps = {}) {
                 state.backfillPlanner.reset();
                 const s = state;
                 return state.cycaState.setRace(value.raceId).then(() => {
-                    if (state === s) s.autoTcfs.setRace(s.cycaState.raceId);
+                    if (state === s) {
+                        s.autoTcfs.setRace(s.cycaState.raceId);
+                        s.divisions.setRace(s.cycaState.raceId);
+                    }
                     return complete(200, 'OK');
                 });
             })
@@ -961,7 +978,27 @@ module.exports = function (app, deps = {}) {
         snap.course = resolveCourse(s.course.marks, s.waypoints.waypoints());
         snap.version = VERSION;
         addFinishes(s, snap, view, now, opts);
+        if (!opts.noCyca) addDivisions(s, snap);
         return snap;
+    }
+
+    /**
+     * The race's divisions (snap.divisions {category, list}) and each boat's (boats[].division,
+     * ownDivision): by its CYCA entry, else, like the CYCA TCFs, an AIS boat not linked to
+     * another entry by its name.
+     */
+    function addDivisions(s, snap) {
+        const d = s.divisions && s.divisions.get();
+        if (!d || d.raceId !== s.cycaState.raceId || !d.list.length) return;
+        snap.divisions = {category: d.category ? d.category.name : null, list: d.list};
+        for (const b of snap.boats) {
+            let div = b.cycaId ? d.byEntry.get(Number(b.cycaId.slice('cyca:'.length))) : undefined;
+            if (div === undefined && !b.cycaId && !s.cycaState.nameOf(b.id))
+                div = d.byName.get(nameKey(b.aisName || ''));
+            if (div !== undefined) b.division = div;
+        }
+        const own = d.byName.get(nameKey(selfName(app) || ''));
+        if (own !== undefined) snap.ownDivision = own;
     }
 
     /**

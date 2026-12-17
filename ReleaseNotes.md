@@ -1,3 +1,7 @@
+## Unreleased
+ + Show: Div 1, Div 2 and so on, one per division of the picked CYCA race, from its IRC
+   results. Read once per race and kept, so they survive a restart without a connection.
+
 ## 1.0.3 Relative performance halos on the Chart
  + Chart: a relative performance halo under each other boat, green when it is gaining on us
    and red when losing, larger and stronger up to 1 kn. As sailed, or on corrected time with

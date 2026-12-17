@@ -173,6 +173,63 @@ test('Link all links every clear suggestion and clears the badge; our own entry 
     await ctx.close();
 });
 
+test('Show lists the race divisions from the CYCA results, before None; a division shows only its boats', async () => {
+    assert.equal((await srv.app.put(PUT_PATHS.setCycaRace, {raceId: 194})).status, 200);
+    const {ctx, page, errors} = await open(TABLET);
+    // GC2026 IRC (fixture of the real results): divisions 0 to 3.
+    await page.locator('#showSel option[value="div:3"]').waitFor({state: 'attached'});
+    const opts = await page.$$eval('#showSel option', (os) => os.map((o) => [o.value, o.textContent]));
+    assert.deepEqual(opts.slice(-5), [
+        ['div:0', 'Div 0'],
+        ['div:1', 'Div 1'],
+        ['div:2', 'Div 2'],
+        ['div:3', 'Div 3'],
+        ['none', 'None']
+    ]);
+    await page.selectOption('#showSel', 'div:1');
+    await page.click('#tabbar button[data-tab="boats"]');
+    const shown = () =>
+        page.evaluate(() => {
+            const v = ND.view;
+            return {
+                others: v.visible.filter((b) => !b.isUs).map((b) => b.division),
+                us: v.visible.some((b) => b.isUs),
+                inDiv: v.all.filter((b) => !b.isUs && b.division === '1').length,
+                rows: document.querySelectorAll('#blist .brow:not(.us)').length
+            };
+        });
+    await page.waitForFunction(() => ND.view && ND.view.visible.some((b) => !b.isUs));
+    const a = await shown();
+    assert.ok(a.others.length > 3, `${a.others.length} shown`);
+    assert.ok(
+        a.others.every((d) => d === '1'),
+        a.others.join()
+    );
+    assert.equal(a.others.length, a.inDiv, 'every boat of the division');
+    assert.equal(a.us, true, 'we are always shown');
+    assert.equal(a.rows, a.others.length);
+    await shot(page, 'boats-show-division');
+    // Kept over a reload, and listed before the server answers.
+    await page.reload();
+    await page.locator('#conn', {hasText: 'live'}).waitFor();
+    assert.equal(await page.inputValue('#showSel'), 'div:1');
+    // A stored division the race does not have stays picked, marked, and shows no one else.
+    await page.evaluate(() => {
+        const p = JSON.parse(localStorage.getItem('nd_prefs'));
+        localStorage.setItem('nd_prefs', JSON.stringify({...p, show: 'div:9'}));
+    });
+    await page.reload();
+    await page.locator('#conn', {hasText: 'live'}).waitFor();
+    await page.locator('#showSel option[value="div:3"]').waitFor({state: 'attached'});
+    assert.equal(await page.inputValue('#showSel'), 'div:9');
+    assert.equal(await page.textContent('#showSel option[value="div:9"]'), 'Div 9 (not listed)');
+    await page.waitForFunction(() => ND.view && ND.view.visible.length === 1 && ND.view.visible[0].isUs);
+    await page.selectOption('#showSel', 'all');
+    assert.equal(await page.locator('#showSel option[value="div:9"]').count(), 0, 'gone once not picked');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
 // Last: it clears the history.
 test('with no instrument track, our own tracker fixes give us VMG, a next mark and a lead', async () => {
     assert.equal((await srv.app.put(PUT_PATHS.setCycaRace, {raceId: 194})).status, 200);

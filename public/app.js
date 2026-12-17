@@ -21,6 +21,7 @@ const ND = (() => {
     // Reads: the plugin's routes on the Signal K API mount, which ordinary (non-admin)
     // accounts can read when security is on. Writes: Signal K PUT handlers.
     const API = '/signalk/v1/api/nemesis';
+    const DIV = 'div:'; // Show value prefix: a division from the CYCA results
     const PUT_BASE = '/signalk/v1/api/vessels/self/navigation/racing/nemesis/';
     const LOGIN_URL = '/admin/#/login';
     // ?poll=<ms> overrides the interval (used by browser tests; floor of 200 ms).
@@ -79,7 +80,8 @@ const ND = (() => {
         delete prefs.mode;
     }
     // A stored Show value not offered (e.g. 'nemesi', the old misspelling) is ignored.
-    if (!['nemeses', 'sailing', 'all', 'inrange', 'none'].includes(prefs.show)) prefs.show = 'nemeses';
+    if (!['nemeses', 'sailing', 'all', 'inrange', 'none'].includes(prefs.show) && !String(prefs.show).startsWith(DIV))
+        prefs.show = 'nemeses';
     if (typeof prefs.ladder !== 'boolean') prefs.ladder = true;
     if (typeof prefs.courseLine !== 'boolean') prefs.courseLine = true;
     if (typeof prefs.cogLines !== 'boolean') prefs.cogLines = true;
@@ -249,6 +251,7 @@ const ND = (() => {
             M.snap = applyPending(snap);
             M.fetchedAt = Date.now();
             syncUpOptions();
+            syncShowOptions();
             await fetchTracks();
             lastOkAt = Date.now();
             failures = 0;
@@ -471,6 +474,7 @@ const ND = (() => {
                 nemesis: b.nemesis,
                 tcf: b.tcf || 1,
                 configured: !!b.configured,
+                division: b.division == null ? null : b.division,
                 shipType: b.shipType == null ? null : b.shipType,
                 color: DRAW.colorFor(b.id),
                 series,
@@ -483,6 +487,8 @@ const ND = (() => {
         }
         const visible = all.filter((b) => {
             if (b.isUs) return true; // our boat is always shown
+            // A division from the CYCA results (snapshot boats[].division).
+            if (prefs.show.startsWith(DIV)) return b.division === prefs.show.slice(DIV.length);
             switch (prefs.show) {
                 case 'all':
                     return true;
@@ -660,6 +666,33 @@ const ND = (() => {
         if (missing != null) add(missing, `\u2191 WPT ${missing} (not found)`);
         el.value = shownUp();
     }
+    /*
+     * Show: a Div <n> choice per division of the CYCA race (snapshot divisions, from its
+     * results), before None. A stored choice not listed (yet) is kept, marked.
+     */
+    let showOptsKey = null;
+    function syncShowOptions() {
+        const el = $('showSel');
+        const list = (M.snap && M.snap.divisions && M.snap.divisions.list) || [];
+        const picked = prefs.show.startsWith(DIV) ? prefs.show.slice(DIV.length) : null;
+        const missing = picked != null && !list.includes(picked) ? picked : null;
+        const key = JSON.stringify([list, missing]);
+        if (key === showOptsKey) return;
+        showOptsKey = key;
+        for (const o of [...el.querySelectorAll('option[data-div]')]) o.remove();
+        const none = el.querySelector('option[value="none"]');
+        const add = (d, label) => {
+            const o = document.createElement('option');
+            o.value = DIV + d;
+            o.textContent = label;
+            o.dataset.div = '1';
+            el.insertBefore(o, none);
+        };
+        for (const d of list) add(d, 'Div ' + d);
+        if (missing != null) add(missing, `Div ${missing} (not listed)`);
+        el.value = prefs.show;
+    }
+
     // What the Up box shows: TCF always works along the course, so there it says Course.
     const shownUp = () => (prefs.tab === 'tcf' ? 'course' : prefs.up);
 
@@ -1060,7 +1093,8 @@ const ND = (() => {
             if (UP_TABS.includes(prefs.tab)) prefs.upBy[prefs.tab] = prefs.up;
             savePrefs();
         });
-        bindSelect('showSel', 'show');
+        syncShowOptions(); // a stored division choice survives until the server answers
+        bindSelect('showSel', 'show', syncShowOptions); // a marked division not listed goes once left
         bindTime();
         for (const t of Object.values(tabs)) if (t.init) t.init();
         // Resync immediately when the tablet wakes or the tab becomes visible.
