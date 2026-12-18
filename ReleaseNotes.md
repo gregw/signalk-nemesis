@@ -1,6 +1,9 @@
 ## Unreleased
  + Show: Div 1, Div 2 and so on, one per division of the picked CYCA race, from its IRC
    results. Read once per race and kept, so they survive a restart without a connection.
+ + Fix: a wind reading stamped later than the rest (such as the server's last one from an
+   earlier replay run) no longer leaves our track without TWD until the clock reaches it,
+   so Upwind, Downwind and the Wind box work back through a replayed race.
 
 ## 1.0.3 Relative performance halos on the Chart
  + Chart: a relative performance halo under each other boat, green when it is gaining on us
