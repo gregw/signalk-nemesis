@@ -1,4 +1,4 @@
-## Unreleased
+## 1.0.4 Divisions in Show, wind through a replayed race
  + Show: Div 1, Div 2 and so on, one per division of the picked CYCA race, from its IRC
    results. Read once per race and kept, so they survive a restart without a connection.
  + Fix: a wind reading stamped later than the rest (such as the server's last one from an
