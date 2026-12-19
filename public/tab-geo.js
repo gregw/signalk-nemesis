@@ -1,5 +1,5 @@
 'use strict';
-/* global ND, DERIVE, DRAW, GEO */
+/* global ND, DERIVE, DRAW, GEO, RADAR */
 /*
  * Chart tab (id geo, named Geo until 2026-12-06): Web Mercator map rotated so Up is at the top, with the waypoint marker,
  * age-tapered tails over the period, and thin full tracks back to the race start (ours and
@@ -35,6 +35,8 @@
     let rotDeg = 0;
     let hits = [];
     let tileKey = '';
+    let radarKey = '';
+    let radarShown = false; // a radar image is on the chart (for the attribution)
     let lastView = null;
 
     const mercX = (lon) => lon / 360 + 0.5;
@@ -105,6 +107,63 @@
         }
         const Z = Math.max(2, Math.min(16, Math.round(zoom)));
         $('maptiles').innerHTML = layers.map((l) => tileImages(Math.min(Z, l.max), l.url)).join('');
+    }
+
+    /*
+     * Radar (View, Radar; Setup, Radar picks them): each picked radar's coverage edge and a
+     * mark at the radar, and its frame for the time shown, only near now (public/radar.js
+     * frameAt). Under the tracks, over the basemap. Rebuilt like the tiles, only when the
+     * view, the picks or a frame change.
+     */
+    function renderRadar(view) {
+        const g = $('mapradar');
+        const r = view.snap && view.snap.radar;
+        if (ND.radar) ND.radar.sync(view);
+        const d = ND.radar && ND.radar.data;
+        if (!ND.prefs.radar || !r || !r.sites.length || !d) {
+            if (radarKey) g.innerHTML = '';
+            radarKey = '';
+            radarShown = false;
+            return null;
+        }
+        const liveT = ND.liveNow();
+        const parts = [];
+        let newest = null;
+        for (const id of r.sites) {
+            const site = d.list.find((x) => x.id === id);
+            if (!site) continue;
+            const f = RADAR.frameAt(r.frames[id], view.now, liveT);
+            const img = f ? ND.radar.image(f.file, site, r.rangeKm) : null;
+            if (img && (newest == null || f.t > newest)) newest = f.t;
+            parts.push({site, cov: d.coverage[id] || [], img});
+        }
+        const key =
+            `${center.wx}|${center.wy}|${zoom}|${W}x${H}|${rotDeg.toFixed(3)}|${d.v}|` +
+            parts.map((p) => `${p.site.id}:${p.img ? p.img.url : '-'}`).join(',');
+        radarShown = newest != null;
+        if (key === radarKey) return newest;
+        radarKey = key;
+        let s = '';
+        for (const p of parts) {
+            if (!p.img) continue;
+            const [x0, y0] = projPx(mercX(p.img.b.west), mercY(p.img.b.north));
+            const [x1, y1] = projPx(mercX(p.img.b.east), mercY(p.img.b.south));
+            s += `<image class="radarimg" href="${p.img.url}" x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${(x1 - x0).toFixed(1)}" height="${(y1 - y0).toFixed(1)}" preserveAspectRatio="none" opacity="0.75"/>`;
+        }
+        for (const p of parts)
+            for (const ring of p.cov) {
+                const pts = ring.map(([lat, lon]) => projPx(mercX(lon), mercY(lat)));
+                if (pts.length < 3) continue;
+                s += `<path class="radarcov" d="M${pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join('L')}Z" fill="#2a6fdb" fill-opacity="0.04" stroke="#2a6fdb" stroke-opacity="0.55" stroke-width="1" stroke-dasharray="5 4"/>`;
+            }
+        for (const p of parts) {
+            const [x, y] = projPx(mercX(p.site.lon), mercY(p.site.lat));
+            s +=
+                `<g class="radarsite"><rect x="${(x - 3.5).toFixed(1)}" y="${(y - 3.5).toFixed(1)}" width="7" height="7" fill="#fff" stroke="#2a6fdb" stroke-width="1.5" transform="rotate(45, ${x.toFixed(1)}, ${y.toFixed(1)})"/>` +
+                `<text transform="rotate(${rotDeg.toFixed(3)}, ${x.toFixed(1)}, ${y.toFixed(1)})" x="${(x + 8).toFixed(1)}" y="${(y + 4).toFixed(1)}" font-family="${FONT}" font-size="10" fill="#2a6fdb" stroke="#fff" stroke-width="3" paint-order="stroke">${DRAW.esc(p.site.name)} radar</text></g>`;
+        }
+        g.innerHTML = s;
+        return newest;
     }
 
     function northIndicator(rot) {
@@ -461,6 +520,7 @@
         const cy = H / 2;
         $('maprot').setAttribute('transform', `rotate(${(-rotDeg).toFixed(3)}, ${cx.toFixed(1)}, ${cy.toFixed(1)})`);
         renderTiles();
+        const radarT = renderRadar(view);
         let s = '';
         const upright = (x, y) => `transform="rotate(${rotDeg.toFixed(3)}, ${x.toFixed(1)}, ${y.toFixed(1)})"`;
         const markAt = (m, strong) => {
@@ -583,15 +643,23 @@
         $('courseChk').checked = !!ND.prefs.courseLine;
         $('courseChk').disabled = !view.course;
         $('courseLbl').classList.toggle('off', !view.course);
+        const radarPicked = !!(view.snap.radar && view.snap.radar.sites.length);
+        $('radarChk').checked = !!ND.prefs.radar;
+        $('radarChk').disabled = !radarPicked;
+        $('radarLbl').classList.toggle('off', !radarPicked);
         let o = scaleBar() + northIndicator(rotDeg);
-        if (ATTR[ND.prefs.base])
-            o += `<text x="${W - 4}" y="${H - 5}" text-anchor="end" font-family="${FONT}" font-size="8" fill="#8090a0">${ATTR[ND.prefs.base]}</text>`;
+        const attr = [ATTR[ND.prefs.base], radarShown ? 'Radar &#169; Bureau of Meteorology' : null].filter(Boolean);
+        if (attr.length)
+            o += `<text x="${W - 4}" y="${H - 5}" text-anchor="end" font-family="${FONT}" font-size="8" fill="#8090a0">${attr.join(' &middot; ')}</text>`;
         $('mapoverlay').innerHTML = o;
         $('mapLine').innerHTML =
             `<b>Chart</b> &middot; ${DRAW.esc(view.upName)} up` +
             (view.up == null && view.frame !== 'north' ? ' (unknown: north up)' : '') +
             ` &middot; z${zoom.toFixed(1)}` +
-            (anyTracker ? ' &middot; ' + DRAW.TRACKER_KEY : '');
+            (anyTracker ? ' &middot; ' + DRAW.TRACKER_KEY : '') +
+            (radarT != null
+                ? ` &middot; radar ${new Date(radarT).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}`
+                : '');
     }
 
     /** Nearest drawn boat point to an svg position; current positions win over trail dots. */
@@ -784,12 +852,15 @@
             ['vecTcfChk', 'vecTcf'],
             ['cogChk', 'cogLines'],
             ['namesChk', 'names'],
-            ['relPerfChk', 'relPerf']
+            ['relPerfChk', 'relPerf'],
+            ['radarChk', 'radar']
         ])
             $(id).addEventListener('change', (e) => {
                 ND.setPrefs({[key]: e.target.checked});
                 redraw();
             });
+        // A review page has no radar (never exported: lib/radar.js).
+        if (ND.REVIEW) $('radarLbl').classList.add('hidden');
         $('fitBtn').addEventListener('click', () => {
             if (lastView && fitTo(lastView)) {
                 follow = true;

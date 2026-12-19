@@ -96,7 +96,9 @@
             <button data-tab="boats">Boats</button>
             <button data-tab="vectors">Vectors</button>
             <button data-tab="tcf" title="Race: handicap standings (TCF), sailed and to finish">Race</button>
-            <button data-tab="setup" class="gear" aria-label="Setup" title="Setup: course, CYCA, data">&#9881;</button>
+            <button data-tab="setup" class="gear" aria-label="Setup" title="Setup: course, CYCA, radar, data">
+                &#9881;
+            </button>
         </nav>
 
         <main class="stage">
@@ -155,6 +157,11 @@
                                 <label id="windLbl" title="wind ladder (needs our true wind)"
                                     ><input type="checkbox" id="windChk" />Wind</label
                                 >
+                                <label
+                                    id="radarLbl"
+                                    title="the radars picked on Setup, Radar: each one's coverage, and its latest image while the time shown is within 15 minutes of now (Bureau of Meteorology)"
+                                    ><input type="checkbox" id="radarChk" />Radar</label
+                                >
                                 <label id="namesLbl" title="each boat's name beside it"
                                     ><input type="checkbox" id="namesChk" />Names</label
                                 >
@@ -189,6 +196,7 @@
                         <g clip-path="url(#mapclip)">
                             <g id="maprot">
                                 <g id="maptiles"></g>
+                                <g id="mapradar"></g>
                                 <g id="mapcontent"></g>
                             </g>
                             <g id="maprings"></g>
@@ -201,6 +209,7 @@
                 <nav class="subbar" id="subbar">
                     <button data-tab="course">Course</button>
                     <button data-tab="cyca">CYCA</button>
+                    <button data-tab="radar">Radar</button>
                     <button data-tab="data">Data</button>
                     <button data-tab="about">About</button>
                 </nav>
@@ -275,6 +284,30 @@
                 </div>
                 <div class="blist" id="cycalist"></div>
             </section>
+            <section class="tabpane hidden" id="pane-radar">
+                <div class="plothead">
+                    <div class="mode"><b>Radar</b></div>
+                </div>
+                <p class="about-note radarnote">
+                    Weather radar from the Bureau of Meteorology (Australia) for the Chart (View, Radar). The boat's
+                    server fetches the latest image of each radar ticked here, about every 5 minutes, from the Bureau's
+                    anonymous FTP service, when it has internet. Images &#169; Commonwealth of Australia, Bureau of
+                    Meteorology: for your own use on board; its terms do not allow passing them on.
+                </p>
+                <div class="startbar">
+                    <span class="ctl-label">Range</span>
+                    <select id="radarRange" class="racesel" aria-label="radar range"></select>
+                    <button
+                        class="mapbtn"
+                        id="radarRefresh"
+                        title="read the list of radars from the Bureau again (needs internet)"
+                    >
+                        Refresh list
+                    </button>
+                </div>
+                <div class="coursebar" id="radarStatus"></div>
+                <div class="blist" id="radarList"></div>
+            </section>
             <section class="tabpane hidden" id="pane-data">
                 <div class="plothead">
                     <div class="mode"><b>Data</b></div>
@@ -348,6 +381,7 @@
 
         <script src="units.js"></script>
         <script src="geo.js"></script>
+        <script src="radar.js"></script>
         <script src="derive.js"></script>
         <script src="draw.js"></script>
         <script src="static-source.js"></script>
@@ -358,6 +392,7 @@
         <script src="tab-geo.js"></script>
         <script src="tab-course.js"></script>
         <script src="tab-cyca.js"></script>
+        <script src="tab-radar.js"></script>
         <script src="tab-setup.js"></script>
     </body>
 </html>

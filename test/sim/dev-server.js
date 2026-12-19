@@ -106,7 +106,7 @@ function readBody(req, res, cb) {
 }
 
 function send(res, status, body, headers = {}) {
-    const json = typeof body !== 'string';
+    const json = typeof body !== 'string' && !Buffer.isBuffer(body);
     res.writeHead(status, {'content-type': json ? 'application/json' : 'text/plain', ...headers});
     res.end(json ? JSON.stringify(body) : body);
 }

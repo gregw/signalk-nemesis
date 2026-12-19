@@ -69,11 +69,12 @@ const ND = (() => {
             cogLines: false, // Chart: each boat's SOG/COG line ahead (View, COG indicator)
             names: false, // Chart: boat names beside the hulls (View, Names)
             relPerf: true, // Chart: a halo per boat, green gaining on us on corrected time, red losing (View)
+            radar: true, // Chart: the radars picked on Setup, Radar, and their images near now (View, Radar)
             chartLimits: true // Boats and Race: cap strip chart ranges (DRAW.LEAD_NM_PER_H, DRAW.SPEED_SPAN_KN)
         },
         REVIEW ? window.ND_STATIC_SOURCE.data.prefs || {} : loadPrefs()
     );
-    if (REVIEW && ['course', 'cyca', 'data', 'about'].includes(prefs.tab)) prefs.tab = 'boats';
+    if (REVIEW && ['course', 'cyca', 'radar', 'data', 'about'].includes(prefs.tab)) prefs.tab = 'boats';
     // The Mode menu went (2026-12-06): Relative carries over as the Boats VMG column's delta.
     if (prefs.mode !== undefined) {
         if (prefs.mode === 'rel') prefs.boatsDelta = true;
@@ -87,6 +88,7 @@ const ND = (() => {
     if (typeof prefs.cogLines !== 'boolean') prefs.cogLines = true;
     if (typeof prefs.names !== 'boolean') prefs.names = false;
     if (typeof prefs.velWind !== 'boolean') prefs.velWind = true;
+    if (typeof prefs.radar !== 'boolean') prefs.radar = true;
     delete prefs.vecTails; // the Vectors Tails box went (2026-12-07)
     // Up 'course' used to mean our COG (now 'cog'); 'course' is now the course of marks.
     if (!prefs.upV) {
@@ -905,7 +907,7 @@ const ND = (() => {
 
     /* ---------- controls ---------- */
     // The gear tab is Setup: its sub-tabs share one bar, moved into whichever is shown.
-    const SETUP = ['course', 'cyca', 'data', 'about'];
+    const SETUP = ['course', 'cyca', 'radar', 'data', 'about'];
     const TABS = ['boats', 'tcf', 'vectors', 'geo', ...SETUP];
     function setTab(t) {
         if (t === 'setup') t = SETUP.includes(prefs.setupTab) ? prefs.setupTab : 'course';

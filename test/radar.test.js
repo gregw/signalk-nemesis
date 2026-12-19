@@ -1,0 +1,179 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {Radar, productOf, parseFrame, validSettings} = require('../lib/radar');
+const {ftpSim} = require('./sim/ftp-sim');
+const {siteFiles, addFrame, RADAR} = require('./sim/bom-sim');
+const {tmpdir} = require('./sim/tmpdir');
+
+const T0 = Date.UTC(2026, 11, 19, 9, 21);
+const MIN = 60e3;
+const SITES = [
+    {id: 71, name: 'Sydney', lat: -33.7008, lon: 151.2097},
+    {id: 3, name: 'Wollongong', lat: -34.2625, lon: 150.8752}
+];
+
+async function setup(t, opts = {}) {
+    const files = siteFiles(SITES);
+    const srv = await ftpSim({files});
+    const dataDir = opts.dataDir || tmpdir();
+    let now = opts.now || T0 + 3 * MIN;
+    const errors = [];
+    const mk = () =>
+        new Radar({dataDir, host: '127.0.0.1', port: srv.port, clock: () => now, onError: (e) => errors.push(e)});
+    const radar = mk();
+    t.after(async () => {
+        radar.stop();
+        await srv.close();
+    });
+    return {srv, files, dataDir, radar, mk, errors, setNow: (v) => (now = v)};
+}
+
+test('product codes and frame names', () => {
+    assert.equal(productOf(71, 128), 'IDR713');
+    assert.equal(productOf(2, 512), 'IDR021');
+    assert.equal(productOf(106, 64), 'IDR1064');
+    assert.deepEqual(parseFrame('IDR713.T.202612190921.png'), {product: 'IDR713', t: T0});
+    assert.deepEqual(parseFrame('IDR1063.T.202612190921.png'), {product: 'IDR1063', t: T0});
+    for (const bad of ['IDR713.gif', 'IDR713.T.2026121909.png', '../IDR713.T.202612190921.png', 'x'])
+        assert.equal(parseFrame(bad), null, bad);
+});
+
+test('settings: up to 8 radar ids and a range of 64, 128, 256 or 512 km', () => {
+    assert.deepEqual(validSettings({sites: [71, 3, 71]}), {sites: [71, 3], rangeKm: 128});
+    assert.deepEqual(validSettings({sites: [], rangeKm: 256}), {sites: [], rangeKm: 256});
+    for (const bad of [null, {}, {sites: [1.5]}, {sites: ['71']}, {sites: [0]}, {sites: [71], rangeKm: 100}])
+        assert.equal(validSettings(bad), null, JSON.stringify(bad));
+    assert.equal(validSettings({sites: [1, 2, 3, 4, 5, 6, 7, 8, 9]}), null, 'nine');
+});
+
+test('nothing is fetched until a radar is picked', async (t) => {
+    const {radar, srv} = await setup(t);
+    radar.start();
+    await new Promise((r) => setTimeout(r, 50));
+    assert.deepEqual(srv.log, []);
+    assert.equal(radar.status.state, 'idle');
+    assert.equal(radar.timer, null);
+});
+
+test('a picked radar: its newest frame is fetched once, kept on disk, and summarised', async (t) => {
+    const {radar, files, dataDir, setNow} = await setup(t);
+    addFrame(files, 71, 128, T0 - 5 * MIN);
+    const newest = addFrame(files, 71, 128, T0);
+    addFrame(files, 71, 256, T0 + MIN); // another range: not wanted
+    radar.start();
+    assert.deepEqual(await radar.set({sites: [71], rangeKm: 128}), {ok: true});
+    await radar.poll();
+    assert.equal(radar.status.state, 'ok');
+    assert.ok(fs.existsSync(path.join(dataDir, 'radar', newest)));
+    assert.deepEqual(radar.summary().frames, {71: [{t: T0, file: newest}]});
+    assert.equal(radar.framePath(newest), path.join(dataDir, 'radar', newest));
+    assert.equal(radar.framePath('IDR713.T.202001010000.png'), null, 'not held');
+    assert.equal(radar.framePath('../radar.json'), null);
+    // Next frame due about 5 minutes after the newest, plus a minute's slack.
+    assert.equal(radar.nextDelay(), T0 + 6 * MIN - (T0 + 3 * MIN));
+    // Polled again with nothing new: listed, not fetched again.
+    const before = radar.summary().frames[71].length;
+    await radar.poll();
+    assert.equal(radar.summary().frames[71].length, before);
+    // A new frame arrives.
+    setNow(T0 + 8 * MIN);
+    const next = addFrame(files, 71, 128, T0 + 5 * MIN);
+    await radar.poll();
+    assert.deepEqual(
+        radar.summary().frames[71].map((f) => f.file),
+        [newest, next]
+    );
+});
+
+test('a frame over an hour older than the newest is dropped, from disk too', async (t) => {
+    const {radar, files, dataDir, setNow} = await setup(t);
+    radar.start();
+    await radar.set({sites: [71]});
+    const old = addFrame(files, 71, 128, T0);
+    await radar.poll();
+    setNow(T0 + 66 * MIN);
+    files.delete(`${RADAR}/${old}`);
+    const fresh = addFrame(files, 71, 128, T0 + 65 * MIN);
+    await radar.poll();
+    assert.deepEqual(
+        radar.summary().frames[71].map((f) => f.file),
+        [fresh]
+    );
+    await new Promise((r) => setTimeout(r, 50));
+    assert.ok(!fs.existsSync(path.join(dataDir, 'radar', old)));
+});
+
+test('a radar whose newest frame is over an hour old is not fetched, and is reported missing when it has none', async (t) => {
+    const {radar, files, setNow} = await setup(t);
+    radar.start();
+    addFrame(files, 71, 128, T0);
+    setNow(T0 + 2 * 3600e3);
+    await radar.set({sites: [71, 3]});
+    await radar.poll();
+    assert.deepEqual(radar.summary().frames, {});
+    assert.deepEqual(radar.toJSON().missing, [3]);
+});
+
+test('unpicking a radar or changing the range drops its frames; picks and frames survive a restart', async (t) => {
+    const {radar, files, dataDir, mk} = await setup(t);
+    radar.start();
+    await radar.set({sites: [71, 3]});
+    const a = addFrame(files, 71, 128, T0);
+    const b = addFrame(files, 3, 128, T0);
+    await radar.poll();
+    assert.deepEqual(Object.keys(radar.summary().frames).sort(), ['3', '71']);
+    radar.stop();
+    // Restart: the picks from radar.json, the frames from the radar folder.
+    const again = mk();
+    t.after(() => again.stop());
+    again.start();
+    assert.deepEqual(again.settings, {sites: [71, 3], rangeKm: 128});
+    assert.deepEqual(again.summary().frames, {71: [{t: T0, file: a}], 3: [{t: T0, file: b}]});
+    await again.set({sites: [3], rangeKm: 128});
+    assert.deepEqual(Object.keys(again.summary().frames), ['3']);
+    await again.set({sites: [3], rangeKm: 256});
+    assert.deepEqual(again.summary().frames, {});
+    await new Promise((r) => setTimeout(r, 50));
+    assert.deepEqual(fs.readdirSync(path.join(dataDir, 'radar')), []);
+});
+
+test('the site list is read from the service, kept, and listed without coverage but for the picks', async (t) => {
+    const {radar, mk} = await setup(t);
+    radar.start();
+    assert.equal(radar.toJSON().list.length, 0);
+    assert.deepEqual(await radar.refreshSites(), {ok: true});
+    await radar.set({sites: [71]});
+    const j = radar.toJSON();
+    assert.deepEqual(
+        j.list.map((s) => [s.id, s.name]),
+        [
+            [3, 'Wollongong'],
+            [71, 'Sydney']
+        ]
+    );
+    assert.equal(j.list[0].coverage, undefined);
+    assert.deepEqual(Object.keys(j.coverage), ['71']);
+    assert.ok(j.coverage[71][0].length > 100);
+    const again = mk();
+    t.after(() => again.stop());
+    assert.equal(again.toJSON().list.length, 2, 'kept on disk');
+});
+
+test('the service down: an error, retried later and later; the site list error is kept', async (t) => {
+    const {radar, srv} = await setup(t);
+    await srv.close();
+    radar.start();
+    await radar.set({sites: [71]});
+    await radar.poll();
+    assert.equal(radar.status.state, 'error');
+    assert.ok(radar.status.error);
+    assert.equal(radar.nextDelay(), 60e3);
+    await radar.poll();
+    assert.equal(radar.nextDelay(), 120e3, 'backs off');
+    const r = await radar.refreshSites();
+    assert.equal(r.ok, false);
+    assert.equal(radar.toJSON().sitesError, r.error);
+});

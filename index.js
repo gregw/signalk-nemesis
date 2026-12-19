@@ -20,6 +20,7 @@
  * (signalk-server src/interfaces/webapps.js).
  */
 
+const fs = require('node:fs');
 const path = require('node:path');
 const {TrackStore} = require('./lib/track-store');
 const {OwnState} = require('./lib/own-state');
@@ -36,6 +37,7 @@ const {fetchFinishTimes} = require('./lib/cyca-finish-times');
 const OFFICIAL_FINISH_MS = 5 * 60e3;
 const {AutoTcfs} = require('./lib/cyca-auto-tcf');
 const {CycaDivisions, fetchDivisions} = require('./lib/cyca-divisions');
+const {Radar} = require('./lib/radar');
 const exporter = require('./lib/export');
 const exportSources = require('./lib/export-sources');
 const VERSION = require('./package.json').version;
@@ -70,7 +72,8 @@ const PUT_PATHS = {
     clearHistory: 'navigation.racing.nemesis.clearHistory',
     clearTcfs: 'navigation.racing.nemesis.clearTcfs',
     unlinkAllCyca: 'navigation.racing.nemesis.unlinkAllCyca',
-    loadCycaRace: 'navigation.racing.nemesis.loadCycaRace'
+    loadCycaRace: 'navigation.racing.nemesis.loadCycaRace',
+    setRadar: 'navigation.racing.nemesis.setRadar'
 };
 const MAX_PERIOD_MS = 24 * 3600e3;
 // Our own CYCA fixes fill our track only where no instrument sample is this near.
@@ -202,7 +205,8 @@ const schema = {
 
 /**
  * @param {object} app Signal K server app
- * @param {object} [deps] test seams: {fetch} for the CYCA feed
+ * @param {object} [deps] test seams: {fetch} for the CYCA feed, {radar: {host, port}} for the
+ *   Bureau of Meteorology's FTP service
  */
 module.exports = function (app, deps = {}) {
     const fetchImpl = deps.fetch || globalThis.fetch;
@@ -410,6 +414,15 @@ module.exports = function (app, deps = {}) {
             },
             onError: (e) => app.error(`Divisions from CYCA: ${e.message}`)
         });
+        // Weather radar images for the Chart (lib/radar.js): nothing is fetched until a radar
+        // is picked on Setup, Radar. Its clock is the wall clock: the frames carry real times.
+        state.radar = new Radar({
+            dataDir: app.getDataDirPath(),
+            host: deps.radar && deps.radar.host,
+            port: deps.radar && deps.radar.port,
+            onError: (e) => app.error(`Radar: ${e.message}`)
+        });
+        state.radar.start();
         recorded.scan().then(() => {
             if (state && state.cyca === cyca) {
                 cyca.setRace(cycaState.raceId);
@@ -488,6 +501,7 @@ module.exports = function (app, deps = {}) {
             state.cyca,
             state.autoTcfs,
             state.divisions,
+            state.radar,
             state.journal
         ]) {
             try {
@@ -605,6 +619,11 @@ module.exports = function (app, deps = {}) {
                 if (value !== true) return complete(400, 'value must be true');
                 return state.userState.clearTcfs().then(() => complete(200, 'OK'));
             })
+        );
+        // value {sites: [radar id], rangeKm: 64|128|256|512}: the radars whose images are
+        // fetched for the Chart (Setup, Radar; lib/radar.js). {sites: []} stops fetching.
+        app.registerPutHandler('vessels.self', PUT_PATHS.setRadar, (ctx, path, value) =>
+            command(() => state.radar.set(value).then((r) => (r.ok ? complete(200, 'OK') : complete(400, r.error))))
         );
         // value true: remove every CYCA link (they are kept across races, by CYCA name).
         // value true: read every CYCA boat's whole track from the start (Setup, CYCA, Load the
@@ -724,7 +743,38 @@ module.exports = function (app, deps = {}) {
         router.get(prefix + '/snapshot', (req, res) => {
             const s = running(res);
             if (!s) return;
-            res.json(snapshotOf(s, s.clock(), viewOf(s)));
+            const snap = snapshotOf(s, s.clock(), viewOf(s));
+            // Here, not in snapshotOf: radar images never go into an exported review page.
+            snap.radar = s.radar.summary();
+            res.json(snap);
+        });
+
+        // Setup, Radar and the Chart: the site list, the picks with their coverage, and the
+        // fetching state (lib/radar.js). The site list is read from the Bureau the first time
+        // it is asked for, and again with ?refresh=1; ?wait=1 answers once that read is done.
+        router.get(prefix + '/radar', (req, res) => {
+            const s = running(res);
+            if (!s) return;
+            const r = s.radar;
+            const read = req.query.refresh || (!r.sites.length && !r.sitesTried) ? r.refreshSites() : null;
+            if (read && req.query.wait) read.then(() => res.json(r.toJSON()));
+            else res.json(r.toJSON());
+        });
+
+        // A held radar frame by name (?f=IDR713.T.202612190921.png). Names carry their time, so
+        // one never changes: cached by the browser.
+        router.get(prefix + '/radar/img', (req, res) => {
+            const s = running(res);
+            if (!s) return;
+            const file = s.radar.framePath(req.query.f);
+            if (!file) return res.status(404).json({error: 'no such radar frame'});
+            fs.readFile(file, (err, buf) => {
+                if (err) return res.status(404).json({error: 'no such radar frame'});
+                res.status(200);
+                res.setHeader('Content-Type', 'image/png');
+                res.setHeader('Cache-Control', 'private, max-age=86400, immutable');
+                res.end(buf);
+            });
         });
 
         // The review page: one HTML file with the webapp and the data from the race start to

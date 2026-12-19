@@ -1275,3 +1275,36 @@ svg .hi {
     height: 18px;
     margin: 0;
 }
+
+/* Setup, Radar: one row per radar, a tick box to fetch its images. */
+.radarnote {
+    margin: 2px 4px 8px;
+    max-width: 60em;
+}
+.rrow {
+    display: flex;
+    align-items: center;
+    gap: 4px 8px;
+    flex-wrap: wrap;
+    padding: 7px 4px;
+    border-bottom: 1px solid var(--line);
+    font-family: var(--mono);
+    font-size: 13px;
+    cursor: pointer;
+}
+.rrow input {
+    width: 18px;
+    height: 18px;
+    margin: 0 4px 0 0;
+}
+.rrow.on {
+    background: #eef4ff;
+}
+.rrow.off {
+    color: var(--steel);
+    cursor: default;
+}
+.rrow .note {
+    color: var(--steel);
+    font-size: 11px;
+}

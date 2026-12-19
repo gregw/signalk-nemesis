@@ -1455,7 +1455,7 @@ test('Limit strip chart ranges: lead and Net at most 5 nm per hour of period, sp
     await ctx.close();
 });
 
-test('Chart: basemap selector; View popup with Course, Wind, Names, COG indicator, Relative performance and TCF', async () => {
+test('Chart: basemap selector; View popup with Course, Wind, Radar, Names, COG indicator, Relative performance and TCF', async () => {
     const {ctx, page, errors} = await open(PHONE);
     await tab(page, 'geo');
     // One line of header on a phone, the basemap a selector.
@@ -1472,13 +1472,15 @@ test('Chart: basemap selector; View popup with Course, Wind, Names, COG indicato
     assert.ok(await page.locator('#viewpop').isHidden(), 'closed until View');
     await openView(page);
     const labels = (await page.locator('#viewpop label').allTextContents()).map((x) => x.trim());
-    assert.deepEqual(labels, ['Course', 'Wind', 'Names', 'COG indicator', 'Relative performance', 'TCF']);
+    assert.deepEqual(labels, ['Course', 'Wind', 'Radar', 'Names', 'COG indicator', 'Relative performance', 'TCF']);
     const pop = await page.locator('#viewpop').boundingBox();
     assert.ok(pop.x >= 0 && pop.x + pop.width <= head.vw, `popup inside the screen ${JSON.stringify(pop)}`);
     assert.equal(await page.isChecked('#cogChk'), false, 'COG indicator off by default');
     assert.equal(await page.isChecked('#relPerfChk'), true, 'Relative performance on by default');
     assert.equal(await page.isChecked('#vecTcfChk'), true, 'TCF on by default');
     assert.equal(await page.isChecked('#namesChk'), false, 'Names off by default');
+    assert.equal(await page.isChecked('#radarChk'), true, 'Radar on by default');
+    assert.equal(await page.isDisabled('#radarChk'), true, 'but greyed out with no radar picked');
     await shot(page, 'phone-geo-view');
 
     const lines = () => page.locator('#mapcontent line.vec').count();

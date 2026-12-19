@@ -118,7 +118,11 @@ function fakeApp({dataDir, selfId = 'urn:mrn:imo:mmsi:503999999', selfPaths = {}
                     },
                     end(c) {
                         if (c) chunks.push(c);
-                        resolve({status: this.statusCode, body: chunks.join(''), headers: this.headers});
+                        // Bytes stay bytes (a radar frame); text is joined.
+                        const body = chunks.some((x) => Buffer.isBuffer(x))
+                            ? Buffer.concat(chunks.map((x) => Buffer.from(x)))
+                            : chunks.join('');
+                        resolve({status: this.statusCode, body, headers: this.headers});
                     }
                 };
                 Promise.resolve(r.handler({params: r.params, query, body}, res)).catch((e) =>
