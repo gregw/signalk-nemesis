@@ -486,6 +486,15 @@ select:disabled {
     align-items: center;
     margin-left: auto;
 }
+/* A phone: the Chart's five controls (range, picture, basemap, View, Fit) on one line. */
+@media (max-width: 400px) {
+    .plothead .hbtns {
+        gap: 4px;
+    }
+    .plothead .mapsel {
+        padding: 3px 1px;
+    }
+}
 .seg {
     display: inline-flex;
     border: 1px solid var(--panel-line);
@@ -528,6 +537,7 @@ select:disabled {
     background: #fff;
     color: var(--steel);
 }
+
 .viewwrap {
     position: relative;
 }

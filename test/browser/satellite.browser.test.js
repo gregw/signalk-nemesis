@@ -118,9 +118,9 @@ test('View, Satellite: fetched only while shown; the tile placed by Mercator; th
     assert.equal(await page.inputValue('#satSel'), 'IDE00431');
     assert.deepEqual(await page.$$eval('#satSel option', (os) => os.map((o) => [o.textContent, o.disabled])), [
         ['Infrared', false],
-        ['Enhanced infrared', false],
+        ['Enhanced', false],
         ['Visible', false],
-        ['True colour', false]
+        ['Colour', false]
     ]);
     // The newest, fetched now (the held one, up to 45 minutes old, may show first).
     await page.locator('#mapLine', {hasText: 'satellite ' + hhmm(liveT)}).waitFor();
@@ -252,6 +252,72 @@ test('View, Satellite: fetched only while shown; the tile placed by Mercator; th
     await shot(page, 'tablet-chart-satellite-dark');
     await page.selectOption('#baseSel', 'white');
     assert.equal(await page.getAttribute('#mapbg', 'fill'), '#ffffff');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
+test('phone: the Chart header row with the satellite selector fits, no page scroll sideways', async () => {
+    const ctx = await browser.newContext({
+        viewport: {width: 360, height: 740},
+        hasTouch: true,
+        isMobile: true,
+        deviceScaleFactor: 2
+    });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.addInitScript(() =>
+        localStorage.setItem('nd_prefs', JSON.stringify({tab: 'geo', satellite: true, satProduct: 'IDE00433'}))
+    );
+    await page.goto(srv.url + '?poll=' + POLL);
+    await page.locator('#conn', {hasText: 'live'}).waitFor();
+    await page.locator('#satSel').waitFor({state: 'visible'});
+    // With a radar picked the range selector is there too (this server has none: shown
+    // here as tab-geo.js fills it).
+    await page.evaluate(() => {
+        const r = document.getElementById('radarRangeSel');
+        r.innerHTML = [64, 128, 256, 512].map((k) => `<option value="${k}">${k} km</option>`).join('');
+        r.value = '512';
+        r.classList.remove('hidden');
+    });
+    const m = await page.evaluate(() => {
+        const row = document.querySelector('#pane-geo .hbtns');
+        const head = document.querySelector('#pane-geo .plothead');
+        const sel = document.getElementById('satSel');
+        return {
+            vw: innerWidth,
+            sw: document.scrollingElement.scrollWidth,
+            sel: sel.getBoundingClientRect().width,
+            rowRight: row.getBoundingClientRect().right,
+            headRight: head.getBoundingClientRect().right,
+            rowLeft: row.getBoundingClientRect().left,
+            headLeft: head.getBoundingClientRect().left,
+            // The spread of the controls' tops: a wrapped row puts one a whole line lower.
+            spread: (() => {
+                const tops = [...row.children].filter((c) => c.offsetParent).map((c) => c.getBoundingClientRect().top);
+                return Math.max(...tops) - Math.min(...tops);
+            })(),
+            font: parseFloat(getComputedStyle(sel).fontSize),
+            // The label shown is not cut: the select is at least as wide as its text.
+            fits: (() => {
+                const st = getComputedStyle(sel);
+                const span = document.createElement('span');
+                span.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;font:${st.font}`;
+                span.textContent = sel.selectedOptions[0].textContent;
+                document.body.appendChild(span);
+                const w = span.getBoundingClientRect().width;
+                span.remove();
+                return w + parseFloat(st.paddingLeft) + 12 <= sel.clientWidth; // 12: the arrow
+            })()
+        };
+    });
+    assert.ok(m.sw <= m.vw, `no horizontal page scroll (${m.sw} > ${m.vw})`);
+    assert.ok(m.rowRight <= m.headRight + 0.5, `the buttons stay in the header (${JSON.stringify(m)})`);
+    assert.ok(m.rowLeft >= m.headLeft - 0.5, `the buttons stay in the header (${JSON.stringify(m)})`);
+    assert.ok(m.spread < 8, `the five on one line (${JSON.stringify(m)})`);
+    assert.ok(m.sel <= 11 * m.font, `the selector is narrow (${m.sel} px)`);
+    assert.ok(m.fits, `'Enhanced' is not cut (${JSON.stringify(m)})`);
+    await shot(page, 'phone-chart-satellite');
     assert.deepEqual(errors, []);
     await ctx.close();
 });

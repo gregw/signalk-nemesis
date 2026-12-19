@@ -72,6 +72,6 @@ test('satellite: tiles only for a view shown, in the snapshot and served, not ex
     assert.ok(j.newest.IDE00431);
     assert.deepEqual(
         j.products.map((p) => p.name),
-        ['Infrared', 'Enhanced infrared', 'Visible', 'True colour']
+        ['Infrared', 'Enhanced', 'Visible', 'Colour']
     );
 });
