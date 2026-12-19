@@ -4,7 +4,8 @@
  * the Bureau's FTP service (test/sim/ftp-sim.js, bom-sim.js; made-up sites near our boat):
  * Setup, Weather lists the radars nearest first and ticks one; the Chart draws its coverage,
  * a mark at the radar and its frame, the frame's centre on the mark; View, Radar hides it
- * all; looking 30 minutes back keeps the coverage but drops the frame; the phone layout fits.
+ * all; looking 30 minutes back shows a frame held from then, never fetching; 50 back, none
+ * but the coverage; the phone layout fits.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -12,7 +13,8 @@ const path = require('node:path');
 const {chromium} = require('playwright');
 const {startDevServer} = require('../sim/dev-server');
 const {ftpSim} = require('../sim/ftp-sim');
-const {siteFiles, addFrame} = require('../sim/bom-sim');
+const fs = require('node:fs');
+const {siteFiles, addFrame, png, frameName} = require('../sim/bom-sim');
 const {tmpdir} = require('../sim/tmpdir');
 const geo = require('../../lib/geo');
 
@@ -39,9 +41,17 @@ test.before(async () => {
     // A blue block on the radar's own pixel, 8 x 8 round (256, 256).
     addFrame(files, near.id, 128, Date.now() - 2 * 60e3, [{x: 252, y: 252, size: 8, rgba: [0, 60, 255, 255]}]);
     ftp = await ftpSim({files});
+    // A frame held from 33 minutes ago (fetched then, kept for the history), red: the FTP
+    // service no longer has it.
+    const dataDir = tmpdir();
+    fs.mkdirSync(path.join(dataDir, 'radar'), {recursive: true});
+    fs.writeFileSync(
+        path.join(dataDir, 'radar', frameName(near.id, 128, Date.now() - 33 * 60e3)),
+        png([{x: 252, y: 252, size: 8, rgba: [255, 0, 0, 255]}])
+    );
     srv = await startDevServer({
         hoursIn: 24,
-        replayOpts: {dataDir: tmpdir(), radar: {host: '127.0.0.1', port: ftp.port}}
+        replayOpts: {dataDir, radar: {host: '127.0.0.1', port: ftp.port}}
     });
 });
 test.after(async () => {
@@ -139,16 +149,44 @@ test('Setup, Weather: the list nearest first; tick a radar; the Chart shows it n
     assert.ok(off <= Math.max(3, at.px), `block on the mark: ${JSON.stringify(at)}`);
     await shot(page, 'tablet-chart-radar');
 
-    // 30 minutes back: the coverage stays, the frame goes.
+    // 30 minutes back: the frame held from then (red), from the server's store; none fetched.
     assert.ok(asks > 0, 'the Chart asks for images');
+    const liveHref = await page.getAttribute('#mapradar image.radarimg', 'href');
+    let ats = 0;
+    page.on('request', (r) => {
+        if (/\/snapshot\?(.*&)?at=\d+/.test(r.url())) ats++;
+    });
+    const retrs = ftp.log.filter((l) => l.startsWith('RETR')).length;
     for (let i = 0; i < 3; i++) await page.click('#timeBack');
-    await page.locator('#mapradar image.radarimg').waitFor({state: 'detached'});
+    await page.waitForFunction((h) => {
+        const im = document.querySelector('#mapradar image.radarimg');
+        return im && im.getAttribute('href') !== h;
+    }, liveHref);
+    const red = await page.evaluate(async () => {
+        const im = document.querySelector('#mapradar image.radarimg');
+        const bmp = await createImageBitmap(await (await fetch(im.getAttribute('href'))).blob());
+        const c = new OffscreenCanvas(bmp.width, bmp.height);
+        const g = c.getContext('2d');
+        g.drawImage(bmp, 0, 0);
+        const d = g.getImageData(0, 0, bmp.width, bmp.height).data;
+        let n = 0;
+        for (let o = 0; o < d.length; o += 4) if (d[o + 3] > 128 && d[o] > 200 && d[o + 2] < 50) n++;
+        return n;
+    });
+    assert.ok(red > 20, `the frame from then (${red} red px)`);
+    assert.match(await page.textContent('#mapLine'), /radar \d\d:\d\d/);
+    assert.ok(ats > 0, 'the poll says the time shown');
     await page.waitForTimeout(2 * POLL);
     const before = asks;
     await page.waitForTimeout(4 * POLL);
     assert.equal(asks, before, 'looking 30 minutes back: no images wanted');
+    assert.equal(ftp.log.filter((l) => l.startsWith('RETR')).length, retrs, 'none fetched for the past');
+    // 50 minutes back: nothing held from then, none shown; the coverage stays.
+    for (let i = 0; i < 2; i++) await page.click('#timeBack');
+    await page.locator('#mapradar image.radarimg').waitFor({state: 'detached'});
     assert.equal(await page.locator('#mapradar path.radarcov').count(), 1);
     assert.doesNotMatch(await page.textContent('#mapLine'), /radar/);
+    for (let i = 0; i < 2; i++) await page.click('#timeFwd');
     for (let i = 0; i < 4; i++) if (!(await page.isDisabled('#timeFwd'))) await page.click('#timeFwd');
     await page.locator('#mapradar image.radarimg').waitFor({state: 'attached'});
 

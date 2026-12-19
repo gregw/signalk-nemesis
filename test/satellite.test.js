@@ -13,14 +13,21 @@ const MIN = 60e3;
 // Off Sydney, 1.5 by 2.5 degrees at 0.002 degrees a screen pixel.
 const VIEW = {west: 150.5, south: -36, east: 152, north: -33.5, degPerPx: 0.002};
 
-async function setup(t) {
+async function setup(t, {keepMs} = {}) {
     const files = new Map();
     const retrs = [];
     const srv = await ftpSim({files, onRetr: (name, from) => retrs.push([name, from])});
     const dataDir = tmpdir();
     let now = T0 + 14 * MIN;
     const mk = () =>
-        new Satellite({dataDir, host: '127.0.0.1', port: srv.port, clock: () => now, onError: (e) => assert.fail(e)});
+        new Satellite({
+            dataDir,
+            host: '127.0.0.1',
+            port: srv.port,
+            clock: () => now,
+            keepMs,
+            onError: (e) => assert.fail(e)
+        });
     const sat = mk();
     t.after(async () => {
         sat.stop();
@@ -96,8 +103,8 @@ test('nothing fetched until a webapp shows a view; then its tiles alone, by rang
     assert.equal(sat.tilePath('../satellite.json'), null);
 });
 
-test('a newer frame is looked for every 3 minutes, its tiles fetched; two frames kept', async (t) => {
-    const {files, sat, setNow, dataDir} = await setup(t);
+test('a newer frame is looked for every 3 minutes, its tiles fetched; frames kept for the history', async (t) => {
+    const {files, sat, setNow, dataDir, mk} = await setup(t, {keepMs: 25 * MIN});
     addSatFrame(files, T0);
     sat.start();
     sat.want(VIEW);
@@ -116,9 +123,20 @@ test('a newer frame is looked for every 3 minutes, its tiles fetched; two frames
     sat.want(VIEW);
     await sat.poll();
     assert.equal(sat.summary().frame.t, T0 + 20 * MIN);
+    // The time shown moved back: the frame held from then; never fetched for it.
+    assert.equal(sat.summary(T0 + 12 * MIN).frame.t, T0 + 10 * MIN);
+    assert.equal(sat.summary(T0 - 60 * MIN).frame, null, 'before any');
+    // Kept 25 minutes here: the one from T0 has gone (now T0 + 34 min).
     await new Promise((r) => setTimeout(r, 50));
     const left = fs.readdirSync(path.join(dataDir, 'satellite')).filter((f) => f.endsWith('.json'));
     assert.deepEqual(left.sort(), ['IDE00431.202612191010.json', 'IDE00431.202612191020.json']);
+    assert.equal(sat.summary(T0 + 2 * MIN).frame, null, 'dropped');
+    // Kept over a restart.
+    sat.stop();
+    const again = mk();
+    t.after(() => again.stop());
+    again.start();
+    assert.equal(again.summary(T0 + 12 * MIN).frame.t, T0 + 10 * MIN);
 });
 
 test('the view moves: only the new tiles are fetched; frames and tiles survive a restart', async (t) => {
@@ -155,7 +173,7 @@ test('nobody asking for 2 minutes: stops; asked again: resumes', async (t) => {
     assert.ok(sat.timer);
 });
 
-test('a product on a projected grid is refused; another product drops the frames', async (t) => {
+test('a product on a projected grid is refused; another product hides the frames, kept', async (t) => {
     const {files, sat} = await setup(t);
     addSatFrame(files, T0, {product: 'IDE00433', projected: true});
     addSatFrame(files, T0);
@@ -170,4 +188,6 @@ test('a product on a projected grid is refused; another product drops the frames
     assert.equal(sat.status.state, 'error');
     assert.match(sat.status.error, /not on a latitude\/longitude grid/);
     assert.equal((await sat.setProduct('IDE00999')).ok, false);
+    await sat.setProduct('IDE00431');
+    assert.ok(sat.summary().frame, 'back again: shown again');
 });

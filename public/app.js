@@ -245,7 +245,7 @@ const ND = (() => {
         }
         inFlight = true;
         try {
-            const asks = [radarWanted() ? 'radar=1' : null, satWanted()].filter(Boolean);
+            const asks = [radarWanted() ? 'radar=1' : null, satWanted(), pastAsk()].filter(Boolean);
             const snap = await source.get('/snapshot' + (asks.length ? '?' + asks.join('&') : ''));
             // A backfill filled in history (a new nemesis): fetch the tracks in full now,
             // not at the next resync, as the incremental fetch only asks for newer reports.
@@ -282,6 +282,15 @@ const ND = (() => {
         if (REVIEW || document.hidden || prefs.tab !== 'geo' || !prefs.radar) return false;
         const r = M.snap && M.snap.radar;
         return !!(r && r.sites.length) && liveNow() - nowT() <= RADAR.NEAR_NOW_MS;
+    }
+
+    /*
+     * The time shown, when moved back and the Chart shows radar or satellite: the server then
+     * gives the images it holds from then (never fetching any for a past time).
+     */
+    function pastAsk() {
+        if (REVIEW || M.viewT == null || prefs.tab !== 'geo' || !(prefs.radar || prefs.satellite)) return null;
+        return 'at=' + Math.round(M.viewT);
     }
 
     /*

@@ -26,12 +26,16 @@
     // across the map; the Chart credits the Bureau in its corner instead.
     const TOP_PX = 16;
     const BOTTOM_PX = 494;
-    // Shown only near the present: a frame up to this much older than the time shown (the
-    // Bureau's arrive every 5 minutes, a few minutes after their time) or a little newer.
+    // Live (the time shown this near now): a frame up to MAX_AGE_MS older than the time shown
+    // (the Bureau's come every 5 minutes, a few minutes after their time) or a little newer.
+    // Images are fetched only then (decided 2026-12-19: current radar only).
+    const NEAR_NOW_MS = 15 * 60e3;
     const MAX_AGE_MS = 15 * 60e3;
     const MAX_AHEAD_MS = 5 * 60e3;
-    // ...and only while the time shown is this near now (decided 2026-12-19: current radar only).
-    const NEAR_NOW_MS = 15 * 60e3;
+    // Further back, the frames held from then (kept as long as the track history, decided
+    // 2026-12-20): the newest at or before the time shown, standing until the next would have
+    // been due, so a time nobody watched shows none rather than an old one.
+    const PAST_AGE_MS = 10 * 60e3;
 
     const kmPerPx = (rangeKm) => rangeKm / 256;
     const toRad = (d) => (d * Math.PI) / 180;
@@ -109,12 +113,18 @@
     }
 
     /**
-     * The frame to show at time t (the Chart's time), or null, and only when t is within
-     * NEAR_NOW_MS of now: the newest at or before t, not more than MAX_AGE_MS before it; with
-     * none, the first up to MAX_AHEAD_MS after it. frames sorted by t.
+     * The frame to show at time t (the Chart's time), or null. Live (t within NEAR_NOW_MS of
+     * now): the newest at or before t, not more than MAX_AGE_MS before it; with none, the
+     * first up to MAX_AHEAD_MS after it. Further back: the newest at or before t, not more
+     * than PAST_AGE_MS before it. frames sorted by t.
      */
     function frameAt(frames, t, now) {
-        if (!Array.isArray(frames) || !(now - t <= NEAR_NOW_MS)) return null;
+        if (!Array.isArray(frames)) return null;
+        if (!(now - t <= NEAR_NOW_MS)) {
+            for (let k = frames.length - 1; k >= 0; k--)
+                if (frames[k].t <= t) return t - frames[k].t <= PAST_AGE_MS ? frames[k] : null;
+            return null;
+        }
         let ahead = null;
         for (let k = frames.length - 1; k >= 0; k--) {
             const f = frames[k];
@@ -135,6 +145,7 @@
         MAX_AGE_MS,
         MAX_AHEAD_MS,
         NEAR_NOW_MS,
+        PAST_AGE_MS,
         kmPerPx,
         framePixel,
         pixelPoint,

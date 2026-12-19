@@ -72,7 +72,7 @@ test('reproject: a frame pixel lands at its ground position on the Mercator grid
     );
 });
 
-test('frameAt: the newest frame near the time shown, only near now', () => {
+test('frameAt: near now the newest frame near the time shown; further back one held from then', () => {
     const M = 60e3;
     const now = 1000 * M;
     const frames = [{t: now - 30 * M}, {t: now - 9 * M}, {t: now - 4 * M}];
@@ -80,7 +80,11 @@ test('frameAt: the newest frame near the time shown, only near now', () => {
     assert.equal(R.frameAt(frames, now - 6 * M, now), frames[1], 'six minutes back: the one before it');
     assert.equal(R.frameAt([frames[2]], now - 8 * M, now), frames[2], 'none before: one up to 5 minutes ahead');
     assert.equal(R.frameAt([frames[2]], now - 10 * M, now), null, 'but not 6 minutes ahead');
-    assert.equal(R.frameAt(frames, now - 16 * M, now), null, 'beyond 15 minutes back: none');
+    // Further back: the one at or before, up to 10 minutes older; never one ahead.
+    assert.equal(R.frameAt(frames, now - 25 * M, now), frames[0], '25 minutes back: the one 5 before');
+    assert.equal(R.frameAt(frames, now - 20 * M, now), frames[0], '10 minutes after it: still');
+    assert.equal(R.frameAt(frames, now - 19 * M, now), null, '11 minutes after it: none (nobody watched)');
+    assert.equal(R.frameAt(frames, now - 31 * M, now), null, 'before any: none, not one ahead');
     assert.equal(R.frameAt([{t: now - 20 * M}], now, now), null, 'the newest too old: none');
     assert.equal(R.frameAt([], now, now), null);
     assert.equal(R.frameAt(undefined, now, now), null);

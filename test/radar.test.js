@@ -16,13 +16,21 @@ const SITES = [
 ];
 
 async function setup(t, opts = {}) {
+    const keepMs = opts.keepMs;
     const files = siteFiles(SITES);
     const srv = await ftpSim({files});
     const dataDir = opts.dataDir || tmpdir();
     let now = opts.now || T0 + 3 * MIN;
     const errors = [];
     const mk = () =>
-        new Radar({dataDir, host: '127.0.0.1', port: srv.port, clock: () => now, onError: (e) => errors.push(e)});
+        new Radar({
+            dataDir,
+            host: '127.0.0.1',
+            port: srv.port,
+            clock: () => now,
+            keepMs,
+            onError: (e) => errors.push(e)
+        });
     const radar = mk();
     t.after(async () => {
         radar.stop();
@@ -91,7 +99,7 @@ test('a picked radar: its newest frame is fetched once, kept on disk, and summar
     );
 });
 
-test('a frame over an hour older than the newest is dropped, from disk too', async (t) => {
+test('a frame older than the history kept (an hour by default) is dropped, from disk too', async (t) => {
     const {radar, files, dataDir, setNow} = await setup(t);
     radar.start();
     await radar.set({sites: [71]});
@@ -111,6 +119,41 @@ test('a frame over an hour older than the newest is dropped, from disk too', asy
     assert.ok(!fs.existsSync(path.join(dataDir, 'radar', old)));
 });
 
+test('frames are kept for the history; the snapshot lists those near the time shown', async (t) => {
+    const {radar, files, dataDir, setNow, mk} = await setup(t, {keepMs: 120 * 3600e3});
+    radar.start();
+    await radar.set({sites: [71]});
+    const held = [];
+    for (let k = 0; k < 4; k++) {
+        setNow(T0 + k * 30 * MIN + 2 * MIN);
+        held.push(addFrame(files, 71, 128, T0 + k * 30 * MIN));
+        radar.want();
+        await radar.poll();
+    }
+    // Now T0 + 92 min: the live list has only the newest; an hour back, the one from then.
+    assert.deepEqual(
+        radar.summary().frames[71].map((f) => f.file),
+        [held[3]]
+    );
+    assert.deepEqual(
+        radar.summary(T0 + 32 * MIN).frames[71].map((f) => f.file),
+        [held[1]]
+    );
+    assert.deepEqual(radar.summary(T0 - 60 * MIN).frames, {}, 'before any: none');
+    // Never fetched for a past time: only the newest was ever got.
+    assert.equal(held.filter((f) => fs.existsSync(path.join(dataDir, 'radar', f))).length, 4);
+    // And kept over a restart.
+    radar.stop();
+    const again = mk();
+    t.after(() => again.stop());
+    again.start();
+    await again.set({sites: [71]});
+    assert.deepEqual(
+        again.summary(T0 + 2 * MIN).frames[71].map((f) => f.file),
+        [held[0]]
+    );
+});
+
 test('a radar whose newest frame is over an hour old is not fetched, and is reported missing when it has none', async (t) => {
     const {radar, files, setNow} = await setup(t);
     radar.start();
@@ -123,7 +166,7 @@ test('a radar whose newest frame is over an hour old is not fetched, and is repo
     assert.deepEqual(radar.toJSON().missing, [3]);
 });
 
-test('unpicking a radar or changing the range drops its frames; picks and frames survive a restart', async (t) => {
+test('unpicking a radar or changing the range hides its frames, kept for the history; picks and frames survive a restart', async (t) => {
     const {radar, files, dataDir, mk} = await setup(t);
     radar.start();
     await radar.set({sites: [71, 3]});
@@ -144,7 +187,9 @@ test('unpicking a radar or changing the range drops its frames; picks and frames
     await again.set({sites: [3], rangeKm: 256});
     assert.deepEqual(again.summary().frames, {});
     await new Promise((r) => setTimeout(r, 50));
-    assert.deepEqual(fs.readdirSync(path.join(dataDir, 'radar')), []);
+    assert.deepEqual(fs.readdirSync(path.join(dataDir, 'radar')).sort(), [b, a].sort(), 'kept');
+    await again.set({sites: [71, 3], rangeKm: 128});
+    assert.deepEqual(Object.keys(again.summary().frames).sort(), ['3', '71'], 'picked again: shown again');
 });
 
 test('the site list is read from the service, kept, and listed without coverage but for the picks', async (t) => {

@@ -6,13 +6,15 @@
  + Chart: weather radar from the Bureau of Meteorology (Australia). Pick up to 8 radars and
    a range on the new Setup, Weather tab; the server fetches each one's latest image about
    every 5 minutes, when it has internet, and only while a browser is showing them. View,
-   Radar shows each radar, its coverage, and its image while the time shown is within 15
-   minutes of now. Never exported.
+   Radar shows each radar, its coverage, and its image. Never exported.
  + Chart: satellite cloud pictures from the Bureau of Meteorology. View, Satellite (off at
-   first) lays the latest one over the chart, cloud white and clear sky see-through, while
-   the time shown is within 15 minutes of now. Setup, Weather picks infrared (the
-   default), enhanced infrared, visible or true colour. The server fetches only the part a
-   Chart is showing, a few small tiles, and only while one is. Never exported.
+   first) lays the latest one over the chart, cloud white and clear sky see-through.
+   Setup, Weather picks infrared (the default), enhanced infrared, visible or true colour.
+   The server fetches only the part a Chart is showing, a few small tiles, and only while
+   one is. Never exported.
+ + Chart: radar and satellite images are fetched only for now, never for a past time, but
+   those fetched are kept as long as the track history and shown again when the time is
+   moved back.
 
 ## 1.0.4 Divisions in Show, wind through a replayed race
  + Show: Div 1, Div 2 and so on, one per division of the picked CYCA race, from its IRC

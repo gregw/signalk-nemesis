@@ -422,6 +422,7 @@ module.exports = function (app, deps = {}) {
             dataDir: app.getDataDirPath(),
             host: deps.bom && deps.bom.host,
             port: deps.bom && deps.bom.port,
+            keepMs: cfg.historyHours * 3600e3, // as long as the track history
             onError: (e) => app.error(`Radar: ${e.message}`)
         });
         state.radar.start();
@@ -431,6 +432,7 @@ module.exports = function (app, deps = {}) {
             dataDir: app.getDataDirPath(),
             host: deps.bom && deps.bom.host,
             port: deps.bom && deps.bom.port,
+            keepMs: cfg.historyHours * 3600e3,
             onError: (e) => app.error(`Satellite: ${e.message}`)
         });
         state.satellite.start();
@@ -771,9 +773,12 @@ module.exports = function (app, deps = {}) {
             if (satView) s.satellite.want(satView);
             const snap = snapshotOf(s, s.clock(), viewOf(s));
             // Here, not in snapshotOf: radar and satellite images never go into an exported
-            // review page.
-            snap.radar = s.radar.summary();
-            snap.satellite = s.satellite.summary();
+            // review page. at=<epoch ms>: the time the Chart shows, moved back: the images
+            // held near it (never fetched for it).
+            const at = Number(req.query.at);
+            const t = Number.isFinite(at) && at > 0 ? at : undefined;
+            snap.radar = s.radar.summary(t);
+            snap.satellite = s.satellite.summary(t);
             res.json(snap);
         });
 

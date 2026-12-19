@@ -8,11 +8,14 @@
      * the corner of pixel 0, 0). On the Chart's Mercator a tile is as wide, but its rows are
      * spread unevenly: each is resampled once (rowsFor) into a Mercator-even grid.
      */
-    // Shown only near the present, as radar (public/radar.js), but a frame arrives about
-    // 13 minutes after its time and they come every 10: up to 40 minutes old is current.
+    // Live (the time shown this near now; fetched only then), as radar (public/radar.js), but
+    // a frame arrives about 13 minutes after its time and they come every 10: up to 40
+    // minutes old is current. Further back, the frames held from then (kept as long as the
+    // track history, decided 2026-12-20): one stands until the next would have been due.
     const NEAR_NOW_MS = 15 * 60e3;
     const MAX_AGE_MS = 40 * 60e3;
     const MAX_AHEAD_MS = 5 * 60e3;
+    const PAST_AGE_MS = 20 * 60e3;
 
     const toRad = (d) => (d * Math.PI) / 180;
     const mercY = (lat) => {
@@ -107,7 +110,8 @@
 
     /** Whether frame time ft shows at the Chart's time t, now being now. */
     function shownAt(ft, t, now) {
-        return now - t <= NEAR_NOW_MS && ft <= t + MAX_AHEAD_MS && t - ft <= MAX_AGE_MS;
+        if (now - t <= NEAR_NOW_MS) return ft <= t + MAX_AHEAD_MS && t - ft <= MAX_AGE_MS;
+        return ft <= t && t - ft <= PAST_AGE_MS;
     }
 
     /** The want the snapshot poll carries: 'west,south,east,north,degrees a pixel'. */
@@ -119,6 +123,7 @@
         NEAR_NOW_MS,
         MAX_AGE_MS,
         MAX_AHEAD_MS,
+        PAST_AGE_MS,
         tileBounds,
         rowsFor,
         heightFor,

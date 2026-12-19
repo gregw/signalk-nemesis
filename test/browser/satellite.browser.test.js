@@ -4,12 +4,14 @@
  * of the Bureau's FTP service (test/sim/ftp-sim.js, bom-sim.js): every tile of the fake
  * frame is a dark square with a white disc in its middle (test/data/sat-tile-*.jpg).
  * Nothing is fetched until a Chart shows View, Satellite; then only some tiles, drawn with
- * the disc where Mercator puts the tile's middle row; 30 minutes back, or unticked: gone and
- * no more asks; Setup, Weather picks the picture.
+ * the disc where Mercator puts the tile's middle row; 30 minutes back, a frame held from
+ * then and no asks; 50 back, none; unticked: gone and no more asks; Setup, Weather picks the
+ * picture.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs');
 const {chromium} = require('playwright');
 const {startDevServer} = require('../sim/dev-server');
 const {ftpSim} = require('../sim/ftp-sim');
@@ -24,15 +26,36 @@ const TABLET = {viewport: {width: 1024, height: 768}, hasTouch: true};
 let browser;
 let srv;
 let ftp;
+let heldT; // a frame held from 30 to 40 minutes ago
+let liveT; // the newest on the FTP service
+const hhmm = (t) => new Date(t).toLocaleTimeString('en-AU', {hour: '2-digit', minute: '2-digit', hour12: false});
 
 test.before(async () => {
     browser = await chromium.launch();
     const files = new Map();
-    addSatFrame(files, Date.now() - 15 * 60e3);
+    liveT = Math.floor((Date.now() - 15 * 60e3) / 600e3) * 600e3;
+    addSatFrame(files, liveT);
     ftp = await ftpSim({files});
+    // A frame held from then (fetched then, kept for the history): every page 2 tile. The FTP
+    // service no longer has it.
+    const dataDir = tmpdir();
+    const dir = path.join(dataDir, 'satellite');
+    fs.mkdirSync(dir, {recursive: true});
+    heldT = Math.floor((Date.now() - 35 * 60e3) / 600e3) * 600e3;
+    const stamp = new Date(heldT).toISOString().replace(/[-:T]/g, '').slice(0, 12);
+    const pages = [
+        {w: 6111, h: 4167, tw: 256, th: 256},
+        {w: 3056, h: 2084, tw: 128, th: 128},
+        {w: 1528, h: 1042, tw: 128, th: 128}
+    ];
+    const meta = {product: 'IDE00431', stamp, t: heldT, geo: {lon0: 85, lat0: 20, dlon: 0.018, dlat: 0.018}, pages};
+    fs.writeFileSync(path.join(dir, `IDE00431.${stamp}.json`), JSON.stringify(meta));
+    const tile = fs.readFileSync(path.join(__dirname, '..', 'data', 'sat-tile-128.jpg'));
+    for (let c = 0; c < 12; c++)
+        for (let r = 0; r < 9; r++) fs.writeFileSync(path.join(dir, `IDE00431.${stamp}.2.${c}.${r}.jpg`), tile);
     srv = await startDevServer({
         hoursIn: 24,
-        replayOpts: {dataDir: tmpdir(), bom: {host: '127.0.0.1', port: ftp.port}}
+        replayOpts: {dataDir, bom: {host: '127.0.0.1', port: ftp.port}}
     });
 });
 test.after(async () => {
@@ -85,6 +108,8 @@ test('View, Satellite: fetched only while shown; the tile placed by Mercator; Se
 
     await page.check('#satChk');
     await page.click('#viewBtn');
+    // The newest, fetched now (the held one, up to 45 minutes old, may show first).
+    await page.locator('#mapLine', {hasText: 'satellite ' + hhmm(liveT)}).waitFor();
     await page.locator('#mapsat image.satimg').first().waitFor({state: 'attached'});
     assert.ok(asks > 0);
     const retrs = ftp.log.filter((l) => l.startsWith('RETR')).length;
@@ -141,13 +166,20 @@ test('View, Satellite: fetched only while shown; the tile placed by Mercator; Se
     assert.ok(want < 0.5 && want > 0.49, `Mercator moves it up a little: ${want}`);
     await shot(page, 'tablet-chart-satellite');
 
-    // 30 minutes back: gone, and no more asks.
+    // 30 minutes back: the frame held from then, none fetched, no asks.
+    const retrs2 = ftp.log.filter((l) => l.startsWith('RETR')).length;
     for (let i = 0; i < 3; i++) await page.click('#timeBack');
-    await page.locator('#mapsat image.satimg').first().waitFor({state: 'detached'});
+    await page.locator('#mapLine', {hasText: 'satellite ' + hhmm(heldT)}).waitFor();
+    await page.locator('#mapsat image.satimg').first().waitFor({state: 'attached'});
     await page.waitForTimeout(2 * POLL);
     let before = asks;
     await page.waitForTimeout(4 * POLL);
     assert.equal(asks, before, 'looking back: none wanted');
+    assert.equal(ftp.log.filter((l) => l.startsWith('RETR')).length, retrs2, 'none fetched for the past');
+    // 50 minutes back: nothing held from then.
+    for (let i = 0; i < 2; i++) await page.click('#timeBack');
+    await page.locator('#mapsat image.satimg').first().waitFor({state: 'detached'});
+    assert.doesNotMatch(await page.textContent('#mapLine'), /satellite/);
     for (let i = 0; i < 4; i++) if (!(await page.isDisabled('#timeFwd'))) await page.click('#timeFwd');
     await page.locator('#mapsat image.satimg').first().waitFor({state: 'attached'});
 

@@ -113,8 +113,8 @@
 
     /*
      * Radar (View, Radar; Setup, Weather picks them): each picked radar's coverage edge and a
-     * mark at the radar, and its frame for the time shown, only near now (public/radar.js
-     * frameAt). Under the tracks, over the basemap. Rebuilt like the tiles, only when the
+     * mark at the radar, and its frame for the time shown: the latest near now, or one held
+     * from then further back (public/radar.js frameAt). Under the tracks, over the basemap. Rebuilt like the tiles, only when the
      * view, the picks or a frame change.
      */
     function renderRadar(view) {
@@ -174,9 +174,9 @@
 
     /*
      * Satellite (View, Satellite; Setup, Weather picks the picture): the newest frame's tiles
-     * over the view, from one page (SAT.pageFor), only near now (public/satellite.js
-     * shownAt). Sets ND.sat.want, the view the snapshot poll asks the server to fetch for
-     * (lib/satellite.js): the circle round the screen, so a rotated chart is covered.
+     * over the view, from one page (SAT.pageFor), when it is from near the time shown
+     * (public/satellite.js shownAt). Sets ND.sat.want, near now only, the view the snapshot
+     * poll asks the server to fetch for (lib/satellite.js): the circle round the screen, so a rotated chart is covered.
      * Returns the frame time shown, or null.
      */
     function renderSat(view) {

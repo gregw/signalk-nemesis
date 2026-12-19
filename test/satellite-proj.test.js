@@ -76,13 +76,17 @@ test('tilesOver and pageFor: the finest page wholly held, else the finest held; 
     assert.equal(S.pageFor({...F, tiles: []}, box, all), null);
 });
 
-test('shownAt: near now only, up to 40 minutes old', () => {
+test('shownAt: near now up to 40 minutes old; further back up to 20, none ahead', () => {
     const M = 60e3;
     const now = 1000 * M;
     assert.equal(S.shownAt(now - 20 * M, now, now), true, 'live, 20 minutes old: the usual');
     assert.equal(S.shownAt(now - 41 * M, now, now), false, 'too old');
-    assert.equal(S.shownAt(now - 20 * M, now - 16 * M, now), false, 'looking 16 minutes back');
-    assert.equal(S.shownAt(now - 2 * M, now - 10 * M, now), false, 'from after the time shown');
+    assert.equal(S.shownAt(now - 7 * M, now - 10 * M, now), true, 'live: a little ahead');
+    // Further back: held from then, at or before the time shown, up to 20 minutes older.
+    assert.equal(S.shownAt(now - 60 * M, now - 50 * M, now), true, '50 minutes back: one 10 before');
+    assert.equal(S.shownAt(now - 60 * M, now - 40 * M, now), true, '20 minutes after it');
+    assert.equal(S.shownAt(now - 60 * M, now - 39 * M, now), false, '21 minutes after it');
+    assert.equal(S.shownAt(now - 48 * M, now - 50 * M, now), false, 'from after the time shown');
 });
 
 test('wantOf', () => {
