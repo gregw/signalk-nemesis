@@ -1279,7 +1279,9 @@ svg .hi {
 /* Setup, Weather: one row per radar, a tick box to fetch its images. */
 .radarnote {
     margin: 2px 4px 8px;
-    max-width: 60em;
+    max-width: 70em;
+    font-size: 0.65em;
+    line-height: 1.35;
 }
 .rrow {
     display: flex;

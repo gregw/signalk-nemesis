@@ -63,6 +63,12 @@ test('View, Satellite: fetched only while shown; the tile placed by Mercator; Se
     assert.equal(await page.textContent('#subbar button[data-tab="radar"]'), 'Weather');
     await page.locator('#satStatus', {hasText: 'Fetched only while a Chart shows satellite'}).waitFor();
     assert.equal(await page.inputValue('#satProduct'), 'IDE00431');
+    // The Bureau notes in small print, smaller than the status lines.
+    const px = await page.evaluate(() =>
+        ['.radarnote', '#satStatus'].map((q) => parseFloat(getComputedStyle(document.querySelector(q)).fontSize))
+    );
+    assert.ok(px[0] < px[1] * 0.9 && px[0] >= 9, `note ${px[0]} px, status ${px[1]} px`);
+    await shot(page, 'tablet-setup-weather');
     assert.equal(await page.locator('#satProduct option').count(), 4);
 
     // The Chart, View: Names before Radar and Satellite; Satellite off at first.
