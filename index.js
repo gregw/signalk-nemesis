@@ -74,8 +74,7 @@ const PUT_PATHS = {
     clearTcfs: 'navigation.racing.nemesis.clearTcfs',
     unlinkAllCyca: 'navigation.racing.nemesis.unlinkAllCyca',
     loadCycaRace: 'navigation.racing.nemesis.loadCycaRace',
-    setRadar: 'navigation.racing.nemesis.setRadar',
-    setSatellite: 'navigation.racing.nemesis.setSatellite'
+    setRadar: 'navigation.racing.nemesis.setRadar'
 };
 const MAX_PERIOD_MS = 24 * 3600e3;
 // Our own CYCA fixes fill our track only where no instrument sample is this near.
@@ -639,15 +638,6 @@ module.exports = function (app, deps = {}) {
         app.registerPutHandler('vessels.self', PUT_PATHS.setRadar, (ctx, path, value) =>
             command(() => state.radar.set(value).then((r) => (r.ok ? complete(200, 'OK') : complete(400, r.error))))
         );
-        // value {product}: the satellite images for the Chart (Setup, Weather; lib/satellite.js).
-        app.registerPutHandler('vessels.self', PUT_PATHS.setSatellite, (ctx, path, value) =>
-            command(() => {
-                if (!value || typeof value.product !== 'string') return complete(400, 'value must be {product}');
-                return state.satellite
-                    .setProduct(value.product)
-                    .then((r) => (r.ok ? complete(200, 'OK') : complete(400, r.error)));
-            })
-        );
         // value true: remove every CYCA link (they are kept across races, by CYCA name).
         // value true: read every CYCA boat's whole track from the start (Setup, CYCA, Load the
         // whole race). The live poll reports only boats still racing, so a race joined late or
@@ -768,7 +758,8 @@ module.exports = function (app, deps = {}) {
             if (!s) return;
             // radar=1: this webapp is showing radar images now (lib/radar.js fetches only then).
             if (req.query.radar === '1') s.radar.want();
-            // sat=west,south,east,north,degrees a pixel: the view this webapp shows satellite in.
+            // sat=product,west,south,east,north,degrees a pixel: the satellite product this
+            // webapp shows, and the view it shows it in.
             const satView = req.query.sat ? parseWant(req.query.sat) : null;
             if (satView) s.satellite.want(satView);
             const snap = snapshotOf(s, s.clock(), viewOf(s));
@@ -810,7 +801,7 @@ module.exports = function (app, deps = {}) {
             });
         });
 
-        // Setup, Weather: the satellite products and the fetching state (lib/satellite.js).
+        // Setup, Weather: the satellite fetching state and the newest frames (lib/satellite.js).
         router.get(prefix + '/satellite', (req, res) => {
             const s = running(res);
             if (s) res.json(s.satellite.toJSON());

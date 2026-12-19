@@ -173,11 +173,12 @@
     }
 
     /*
-     * Satellite (View, Satellite; Setup, Weather picks the picture): the newest frame's tiles
-     * over the view, from one page (SAT.pageFor), when it is from near the time shown
-     * (public/satellite.js shownAt). Sets ND.sat.want, near now only, the view the snapshot
-     * poll asks the server to fetch for (lib/satellite.js): the circle round the screen, so a rotated chart is covered.
-     * Returns the frame time shown, or null.
+     * Satellite (View, Satellite; the selector beside the basemap picks the product, each
+     * screen its own, ND.prefs.satProduct): the product's frame's tiles over the view, from
+     * one page (SAT.pageFor), when it is from near the time shown (public/satellite.js
+     * shownAt). Sets ND.sat.want, near now only, the product and view the snapshot poll asks
+     * the server to fetch for (lib/satellite.js): the circle round the screen, so a rotated
+     * chart is covered. Returns the frame time shown, or null.
      */
     function renderSat(view) {
         const g = $('mapsat');
@@ -185,22 +186,7 @@
         const on = !!(ND.sat && ND.prefs.satellite && !ND.REVIEW && s);
         const liveT = ND.liveNow();
         const near = liveT - view.now <= SAT.NEAR_NOW_MS;
-        if (ND.sat) {
-            const R = Math.hypot(W, H) / 2 / scale();
-            const west = (center.wx - R - 0.5) * 360;
-            const east = (center.wx + R - 0.5) * 360;
-            ND.sat.want =
-                on && near
-                    ? SAT.wantOf(west, invMercLat(center.wy + R), east, invMercLat(center.wy - R), 360 / scale())
-                    : null;
-        }
-        const f = s && s.frame;
-        if (!on || !f || !SAT.shownAt(f.t, view.now, liveT)) {
-            if (satKey) g.innerHTML = '';
-            satKey = '';
-            satShown = false;
-            return null;
-        }
+        const product = ND.prefs.satProduct;
         const R = Math.hypot(W, H) / 2 / scale();
         const box = {
             west: (center.wx - R - 0.5) * 360,
@@ -208,20 +194,32 @@
             north: invMercLat(center.wy - R),
             south: invMercLat(center.wy + R)
         };
-        const fr = {...f, product: s.product};
+        if (ND.sat)
+            ND.sat.want =
+                on && near ? SAT.wantOf(product, box.west, box.south, box.east, box.north, 360 / scale()) : null;
+        satSelect(on ? s : null, near, box, view.now, liveT);
+        const f = on ? s.frames[product] : null;
+        const meta = on ? s.products.find((p) => p.id === product) : null;
+        if (!f || !meta || !SAT.shownAt(f.t, view.now, liveT)) {
+            if (satKey) g.innerHTML = '';
+            satKey = '';
+            satShown = false;
+            return null;
+        }
+        const fr = {...f, product};
         // Reading a tile starts its read: the finest complete page's tiles are asked first.
-        const pick = SAT.pageFor(f, box, (id) => !!ND.sat.tile(fr, id, s.style));
+        const pick = SAT.pageFor(f, box, (id) => !!ND.sat.tile(fr, id, meta.style));
         const shown = pick
-            ? pick.ids.map((id) => ({id, b: SAT.tileBounds(f, id), img: ND.sat.tile(fr, id, s.style)}))
+            ? pick.ids.map((id) => ({id, b: SAT.tileBounds(f, id), img: ND.sat.tile(fr, id, meta.style)}))
             : [];
         const key =
-            `${center.wx}|${center.wy}|${zoom}|${W}x${H}|${s.product}|${f.stamp}|` +
+            `${center.wx}|${center.wy}|${zoom}|${W}x${H}|${product}|${f.stamp}|` +
             shown.map((x) => (x.img ? x.id : '-')).join(',');
         satShown = shown.some((x) => x.img);
         if (key === satKey) return satShown ? f.t : null;
         satKey = key;
         let out = '';
-        const op = s.style === 'cloud' ? 0.85 : 0.8;
+        const op = meta.style === 'cloud' ? 0.85 : 0.8;
         for (const x of shown) {
             if (!x.img) continue;
             const [x0, y0] = projPx(mercX(x.b.west), mercY(x.b.north));
@@ -231,6 +229,37 @@
         if (out) out = `<g opacity="${op}">${out}</g>`;
         g.innerHTML = out;
         return satShown ? f.t : null;
+    }
+
+    /*
+     * The satellite product selector beside the basemap (decided 2026-12-20): shown with View,
+     * Satellite ticked. Near now every product (one picked is fetched). Looking back, only
+     * when more than one is to be had: those with a frame held from then over the view; the
+     * one picked stays selected, disabled when it has none.
+     */
+    let satSelKey = '';
+    function satSelect(s, near, box, t, liveT) {
+        const sel = $('satSel');
+        const product = ND.prefs.satProduct;
+        let opts = null;
+        if (s) {
+            const have = (p) => {
+                const f = s.frames[p.id];
+                return !!(f && SAT.shownAt(f.t, t, liveT) && SAT.pageFor(f, box, () => true));
+            };
+            opts = s.products.map((p) => ({id: p.id, name: p.name, ok: near || have(p)}));
+            const offered = new Set(opts.filter((o) => o.ok).map((o) => o.id));
+            offered.add(product);
+            if (!near && offered.size < 2) opts = null;
+        }
+        const key = opts ? product + '|' + opts.map((o) => o.id + (o.ok ? '+' : '-')).join(',') : '';
+        if (key === satSelKey) return;
+        satSelKey = key;
+        sel.classList.toggle('hidden', !opts);
+        sel.innerHTML = opts
+            ? opts.map((o) => `<option value="${o.id}"${o.ok ? '' : ' disabled'}>${DRAW.esc(o.name)}</option>`).join('')
+            : '';
+        if (opts) sel.value = product;
     }
 
     function northIndicator(rot) {
@@ -302,7 +331,7 @@
             const [lx, ly] = Math.abs(x1 - x2) > 1 ? (x1 < x2 ? [x1, y1] : [x2, y2]) : y1 < y2 ? [x1, y1] : [x2, y2];
             const tx = Math.min(W - 30, Math.max(4, lx + 4));
             const ty = Math.min(H - 4, Math.max(11, ly - 3));
-            out += `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-family="${FONT}" font-size="9" fill="#6f8fb3">${k === 0 ? 'us' : (nm > 0 ? '+' : '') + nm.toFixed(dp)}</text>`;
+            out += `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-family="${FONT}" font-size="9" fill="${dark() ? '#a9c4e0' : '#6f8fb3'}">${k === 0 ? 'us' : (nm > 0 ? '+' : '') + nm.toFixed(dp)}</text>`;
             // Arrows the way the wind blows on the rung through us.
             if (k === 0) out += DRAW.windArrows(x1, y1, x2, y2, -up * ax, -up * ay);
         }
@@ -340,10 +369,10 @@
         const x = 14;
         const y = H - 16;
         return (
-            `<line x1="${x}" y1="${y}" x2="${(x + w).toFixed(1)}" y2="${y}" stroke="#556070" stroke-width="2"/>` +
-            `<line x1="${x}" y1="${y - 3}" x2="${x}" y2="${y + 3}" stroke="#556070" stroke-width="2"/>` +
-            `<line x1="${(x + w).toFixed(1)}" y1="${y - 3}" x2="${(x + w).toFixed(1)}" y2="${y + 3}" stroke="#556070" stroke-width="2"/>` +
-            `<text x="${(x + w / 2).toFixed(1)}" y="${y - 5}" text-anchor="middle" font-family="${FONT}" font-size="9" fill="#556070">${+nm.toFixed(nm < 1 ? 1 : 0)} nm</text>`
+            `<line x1="${x}" y1="${y}" x2="${(x + w).toFixed(1)}" y2="${y}" stroke="${ink()}" stroke-width="2"/>` +
+            `<line x1="${x}" y1="${y - 3}" x2="${x}" y2="${y + 3}" stroke="${ink()}" stroke-width="2"/>` +
+            `<line x1="${(x + w).toFixed(1)}" y1="${y - 3}" x2="${(x + w).toFixed(1)}" y2="${y + 3}" stroke="${ink()}" stroke-width="2"/>` +
+            `<text x="${(x + w / 2).toFixed(1)}" y="${y - 5}" text-anchor="middle" font-family="${FONT}" font-size="9" fill="${ink()}">${+nm.toFixed(nm < 1 ? 1 : 0)} nm</text>`
         );
     }
 
@@ -583,6 +612,7 @@
     }
 
     function draw(view, boats) {
+        if (dark()) boats = boats.map((b) => (b.color === DRAW.US_COLOR ? {...b, color: DARK_US} : b));
         const cx = W / 2;
         const cy = H / 2;
         $('maprot').setAttribute('transform', `rotate(${(-rotDeg).toFixed(3)}, ${cx.toFixed(1)}, ${cy.toFixed(1)})`);
@@ -628,7 +658,7 @@
         } else if (view.wp) s += markAt(view.wp, true);
         if (trails) {
             const usB = view.all.find((b) => b.isUs);
-            if (usB) s += fullTrack(trails.own, usB.color, 1.2);
+            if (usB) s += fullTrack(trails.own, dark() ? DARK_US : usB.color, 1.2);
             const selB = trails.boat && view.all.find((b) => b.id === trails.boat.id && b.id === view.sel);
             if (selB) s += fullTrack(trails.boat.track, selB.color, 1.2);
         }
@@ -722,7 +752,7 @@
             Boolean
         );
         if (attr.length)
-            o += `<text x="${W - 4}" y="${H - 5}" text-anchor="end" font-family="${FONT}" font-size="8" fill="#8090a0">${attr.join(' &middot; ')}</text>`;
+            o += `<text x="${W - 4}" y="${H - 5}" text-anchor="end" font-family="${FONT}" font-size="8" fill="${dark() ? '#a8b6c4' : '#8090a0'}">${attr.join(' &middot; ')}</text>`;
         $('mapoverlay').innerHTML = o;
         $('mapLine').innerHTML =
             `<b>Chart</b> &middot; ${DRAW.esc(view.upName)} up` +
@@ -905,6 +935,12 @@
         svg.addEventListener('touchend', tEnd);
         svg.addEventListener('touchcancel', tEnd);
 
+        $('satSel').addEventListener('change', (e) => {
+            ND.setPrefs({satProduct: e.target.value});
+            satKey = '';
+            redraw();
+            ND.refresh(); // a poll now: the server starts on the product picked
+        });
         $('baseSel').addEventListener('change', (e) => {
             ND.setPrefs({base: e.target.value});
             syncBase();
@@ -949,8 +985,17 @@
         syncBase();
     }
 
+    // The background under the tiles: Dark (decided 2026-12-20) is CSS darkslategray, so
+    // satellite cloud stands out; the others white.
+    const BG = {dark: '#2f4f4f'};
+    const dark = () => ND.prefs.base === 'dark';
+    // Grey marks (scale bar, ladder labels, attribution) and our own boat's colour, which is
+    // near black: lighter on Dark.
+    const ink = () => (dark() ? '#c8d4de' : '#556070');
+    const DARK_US = '#f2f5f8';
     function syncBase() {
         $('baseSel').value = ND.prefs.base;
+        $('mapbg').setAttribute('fill', BG[ND.prefs.base] || '#ffffff');
     }
 
     // Exposed for browser tests: the current view state.

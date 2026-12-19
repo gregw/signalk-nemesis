@@ -90,5 +90,8 @@ test('shownAt: near now up to 40 minutes old; further back up to 20, none ahead'
 });
 
 test('wantOf', () => {
-    assert.equal(S.wantOf(150.51234, -36, 152, -33.5, 0.0021234), '150.512,-36.000,152.000,-33.500,0.00212');
+    assert.equal(
+        S.wantOf('IDE00431', 150.51234, -36, 152, -33.5, 0.0021234),
+        'IDE00431,150.512,-36.000,152.000,-33.500,0.00212'
+    );
 });

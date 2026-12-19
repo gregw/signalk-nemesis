@@ -1,10 +1,10 @@
 'use strict';
-/* global ND, SAT, DRAW */
+/* global ND, SAT */
 /*
  * Satellite for the Chart (View, Satellite; lib/satellite.js fetches, public/satellite.js
  * places): each held tile read once, resampled onto Mercator rows in a canvas, cloud
- * products given their brightness as opacity, kept as a blob URL. And the product picker
- * on Setup, Weather (in the radar pane).
+ * products given their brightness as opacity, kept as a blob URL. And the fetching state
+ * on Setup, Weather (in the radar pane); the product is picked on the Chart (tab-geo.js).
  */
 (() => {
     const $ = (id) => document.getElementById(id);
@@ -99,43 +99,29 @@
 
     ND.sat = {tile, want: null};
 
-    async function send(product) {
-        try {
-            const r = await ND.api.put('setSatellite', {product});
-            if (r && r.statusCode && r.statusCode !== 200) throw new Error(r.message || 'refused');
-        } catch (e) {
-            alert('Satellite: ' + (e.status === 401 || e.status === 403 ? 'login needed' : e.message));
-        }
-        await load();
-        ND.refresh();
-    }
-
     function hhmm(t) {
         return new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
     }
 
-    /** Setup, Weather: the satellite part. */
+    /** Setup, Weather: the satellite part: the newest image of each product held, and the fetching. */
     function render(view) {
         const s = view && view.snap && view.snap.satellite;
         if (!data || (s && s.v !== data.v)) load();
-        const sel = $('satProduct');
-        if (data && sel.options.length !== data.products.length)
-            sel.innerHTML = data.products
-                .map((p) => `<option value="${p.id}">${DRAW.esc(p.name)} (${p.id})</option>`)
-                .join('');
-        if (data && document.activeElement !== sel) sel.value = data.product;
         let st;
         if (failed) st = 'Not read: ' + failed;
         else if (!data) st = 'Reading...';
         else {
             const x = data.status || {};
-            const f = data.frame;
+            const held = data.products
+                .filter((p) => data.newest[p.id])
+                .map((p) => `${p.name} ${hhmm(data.newest[p.id].t)}`);
+            const shown = data.products.filter((p) => data.wanted.includes(p.id)).map((p) => p.name);
             st =
-                (f ? `Latest image ${hhmm(f.t)}, ${f.tiles.length} tiles held. ` : 'No image held. ') +
+                (held.length ? `Latest held: ${held.join(', ')}. ` : 'No image held. ') +
                 (x.state === 'error'
                     ? 'Last try failed: ' + x.error
-                    : data.wanted
-                      ? 'Fetching for the Charts showing it.'
+                    : shown.length
+                      ? `Fetching ${shown.join(', ')} for the Charts showing it.`
                       : 'Fetched only while a Chart shows satellite.');
         }
         $('satStatus').textContent = st;
@@ -146,7 +132,6 @@
     ND.tabs.radar = {
         init() {
             radar.init();
-            $('satProduct').addEventListener('change', (e) => send(e.target.value));
         },
         render(view, force) {
             radar.render(view, force);

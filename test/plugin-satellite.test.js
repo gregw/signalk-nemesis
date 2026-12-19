@@ -2,8 +2,8 @@
 /*
  * Satellite end to end through the plugin, against a fake of the Bureau's FTP service
  * (test/sim/ftp-sim.js, bom-sim.js): no tiles until a snapshot poll names a view (sat=...);
- * then that view's tiles, by range, listed in the snapshot and served; the setSatellite
- * PUT; none in an exported review page.
+ * then that view's tiles of the product it names, by range, listed in the snapshot and
+ * served; no product setting on the server; none in an exported review page.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -35,20 +35,21 @@ test('satellite: tiles only for a view shown, in the snapshot and served, not ex
     t.after(() => plugin.stop());
 
     const plain = (await app.call('GET', API + '/snapshot')).body;
-    assert.equal(plain.satellite.product, 'IDE00431');
-    assert.equal(plain.satellite.frame, null);
+    assert.deepEqual(plain.satellite.frames, {});
     await new Promise((r) => setTimeout(r, 200));
     assert.deepEqual(ftp.log, [], 'nothing fetched with no view shown');
 
-    const sat = '150.5,-36,152,-33.5,0.002';
+    const sat = 'IDE00431,150.5,-36,152,-33.5,0.002';
     const s = await until(async () => {
         const x = (await app.call('GET', API + '/snapshot', {query: {sat}})).body;
-        return x.satellite.frame && x.satellite.frame.tiles.length === 2 && x;
+        const f = x.satellite.frames.IDE00431;
+        return f && f.tiles.length === 2 && x;
     }, 'the tiles');
-    assert.deepEqual(s.satellite.frame.tiles, ['0.14.11', '0.14.12']);
-    assert.deepEqual(s.satellite.frame.geo, {lon0: 85, lat0: 20, dlon: 0.018, dlat: 0.018});
+    const fr = s.satellite.frames.IDE00431;
+    assert.deepEqual(fr.tiles, ['0.14.11', '0.14.12']);
+    assert.deepEqual(fr.geo, {lon0: 85, lat0: 20, dlon: 0.018, dlat: 0.018});
 
-    const f = `IDE00431.${s.satellite.frame.stamp}.0.14.11.jpg`;
+    const f = `IDE00431.${fr.stamp}.0.14.11.jpg`;
     const img = await app.call('GET', API + '/satellite/img', {query: {f}});
     assert.equal(img.status, 200);
     assert.equal(img.headers['content-type'], 'image/jpeg');
@@ -65,11 +66,10 @@ test('satellite: tiles only for a view shown, in the snapshot and served, not ex
     const data = JSON.parse(page.slice(a + 'window.ND_STATIC = '.length, page.indexOf(';\n</script>', a)));
     assert.equal(data.snapshot.satellite, undefined, 'not exported');
 
-    assert.equal((await app.put(PUT_PATHS.setSatellite, {product: 'IDE00999'})).status, 400);
-    assert.equal((await app.put(PUT_PATHS.setSatellite, {product: 'IDE00436'})).status, 200);
+    assert.equal(PUT_PATHS.setSatellite, undefined, "the product is each webapp's own");
     const j = (await app.call('GET', API + '/satellite')).body;
-    assert.equal(j.product, 'IDE00436');
-    assert.equal(j.style, 'photo');
+    assert.deepEqual(j.wanted, ['IDE00431']);
+    assert.ok(j.newest.IDE00431);
     assert.deepEqual(
         j.products.map((p) => p.name),
         ['Infrared', 'Enhanced infrared', 'Visible', 'True colour']

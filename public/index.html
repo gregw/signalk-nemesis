@@ -137,12 +137,19 @@
                     <div class="mode" id="mapLine">Chart</div>
                     <div class="hbtns">
                         <select
+                            id="satSel"
+                            class="mapsel hidden"
+                            aria-label="Satellite picture"
+                            title="satellite picture (Bureau of Meteorology): looking back, only those fetched then"
+                        ></select>
+                        <select
                             id="baseSel"
                             class="mapsel"
                             aria-label="Basemap"
                             title="basemap (OSM and Sea need internet)"
                         >
                             <option value="white">White</option>
+                            <option value="dark">Dark</option>
                             <option value="osm">OSM</option>
                             <option value="sea">Sea</option>
                         </select>
@@ -167,7 +174,7 @@
                                 >
                                 <label
                                     id="satLbl"
-                                    title="satellite cloud picture (Setup, Weather picks which) for the time shown: fetched only near now, and kept as long as the track history (Bureau of Meteorology)"
+                                    title="satellite cloud picture (the selector beside the basemap picks which) for the time shown: fetched only near now, and kept as long as the track history (Bureau of Meteorology)"
                                     ><input type="checkbox" id="satChk" />Satellite</label
                                 >
                                 <label
@@ -321,13 +328,10 @@
                     Satellite cloud pictures from the Bureau of Meteorology for the Chart (View, Satellite), a new one
                     every 10 minutes, each about 15 minutes after its time. While a Chart is showing satellite, the
                     boat's server fetches just the part of the picture that Chart shows; with no Chart showing it,
-                    nothing is downloaded. Infrared shows cloud by night and day; visible and true colour only by day.
-                    Same terms as radar.
+                    nothing is downloaded. Pick the picture beside the basemap on the Chart, once View, Satellite is
+                    ticked: infrared shows cloud by night and day; visible and true colour only by day. Same terms as
+                    radar.
                 </p>
-                <div class="startbar">
-                    <span class="ctl-label">Picture</span>
-                    <select id="satProduct" class="racesel" aria-label="satellite picture"></select>
-                </div>
                 <div class="coursebar" id="satStatus"></div>
             </section>
             <section class="tabpane hidden" id="pane-data">

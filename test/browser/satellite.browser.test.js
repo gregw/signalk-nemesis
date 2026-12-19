@@ -5,8 +5,9 @@
  * frame is a dark square with a white disc in its middle (test/data/sat-tile-*.jpg).
  * Nothing is fetched until a Chart shows View, Satellite; then only some tiles, drawn with
  * the disc where Mercator puts the tile's middle row; 30 minutes back, a frame held from
- * then and no asks; 50 back, none; unticked: gone and no more asks; Setup, Weather picks the
- * picture.
+ * then and no asks, the selector offering only the pictures held from then; 50 back, none
+ * and no selector; unticked: gone and no more asks; the selector beside the basemap picks the
+ * picture, each screen its own; the Dark basemap.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -35,6 +36,7 @@ test.before(async () => {
     const files = new Map();
     liveT = Math.floor((Date.now() - 15 * 60e3) / 600e3) * 600e3;
     addSatFrame(files, liveT);
+    addSatFrame(files, liveT, {product: 'IDE00436'});
     ftp = await ftpSim({files});
     // A frame held from then (fetched then, kept for the history): every page 2 tile. The FTP
     // service no longer has it.
@@ -48,11 +50,14 @@ test.before(async () => {
         {w: 3056, h: 2084, tw: 128, th: 128},
         {w: 1528, h: 1042, tw: 128, th: 128}
     ];
-    const meta = {product: 'IDE00431', stamp, t: heldT, geo: {lon0: 85, lat0: 20, dlon: 0.018, dlat: 0.018}, pages};
-    fs.writeFileSync(path.join(dir, `IDE00431.${stamp}.json`), JSON.stringify(meta));
     const tile = fs.readFileSync(path.join(__dirname, '..', 'data', 'sat-tile-128.jpg'));
-    for (let c = 0; c < 12; c++)
-        for (let r = 0; r < 9; r++) fs.writeFileSync(path.join(dir, `IDE00431.${stamp}.2.${c}.${r}.jpg`), tile);
+    // Infrared and true colour held from then; enhanced infrared and visible not.
+    for (const product of ['IDE00431', 'IDE00436']) {
+        const meta = {product, stamp, t: heldT, geo: {lon0: 85, lat0: 20, dlon: 0.018, dlat: 0.018}, pages};
+        fs.writeFileSync(path.join(dir, `${product}.${stamp}.json`), JSON.stringify(meta));
+        for (let c = 0; c < 12; c++)
+            for (let r = 0; r < 9; r++) fs.writeFileSync(path.join(dir, `${product}.${stamp}.2.${c}.${r}.jpg`), tile);
+    }
     srv = await startDevServer({
         hoursIn: 24,
         replayOpts: {dataDir, bom: {host: '127.0.0.1', port: ftp.port}}
@@ -68,7 +73,7 @@ async function shot(page, name) {
     if (SHOT_DIR) await page.screenshot({path: path.join(SHOT_DIR, name + '.png')});
 }
 
-test('View, Satellite: fetched only while shown; the tile placed by Mercator; Setup picks the picture', async () => {
+test('View, Satellite: fetched only while shown; the tile placed by Mercator; the picture picked above the Chart', async () => {
     const ctx = await browser.newContext(TABLET);
     const page = await ctx.newPage();
     const errors = [];
@@ -80,19 +85,18 @@ test('View, Satellite: fetched only while shown; the tile placed by Mercator; Se
     await page.goto(srv.url + '?poll=' + POLL);
     await page.locator('#conn', {hasText: 'live'}).waitFor();
 
-    // Setup, Weather: the pictures, Infrared picked; nothing fetched.
+    // Setup, Weather: the satellite state, no picture setting; nothing fetched.
     await page.click('#tabbar button[data-tab="setup"]');
     await page.click('#subbar button[data-tab="radar"]');
     assert.equal(await page.textContent('#subbar button[data-tab="radar"]'), 'Weather');
     await page.locator('#satStatus', {hasText: 'Fetched only while a Chart shows satellite'}).waitFor();
-    assert.equal(await page.inputValue('#satProduct'), 'IDE00431');
+    assert.equal(await page.locator('#satProduct').count(), 0);
     // The Bureau notes in small print, smaller than the status lines.
     const px = await page.evaluate(() =>
         ['.radarnote', '#satStatus'].map((q) => parseFloat(getComputedStyle(document.querySelector(q)).fontSize))
     );
     assert.ok(px[0] < px[1] * 0.9 && px[0] >= 9, `note ${px[0]} px, status ${px[1]} px`);
     await shot(page, 'tablet-setup-weather');
-    assert.equal(await page.locator('#satProduct option').count(), 4);
 
     // The Chart, View: Names before Radar and Satellite; Satellite off at first.
     await page.click('#tabbar button[data-tab="geo"]');
@@ -102,12 +106,22 @@ test('View, Satellite: fetched only while shown; the tile placed by Mercator; Se
     const at = (name) => labels.indexOf(name);
     assert.ok(at('Names') >= 0 && at('Names') < at('Radar') && at('Radar') < at('Satellite'), labels.join(', '));
     assert.equal(await page.isChecked('#satChk'), false);
+    assert.equal(await page.isVisible('#satSel'), false, 'no picture selector without Satellite');
     await page.waitForTimeout(3 * POLL);
     assert.equal(asks, 0);
     assert.ok(!ftp.log.some((l) => l.startsWith('RETR')), 'nothing fetched before it is shown');
 
     await page.check('#satChk');
     await page.click('#viewBtn');
+    // Live: the selector, every picture to be had, Infrared at first.
+    await page.locator('#satSel').waitFor({state: 'visible'});
+    assert.equal(await page.inputValue('#satSel'), 'IDE00431');
+    assert.deepEqual(await page.$$eval('#satSel option', (os) => os.map((o) => [o.textContent, o.disabled])), [
+        ['Infrared', false],
+        ['Enhanced infrared', false],
+        ['Visible', false],
+        ['True colour', false]
+    ]);
     // The newest, fetched now (the held one, up to 45 minutes old, may show first).
     await page.locator('#mapLine', {hasText: 'satellite ' + hhmm(liveT)}).waitFor();
     await page.locator('#mapsat image.satimg').first().waitFor({state: 'attached'});
@@ -148,7 +162,7 @@ test('View, Satellite: fetched only while shown; the tile placed by Mercator; Se
         return out;
     });
     const snap = (await srv.app.call('GET', '/signalk/v1/api/nemesis/snapshot')).body;
-    const f = snap.satellite.frame;
+    const f = snap.satellite.frames.IDE00431;
     assert.ok(f && f.tiles.length >= 1);
     const b = SAT.tileBounds(f, f.tiles.find((id) => id.startsWith('0.')) || f.tiles[0]);
     const mY = (lat) => {
@@ -166,20 +180,46 @@ test('View, Satellite: fetched only while shown; the tile placed by Mercator; Se
     assert.ok(want < 0.5 && want > 0.49, `Mercator moves it up a little: ${want}`);
     await shot(page, 'tablet-chart-satellite');
 
-    // 30 minutes back: the frame held from then, none fetched, no asks.
+    // True colour picked: fetched now, for this screen; the choice kept over a reload.
+    await page.selectOption('#satSel', 'IDE00436');
+    await page.locator('#mapLine', {hasText: 'satellite ' + hhmm(liveT)}).waitFor();
+    for (let i = 0; i < 100 && !ftp.log.some((l) => /^RETR IDE00436/.test(l)); i++) await page.waitForTimeout(50);
+    assert.ok(
+        ftp.log.some((l) => /^RETR IDE00436/.test(l)),
+        'true colour fetched'
+    );
+    await page.reload();
+    await page.locator('#conn', {hasText: 'live'}).waitFor();
+    await page.locator('#satSel').waitFor({state: 'visible'});
+    assert.equal(await page.inputValue('#satSel'), 'IDE00436');
+    await page.selectOption('#satSel', 'IDE00431');
+    await page.locator('#mapsat image.satimg').first().waitFor({state: 'attached'});
+
+    // 30 minutes back: the frame held from then, none fetched, no asks. The selector offers
+    // the two pictures held from then, the others disabled.
     const retrs2 = ftp.log.filter((l) => l.startsWith('RETR')).length;
     for (let i = 0; i < 3; i++) await page.click('#timeBack');
     await page.locator('#mapLine', {hasText: 'satellite ' + hhmm(heldT)}).waitFor();
     await page.locator('#mapsat image.satimg').first().waitFor({state: 'attached'});
+    await page.waitForFunction(() => document.querySelector('#satSel option[value="IDE00432"]')?.disabled);
+    assert.deepEqual(await page.$$eval('#satSel option', (os) => os.map((o) => [o.value, o.disabled])), [
+        ['IDE00431', false],
+        ['IDE00433', true],
+        ['IDE00432', true],
+        ['IDE00436', false]
+    ]);
+    assert.equal(await page.inputValue('#satSel'), 'IDE00431');
+    await shot(page, 'tablet-chart-satellite-back');
     await page.waitForTimeout(2 * POLL);
     let before = asks;
     await page.waitForTimeout(4 * POLL);
     assert.equal(asks, before, 'looking back: none wanted');
     assert.equal(ftp.log.filter((l) => l.startsWith('RETR')).length, retrs2, 'none fetched for the past');
-    // 50 minutes back: nothing held from then.
+    // 50 minutes back: nothing held from then; no choice, so no selector.
     for (let i = 0; i < 2; i++) await page.click('#timeBack');
     await page.locator('#mapsat image.satimg').first().waitFor({state: 'detached'});
     assert.doesNotMatch(await page.textContent('#mapLine'), /satellite/);
+    await page.locator('#satSel').waitFor({state: 'hidden'});
     for (let i = 0; i < 4; i++) if (!(await page.isDisabled('#timeFwd'))) await page.click('#timeFwd');
     await page.locator('#mapsat image.satimg').first().waitFor({state: 'attached'});
 
@@ -198,15 +238,20 @@ test('View, Satellite: fetched only while shown; the tile placed by Mercator; Se
     assert.equal(await page.isChecked('#satChk'), false);
     await page.click('#viewBtn');
 
-    // Setup, Weather: True colour.
-    await page.click('#tabbar button[data-tab="setup"]');
-    await page.click('#subbar button[data-tab="radar"]');
-    await page.selectOption('#satProduct', 'IDE00436');
-    await page.locator('#satStatus', {hasText: 'No image held'}).waitFor();
+    // The Dark basemap: dark slate grey under the chart.
+    await page.selectOption('#baseSel', 'dark');
+    assert.equal(await page.getAttribute('#mapbg', 'fill'), '#2f4f4f');
     await page.reload();
     await page.locator('#conn', {hasText: 'live'}).waitFor();
-    await page.locator('#satProduct option').nth(3).waitFor({state: 'attached'});
-    await page.waitForFunction(() => document.getElementById('satProduct').value === 'IDE00436');
+    assert.equal(await page.inputValue('#baseSel'), 'dark');
+    assert.equal(await page.getAttribute('#mapbg', 'fill'), '#2f4f4f');
+    await page.click('#viewBtn');
+    await page.check('#satChk');
+    await page.click('#viewBtn');
+    await page.locator('#mapsat image.satimg').first().waitFor({state: 'attached'});
+    await shot(page, 'tablet-chart-satellite-dark');
+    await page.selectOption('#baseSel', 'white');
+    assert.equal(await page.getAttribute('#mapbg', 'fill'), '#ffffff');
     assert.deepEqual(errors, []);
     await ctx.close();
 });

@@ -114,9 +114,15 @@
         return ft <= t && t - ft <= PAST_AGE_MS;
     }
 
-    /** The want the snapshot poll carries: 'west,south,east,north,degrees a pixel'. */
-    function wantOf(west, south, east, north, degPerPx) {
-        return [west, south, east, north].map((x) => x.toFixed(3)).join(',') + ',' + degPerPx.toPrecision(3);
+    /** The want the snapshot poll carries: 'product,west,south,east,north,degrees a pixel'. */
+    function wantOf(product, west, south, east, north, degPerPx) {
+        return (
+            product +
+            ',' +
+            [west, south, east, north].map((x) => x.toFixed(3)).join(',') +
+            ',' +
+            degPerPx.toPrecision(3)
+        );
     }
 
     const SAT = {

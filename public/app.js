@@ -90,6 +90,8 @@ const ND = (() => {
     if (typeof prefs.velWind !== 'boolean') prefs.velWind = true;
     if (typeof prefs.radar !== 'boolean') prefs.radar = true;
     if (typeof prefs.satellite !== 'boolean') prefs.satellite = false;
+    // The satellite product shown (lib/satellite.js PRODUCTS): each screen's own choice.
+    if (typeof prefs.satProduct !== 'string' || !/^IDE\d{5}$/.test(prefs.satProduct)) prefs.satProduct = 'IDE00431';
     delete prefs.vecTails; // the Vectors Tails box went (2026-12-07)
     // Up 'course' used to mean our COG (now 'cog'); 'course' is now the course of marks.
     if (!prefs.upV) {
