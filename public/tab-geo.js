@@ -138,7 +138,7 @@
             parts.push({site, cov: d.coverage[id] || [], img});
         }
         const key =
-            `${center.wx}|${center.wy}|${zoom}|${W}x${H}|${rotDeg.toFixed(3)}|${d.v}|` +
+            `${center.wx}|${center.wy}|${zoom}|${W}x${H}|${rotDeg.toFixed(3)}|${d.v}|${!!ND.prefs.names}|` +
             parts.map((p) => `${p.site.id}:${p.img ? p.img.url : '-'}`).join(',');
         radarShown = newest != null;
         if (key === radarKey) return newest;
@@ -160,7 +160,11 @@
             const [x, y] = projPx(mercX(p.site.lon), mercY(p.site.lat));
             s +=
                 `<g class="radarsite"><rect x="${(x - 3.5).toFixed(1)}" y="${(y - 3.5).toFixed(1)}" width="7" height="7" fill="#fff" stroke="#2a6fdb" stroke-width="1.5" transform="rotate(45, ${x.toFixed(1)}, ${y.toFixed(1)})"/>` +
-                `<text transform="rotate(${rotDeg.toFixed(3)}, ${x.toFixed(1)}, ${y.toFixed(1)})" x="${(x + 8).toFixed(1)}" y="${(y + 4).toFixed(1)}" font-family="${FONT}" font-size="10" fill="#2a6fdb" stroke="#fff" stroke-width="3" paint-order="stroke">${DRAW.esc(p.site.name)} radar</text></g>`;
+                // Its name with View, Names, as the boats'.
+                (ND.prefs.names
+                    ? `<text transform="rotate(${rotDeg.toFixed(3)}, ${x.toFixed(1)}, ${y.toFixed(1)})" x="${(x + 8).toFixed(1)}" y="${(y + 4).toFixed(1)}" font-family="${FONT}" font-size="10" fill="#2a6fdb" stroke="#fff" stroke-width="3" paint-order="stroke">${DRAW.esc(p.site.name)} radar</text>`
+                    : '') +
+                `</g>`;
         }
         g.innerHTML = s;
         return newest;

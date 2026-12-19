@@ -84,6 +84,14 @@ test('Setup, Radar: the list nearest first; tick a radar; the Chart shows it nea
     await page.locator('#mapradar image.radarimg').waitFor({state: 'attached'});
     assert.equal(await page.locator('#mapradar path.radarcov').count(), 1, 'its coverage');
     assert.equal(await page.locator('#mapradar .radarsite').count(), 1, 'its mark');
+    // Its name only with View, Names (off at first), as the boats'.
+    assert.equal(await page.locator('#mapradar .radarsite text').count(), 0, 'no name with Names off');
+    await page.click('#viewBtn');
+    await page.check('#namesChk');
+    await page.locator('#mapradar .radarsite text', {hasText: 'Nearby radar'}).waitFor({state: 'attached'});
+    await page.uncheck('#namesChk');
+    await page.locator('#mapradar .radarsite text').waitFor({state: 'detached'});
+    await page.click('#viewBtn');
     assert.match(await page.textContent('#mapLine'), /radar \d\d:\d\d/);
     assert.match(await page.textContent('#mapoverlay'), /Bureau of Meteorology/);
     // Where the blue block is drawn: the resampled image's blue pixels, mapped to the screen.
