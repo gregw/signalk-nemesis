@@ -743,6 +743,8 @@ module.exports = function (app, deps = {}) {
         router.get(prefix + '/snapshot', (req, res) => {
             const s = running(res);
             if (!s) return;
+            // radar=1: this webapp is showing radar images now (lib/radar.js fetches only then).
+            if (req.query.radar === '1') s.radar.want();
             const snap = snapshotOf(s, s.clock(), viewOf(s));
             // Here, not in snapshotOf: radar images never go into an exported review page.
             snap.radar = s.radar.summary();

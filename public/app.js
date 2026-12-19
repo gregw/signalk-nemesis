@@ -1,5 +1,5 @@
 'use strict';
-/* global UNITS, GEO, DERIVE, DRAW */
+/* global UNITS, GEO, DERIVE, DRAW, RADAR */
 /*
  * Nemesis Delta webapp core: data, time window, selection and the common controls.
  * Plain JS, no framework. The tabs (tab-*.js) register a render(view) function in ND.tabs.
@@ -244,7 +244,7 @@ const ND = (() => {
         }
         inFlight = true;
         try {
-            const snap = await source.get('/snapshot');
+            const snap = await source.get('/snapshot' + (radarWanted() ? '?radar=1' : ''));
             // A backfill filled in history (a new nemesis): fetch the tracks in full now,
             // not at the next resync, as the incremental fetch only asks for newer reports.
             const filled = snap.cyca ? snap.cyca.filled : null;
@@ -269,6 +269,17 @@ const ND = (() => {
             again = false;
             setTimeout(poll, 0);
         } else schedule();
+    }
+
+    /*
+     * Whether this page is showing radar images now: the Chart in a visible tab, View, Radar
+     * ticked, a radar picked, the time near now. The snapshot poll says so, and the server
+     * fetches images only while some webapp does (lib/radar.js; decided 2026-12-19).
+     */
+    function radarWanted() {
+        if (REVIEW || document.hidden || prefs.tab !== 'geo' || !prefs.radar) return false;
+        const r = M.snap && M.snap.radar;
+        return !!(r && r.sites.length) && liveNow() - nowT() <= RADAR.NEAR_NOW_MS;
     }
 
     function schedule() {

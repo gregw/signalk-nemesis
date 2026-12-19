@@ -67,6 +67,11 @@ async function shot(page, name) {
 
 test('Setup, Radar: the list nearest first; tick a radar; the Chart shows it near now only', async () => {
     const {ctx, page, errors} = await open(TABLET);
+    // Snapshot polls saying this page shows radar images (radar=1).
+    let asks = 0;
+    page.on('request', (r) => {
+        if (r.url().includes('/snapshot?radar=1')) asks++;
+    });
     await page.click('#tabbar button[data-tab="setup"]');
     await page.click('#subbar button[data-tab="radar"]');
     await page.locator('#radarList .rrow').nth(2).waitFor();
@@ -74,8 +79,12 @@ test('Setup, Radar: the list nearest first; tick a radar; the Chart shows it nea
     assert.match(await page.textContent('#radarStatus'), /No radar ticked/);
     assert.equal(await page.inputValue('#radarRange'), '128');
     await page.check('#radarList input[data-id="28"]');
-    await page.locator('#radarStatus', {hasText: 'latest image'}).waitFor();
-    assert.ok(await page.locator('#radarList .rrow.on', {hasText: 'Nearby'}).isVisible());
+    await page.locator('#radarList .rrow.on', {hasText: 'Nearby'}).waitFor();
+    // Ticked, but no Chart showing it: nothing fetched.
+    await page.locator('#radarStatus', {hasText: 'fetched only while a Chart shows radar'}).waitFor();
+    await page.waitForTimeout(4 * POLL);
+    assert.ok(!ftp.log.some((l) => l.startsWith('NLST')), 'no frames listed while on Setup');
+    assert.equal(asks, 0, 'Setup does not ask for images');
     await shot(page, 'tablet-setup-radar');
 
     // The Chart: north up, the frame under the tracks, its blue block on the radar's mark.
@@ -131,8 +140,13 @@ test('Setup, Radar: the list nearest first; tick a radar; the Chart shows it nea
     await shot(page, 'tablet-chart-radar');
 
     // 30 minutes back: the coverage stays, the frame goes.
+    assert.ok(asks > 0, 'the Chart asks for images');
     for (let i = 0; i < 3; i++) await page.click('#timeBack');
     await page.locator('#mapradar image.radarimg').waitFor({state: 'detached'});
+    await page.waitForTimeout(2 * POLL);
+    const before = asks;
+    await page.waitForTimeout(4 * POLL);
+    assert.equal(asks, before, 'looking 30 minutes back: no images wanted');
     assert.equal(await page.locator('#mapradar path.radarcov').count(), 1);
     assert.doesNotMatch(await page.textContent('#mapLine'), /radar/);
     for (let i = 0; i < 4; i++) if (!(await page.isDisabled('#timeFwd'))) await page.click('#timeFwd');

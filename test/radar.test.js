@@ -65,6 +65,7 @@ test('a picked radar: its newest frame is fetched once, kept on disk, and summar
     addFrame(files, 71, 256, T0 + MIN); // another range: not wanted
     radar.start();
     assert.deepEqual(await radar.set({sites: [71], rangeKm: 128}), {ok: true});
+    radar.want();
     await radar.poll();
     assert.equal(radar.status.state, 'ok');
     assert.ok(fs.existsSync(path.join(dataDir, 'radar', newest)));
@@ -76,11 +77,13 @@ test('a picked radar: its newest frame is fetched once, kept on disk, and summar
     assert.equal(radar.nextDelay(), T0 + 6 * MIN - (T0 + 3 * MIN));
     // Polled again with nothing new: listed, not fetched again.
     const before = radar.summary().frames[71].length;
+    radar.want();
     await radar.poll();
     assert.equal(radar.summary().frames[71].length, before);
     // A new frame arrives.
     setNow(T0 + 8 * MIN);
     const next = addFrame(files, 71, 128, T0 + 5 * MIN);
+    radar.want();
     await radar.poll();
     assert.deepEqual(
         radar.summary().frames[71].map((f) => f.file),
@@ -93,10 +96,12 @@ test('a frame over an hour older than the newest is dropped, from disk too', asy
     radar.start();
     await radar.set({sites: [71]});
     const old = addFrame(files, 71, 128, T0);
+    radar.want();
     await radar.poll();
     setNow(T0 + 66 * MIN);
     files.delete(`${RADAR}/${old}`);
     const fresh = addFrame(files, 71, 128, T0 + 65 * MIN);
+    radar.want();
     await radar.poll();
     assert.deepEqual(
         radar.summary().frames[71].map((f) => f.file),
@@ -112,6 +117,7 @@ test('a radar whose newest frame is over an hour old is not fetched, and is repo
     addFrame(files, 71, 128, T0);
     setNow(T0 + 2 * 3600e3);
     await radar.set({sites: [71, 3]});
+    radar.want();
     await radar.poll();
     assert.deepEqual(radar.summary().frames, {});
     assert.deepEqual(radar.toJSON().missing, [3]);
@@ -123,6 +129,7 @@ test('unpicking a radar or changing the range drops its frames; picks and frames
     await radar.set({sites: [71, 3]});
     const a = addFrame(files, 71, 128, T0);
     const b = addFrame(files, 3, 128, T0);
+    radar.want();
     await radar.poll();
     assert.deepEqual(Object.keys(radar.summary().frames).sort(), ['3', '71']);
     radar.stop();
@@ -167,13 +174,51 @@ test('the service down: an error, retried later and later; the site list error i
     await srv.close();
     radar.start();
     await radar.set({sites: [71]});
+    radar.want();
     await radar.poll();
     assert.equal(radar.status.state, 'error');
     assert.ok(radar.status.error);
     assert.equal(radar.nextDelay(), 60e3);
+    radar.want();
     await radar.poll();
     assert.equal(radar.nextDelay(), 120e3, 'backs off');
     const r = await radar.refreshSites();
     assert.equal(r.ok, false);
     assert.equal(radar.toJSON().sitesError, r.error);
+});
+
+test('no webapp showing the images: nothing fetched; fetching stops when they stop asking, and resumes', async (t) => {
+    const {radar, files, srv, setNow} = await setup(t);
+    addFrame(files, 71, 128, T0);
+    radar.start();
+    await radar.set({sites: [71]});
+    assert.equal(radar.timer, null, 'picked, but nobody looking');
+    assert.equal(radar.status.state, 'idle');
+    await radar.poll();
+    assert.deepEqual(srv.log, [], 'a poll with nobody looking does nothing');
+    assert.equal(radar.toJSON().wanted, false);
+
+    radar.want();
+    assert.ok(radar.timer, 'asked: a fetch is due at once');
+    assert.equal(radar.status.nextT, T0 + 3 * MIN, 'no frame held: now');
+    await radar.poll();
+    assert.deepEqual(Object.keys(radar.summary().frames), ['71']);
+    assert.ok(radar.timer, 'next one scheduled while asked');
+
+    // Nobody asks for over 2 minutes: the next poll finds nobody looking and stops.
+    setNow(T0 + 6 * MIN);
+    const n = srv.log.length;
+    await radar.poll();
+    assert.equal(srv.log.length, n, 'no visit');
+    assert.equal(radar.timer, null);
+    assert.equal(radar.status.state, 'idle');
+
+    // Asked again 20 minutes later: the frame due long ago is fetched at once.
+    setNow(T0 + 26 * MIN);
+    radar.want();
+    assert.equal(radar.status.nextT, T0 + 26 * MIN);
+    // Asked again while fetching is under way: no second timer, no reschedule.
+    const timer = radar.timer;
+    radar.want();
+    assert.equal(radar.timer, timer);
 });

@@ -152,6 +152,8 @@
             return parts.join(' &middot; ');
         }
         const st = data.status || {};
+        // Fetched only while a Chart shows the images (lib/radar.js).
+        if (st.state === 'idle' && !data.wanted) parts.push('fetched only while a Chart shows radar');
         const frames = (view && view.snap && view.snap.radar && view.snap.radar.frames) || data.frames || {};
         const newest = Math.max(-Infinity, ...Object.values(frames).map((l) => l[l.length - 1].t));
         if (Number.isFinite(newest)) parts.push(`latest image ${hm(newest)}`);
