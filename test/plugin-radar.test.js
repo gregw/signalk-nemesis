@@ -41,10 +41,10 @@ test('radar: site list, picks, frames in the snapshot and served, not exported, 
     const {app, plugin} = await replayTo(1, {dataDir, radar});
     t.after(() => plugin.stop());
 
-    // radar=1: as a webapp showing the radar images on its Chart.
-    const snap = async () => (await app.call('GET', API + '/snapshot', {query: {radar: '1'}})).body;
+    // radar=256: as a webapp showing the radar images at 256 km on its Chart.
+    const snap = async () => (await app.call('GET', API + '/snapshot', {query: {radar: '256'}})).body;
     const plain = (await app.call('GET', API + '/snapshot')).body;
-    assert.deepEqual(plain.radar, {v: 1, rangeKm: 128, sites: [], frames: {}}, 'nothing picked');
+    assert.deepEqual(plain.radar, {v: 1, sites: [], ranges: [64, 128, 256, 512], frames: {}}, 'nothing picked');
 
     const r = (await app.call('GET', API + '/radar', {query: {wait: '1'}})).body;
     assert.deepEqual(
@@ -54,9 +54,9 @@ test('radar: site list, picks, frames in the snapshot and served, not exported, 
     assert.equal(r.sitesError, null);
     assert.deepEqual(r.ranges, [64, 128, 256, 512]);
 
-    for (const bad of [{sites: ['28']}, {sites: [28], rangeKm: 100}, null])
+    for (const bad of [{sites: ['28']}, null])
         assert.equal((await app.put(PUT_PATHS.setRadar, bad)).status, 400, JSON.stringify(bad));
-    assert.equal((await app.put(PUT_PATHS.setRadar, {sites: [28], rangeKm: 256})).status, 200);
+    assert.equal((await app.put(PUT_PATHS.setRadar, {sites: [28]})).status, 200);
     // Without a webapp showing them, nothing is fetched.
     await app.call('GET', API + '/snapshot');
     await new Promise((r) => setTimeout(r, 200));
@@ -65,7 +65,7 @@ test('radar: site list, picks, frames in the snapshot and served, not exported, 
         const x = await snap();
         return x.radar.frames[28] && x;
     }, 'a frame');
-    assert.deepEqual(s.radar.frames, {28: [{t: Math.floor((now - 2 * 60e3) / 60e3) * 60e3, file: frame}]});
+    assert.deepEqual(s.radar.frames, {28: {256: [{t: Math.floor((now - 2 * 60e3) / 60e3) * 60e3, file: frame}]}});
     assert.deepEqual(s.radar.sites, [28]);
     const r2 = (await app.call('GET', API + '/radar')).body;
     assert.deepEqual(Object.keys(r2.coverage), ['28'], "the pick's coverage only");
@@ -92,7 +92,6 @@ test('radar: site list, picks, frames in the snapshot and served, not exported, 
     t.after(() => again.plugin.stop());
     const s2 = (await again.app.call('GET', API + '/snapshot')).body;
     assert.deepEqual(s2.radar.sites, [28]);
-    assert.equal(s2.radar.rangeKm, 256);
-    assert.equal(s2.radar.frames[28][0].file, frame);
+    assert.equal(s2.radar.frames[28][256][0].file, frame);
     assert.equal((await again.app.call('GET', API + '/radar')).body.list.length, 2, 'site list kept');
 });

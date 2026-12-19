@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {Radar, productOf, parseFrame, validSettings} = require('../lib/radar');
+const {Radar, productOf, parseFrame, parseRange, validSettings} = require('../lib/radar');
 const {ftpSim} = require('./sim/ftp-sim');
 const {siteFiles, addFrame, RADAR} = require('./sim/bom-sim');
 const {tmpdir} = require('./sim/tmpdir');
@@ -49,10 +49,12 @@ test('product codes and frame names', () => {
         assert.equal(parseFrame(bad), null, bad);
 });
 
-test('settings: up to 8 radar ids and a range of 64, 128, 256 or 512 km', () => {
-    assert.deepEqual(validSettings({sites: [71, 3, 71]}), {sites: [71, 3], rangeKm: 128});
-    assert.deepEqual(validSettings({sites: [], rangeKm: 256}), {sites: [], rangeKm: 256});
-    for (const bad of [null, {}, {sites: [1.5]}, {sites: ['71']}, {sites: [0]}, {sites: [71], rangeKm: 100}])
+test('settings: up to 8 radar ids; a range saved before ranges moved to the Chart is ignored', () => {
+    assert.deepEqual(validSettings({sites: [71, 3, 71]}), {sites: [71, 3]});
+    assert.deepEqual(validSettings({sites: [], rangeKm: 256}), {sites: []});
+    assert.equal(parseRange('256'), 256);
+    for (const bad of ['100', '', 'x', null]) assert.equal(parseRange(bad), null, String(bad));
+    for (const bad of [null, {}, {sites: [1.5]}, {sites: ['71']}, {sites: [0]}])
         assert.equal(validSettings(bad), null, JSON.stringify(bad));
     assert.equal(validSettings({sites: [1, 2, 3, 4, 5, 6, 7, 8, 9]}), null, 'nine');
 });
@@ -72,29 +74,29 @@ test('a picked radar: its newest frame is fetched once, kept on disk, and summar
     const newest = addFrame(files, 71, 128, T0);
     addFrame(files, 71, 256, T0 + MIN); // another range: not wanted
     radar.start();
-    assert.deepEqual(await radar.set({sites: [71], rangeKm: 128}), {ok: true});
+    assert.deepEqual(await radar.set({sites: [71]}), {ok: true});
     radar.want();
     await radar.poll();
     assert.equal(radar.status.state, 'ok');
     assert.ok(fs.existsSync(path.join(dataDir, 'radar', newest)));
-    assert.deepEqual(radar.summary().frames, {71: [{t: T0, file: newest}]});
+    assert.deepEqual(radar.summary().frames, {71: {128: [{t: T0, file: newest}]}}, 'only the range shown');
     assert.equal(radar.framePath(newest), path.join(dataDir, 'radar', newest));
     assert.equal(radar.framePath('IDR713.T.202001010000.png'), null, 'not held');
     assert.equal(radar.framePath('../radar.json'), null);
     // Next frame due about 5 minutes after the newest, plus a minute's slack.
     assert.equal(radar.nextDelay(), T0 + 6 * MIN - (T0 + 3 * MIN));
     // Polled again with nothing new: listed, not fetched again.
-    const before = radar.summary().frames[71].length;
+    const before = radar.summary().frames[71][128].length;
     radar.want();
     await radar.poll();
-    assert.equal(radar.summary().frames[71].length, before);
+    assert.equal(radar.summary().frames[71][128].length, before);
     // A new frame arrives.
     setNow(T0 + 8 * MIN);
     const next = addFrame(files, 71, 128, T0 + 5 * MIN);
     radar.want();
     await radar.poll();
     assert.deepEqual(
-        radar.summary().frames[71].map((f) => f.file),
+        radar.summary().frames[71][128].map((f) => f.file),
         [newest, next]
     );
 });
@@ -112,7 +114,7 @@ test('a frame older than the history kept (an hour by default) is dropped, from 
     radar.want();
     await radar.poll();
     assert.deepEqual(
-        radar.summary().frames[71].map((f) => f.file),
+        radar.summary().frames[71][128].map((f) => f.file),
         [fresh]
     );
     await new Promise((r) => setTimeout(r, 50));
@@ -132,11 +134,11 @@ test('frames are kept for the history; the snapshot lists those near the time sh
     }
     // Now T0 + 92 min: the live list has only the newest; an hour back, the one from then.
     assert.deepEqual(
-        radar.summary().frames[71].map((f) => f.file),
+        radar.summary().frames[71][128].map((f) => f.file),
         [held[3]]
     );
     assert.deepEqual(
-        radar.summary(T0 + 32 * MIN).frames[71].map((f) => f.file),
+        radar.summary(T0 + 32 * MIN).frames[71][128].map((f) => f.file),
         [held[1]]
     );
     assert.deepEqual(radar.summary(T0 - 60 * MIN).frames, {}, 'before any: none');
@@ -149,7 +151,7 @@ test('frames are kept for the history; the snapshot lists those near the time sh
     again.start();
     await again.set({sites: [71]});
     assert.deepEqual(
-        again.summary(T0 + 2 * MIN).frames[71].map((f) => f.file),
+        again.summary(T0 + 2 * MIN).frames[71][128].map((f) => f.file),
         [held[0]]
     );
 });
@@ -163,10 +165,10 @@ test('a radar whose newest frame is over an hour old is not fetched, and is repo
     radar.want();
     await radar.poll();
     assert.deepEqual(radar.summary().frames, {});
-    assert.deepEqual(radar.toJSON().missing, [3]);
+    assert.deepEqual(radar.toJSON().missing, {3: [128]});
 });
 
-test('unpicking a radar or changing the range hides its frames, kept for the history; picks and frames survive a restart', async (t) => {
+test('unpicking a radar hides its frames, kept for the history; picks and frames survive a restart', async (t) => {
     const {radar, files, dataDir, mk} = await setup(t);
     radar.start();
     await radar.set({sites: [71, 3]});
@@ -180,15 +182,15 @@ test('unpicking a radar or changing the range hides its frames, kept for the his
     const again = mk();
     t.after(() => again.stop());
     again.start();
-    assert.deepEqual(again.settings, {sites: [71, 3], rangeKm: 128});
-    assert.deepEqual(again.summary().frames, {71: [{t: T0, file: a}], 3: [{t: T0, file: b}]});
-    await again.set({sites: [3], rangeKm: 128});
+    assert.deepEqual(again.settings, {sites: [71, 3]});
+    assert.deepEqual(again.summary().frames, {71: {128: [{t: T0, file: a}]}, 3: {128: [{t: T0, file: b}]}});
+    await again.set({sites: [3]});
     assert.deepEqual(Object.keys(again.summary().frames), ['3']);
-    await again.set({sites: [3], rangeKm: 256});
+    await again.set({sites: []});
     assert.deepEqual(again.summary().frames, {});
     await new Promise((r) => setTimeout(r, 50));
     assert.deepEqual(fs.readdirSync(path.join(dataDir, 'radar')).sort(), [b, a].sort(), 'kept');
-    await again.set({sites: [71, 3], rangeKm: 128});
+    await again.set({sites: [71, 3]});
     assert.deepEqual(Object.keys(again.summary().frames).sort(), ['3', '71'], 'picked again: shown again');
 });
 
@@ -241,7 +243,7 @@ test('no webapp showing the images: nothing fetched; fetching stops when they st
     assert.equal(radar.status.state, 'idle');
     await radar.poll();
     assert.deepEqual(srv.log, [], 'a poll with nobody looking does nothing');
-    assert.equal(radar.toJSON().wanted, false);
+    assert.deepEqual(radar.toJSON().wanted, []);
 
     radar.want();
     assert.ok(radar.timer, 'asked: a fetch is due at once');
@@ -266,4 +268,29 @@ test('no webapp showing the images: nothing fetched; fetching stops when they st
     const timer = radar.timer;
     radar.want();
     assert.equal(radar.timer, timer);
+    assert.deepEqual(radar.toJSON().wanted, [128]);
+});
+
+test('two webapps showing two ranges: each range fetched for each radar; one stops, its range stops', async (t) => {
+    const {radar, files, setNow, srv} = await setup(t);
+    const a = addFrame(files, 71, 128, T0);
+    const b = addFrame(files, 71, 512, T0);
+    radar.start();
+    await radar.set({sites: [71]});
+    radar.want(128);
+    radar.want(512);
+    assert.deepEqual(radar.wantedRanges(), [128, 512]);
+    await radar.poll();
+    assert.deepEqual(radar.summary().frames, {71: {128: [{t: T0, file: a}], 512: [{t: T0, file: b}]}});
+    // Only 128 asked for since: 512 is no longer listed.
+    setNow(T0 + 4 * MIN);
+    radar.want(128);
+    setNow(T0 + 6 * MIN);
+    radar.want(128);
+    assert.deepEqual(radar.wantedRanges(), [128]);
+    const n = srv.log.length;
+    await radar.poll();
+    assert.ok(!srv.log.slice(n).some((l) => l.includes('IDR711')), 'not the 512 km product');
+    radar.want(100);
+    assert.deepEqual(radar.wantedRanges(), [128], 'not a range');
 });

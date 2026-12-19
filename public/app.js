@@ -90,6 +90,8 @@ const ND = (() => {
     if (typeof prefs.velWind !== 'boolean') prefs.velWind = true;
     if (typeof prefs.radar !== 'boolean') prefs.radar = true;
     if (typeof prefs.satellite !== 'boolean') prefs.satellite = false;
+    // The radar range shown (km from each radar): each screen's own choice.
+    if (![64, 128, 256, 512].includes(prefs.radarRange)) prefs.radarRange = 128;
     // The satellite product shown (lib/satellite.js PRODUCTS): each screen's own choice.
     if (typeof prefs.satProduct !== 'string' || !/^IDE\d{5}$/.test(prefs.satProduct)) prefs.satProduct = 'IDE00431';
     delete prefs.vecTails; // the Vectors Tails box went (2026-12-07)
@@ -247,7 +249,7 @@ const ND = (() => {
         }
         inFlight = true;
         try {
-            const asks = [radarWanted() ? 'radar=1' : null, satWanted(), pastAsk()].filter(Boolean);
+            const asks = [radarWanted() ? 'radar=' + prefs.radarRange : null, satWanted(), pastAsk()].filter(Boolean);
             const snap = await source.get('/snapshot' + (asks.length ? '?' + asks.join('&') : ''));
             // A backfill filled in history (a new nemesis): fetch the tracks in full now,
             // not at the next resync, as the incremental fetch only asks for newer reports.

@@ -45,10 +45,12 @@ test.before(async () => {
     // service no longer has it.
     const dataDir = tmpdir();
     fs.mkdirSync(path.join(dataDir, 'radar'), {recursive: true});
-    fs.writeFileSync(
-        path.join(dataDir, 'radar', frameName(near.id, 128, Date.now() - 33 * 60e3)),
-        png([{x: 252, y: 252, size: 8, rgba: [255, 0, 0, 255]}])
-    );
+    // Held at 128 and 256 km; not at 64 or 512.
+    for (const km of [128, 256])
+        fs.writeFileSync(
+            path.join(dataDir, 'radar', frameName(near.id, km, Date.now() - 33 * 60e3)),
+            png([{x: 252, y: 252, size: 8, rgba: [255, 0, 0, 255]}])
+        );
     srv = await startDevServer({
         hoursIn: 24,
         replayOpts: {dataDir, radar: {host: '127.0.0.1', port: ftp.port}}
@@ -80,14 +82,14 @@ test('Setup, Weather: the list nearest first; tick a radar; the Chart shows it n
     // Snapshot polls saying this page shows radar images (radar=1).
     let asks = 0;
     page.on('request', (r) => {
-        if (r.url().includes('/snapshot?radar=1')) asks++;
+        if (/\/snapshot\?radar=\d+/.test(r.url())) asks++;
     });
     await page.click('#tabbar button[data-tab="setup"]');
     await page.click('#subbar button[data-tab="radar"]');
     await page.locator('#radarList .rrow').nth(2).waitFor();
     assert.deepEqual(await page.locator('#radarList .rrow b').allTextContents(), ['Nearby', 'Midway', 'Faraway']);
     assert.match(await page.textContent('#radarStatus'), /No radar ticked/);
-    assert.equal(await page.inputValue('#radarRange'), '128');
+    assert.equal(await page.locator('#radarRange').count(), 0, 'the range is picked on the Chart');
     await page.check('#radarList input[data-id="28"]');
     await page.locator('#radarList .rrow.on', {hasText: 'Nearby'}).waitFor();
     // Ticked, but no Chart showing it: nothing fetched.
@@ -101,6 +103,15 @@ test('Setup, Weather: the list nearest first; tick a radar; the Chart shows it n
     await page.click('#tabbar button[data-tab="geo"]');
     await page.selectOption('#upSel', 'north');
     await page.locator('#mapradar image.radarimg').waitFor({state: 'attached'});
+    // The range selector beside the basemap: every range near now, 128 km at first.
+    await page.locator('#radarRangeSel').waitFor({state: 'visible'});
+    assert.equal(await page.inputValue('#radarRangeSel'), '128');
+    assert.deepEqual(await page.$$eval('#radarRangeSel option', (os) => os.map((o) => [o.textContent, o.disabled])), [
+        ['64 km', false],
+        ['128 km', false],
+        ['256 km', false],
+        ['512 km', false]
+    ]);
     assert.equal(await page.locator('#mapradar path.radarcov').count(), 1, 'its coverage');
     assert.equal(await page.locator('#mapradar .radarsite').count(), 1, 'its mark');
     // Its name only with View, Names (off at first), as the boats'.
@@ -181,13 +192,40 @@ test('Setup, Weather: the list nearest first; tick a radar; the Chart shows it n
     await page.waitForTimeout(4 * POLL);
     assert.equal(asks, before, 'looking 30 minutes back: no images wanted');
     assert.equal(ftp.log.filter((l) => l.startsWith('RETR')).length, retrs, 'none fetched for the past');
+    // The selector offers the ranges held from then.
+    await page.waitForFunction(() => document.querySelector('#radarRangeSel option[value="64"]')?.disabled);
+    assert.deepEqual(await page.$$eval('#radarRangeSel option', (os) => os.map((o) => [o.value, o.disabled])), [
+        ['64', true],
+        ['128', false],
+        ['256', false],
+        ['512', true]
+    ]);
     // 50 minutes back: nothing held from then, none shown; the coverage stays.
     for (let i = 0; i < 2; i++) await page.click('#timeBack');
     await page.locator('#mapradar image.radarimg').waitFor({state: 'detached'});
     assert.equal(await page.locator('#mapradar path.radarcov').count(), 1);
     assert.doesNotMatch(await page.textContent('#mapLine'), /radar/);
+    await page.locator('#radarRangeSel').waitFor({state: 'hidden'});
     for (let i = 0; i < 2; i++) await page.click('#timeFwd');
     for (let i = 0; i < 4; i++) if (!(await page.isDisabled('#timeFwd'))) await page.click('#timeFwd');
+    await page.locator('#mapradar image.radarimg').waitFor({state: 'attached'});
+
+    // 256 km picked on this screen: asked for at 256 km, fetched (none at 256 on the service
+    // now: no image); kept over a reload; back to 128.
+    const n256 = ftp.log.length;
+    await page.selectOption('#radarRangeSel', '256');
+    await page.locator('#mapradar image.radarimg').waitFor({state: 'detached'});
+    for (let i = 0; i < 100 && !ftp.log.slice(n256).some((l) => l.includes('IDR282')); i++)
+        await page.waitForTimeout(50);
+    assert.ok(
+        ftp.log.slice(n256).some((l) => l.includes('IDR282')),
+        'the 256 km product listed'
+    );
+    await page.reload();
+    await page.locator('#conn', {hasText: 'live'}).waitFor();
+    await page.locator('#radarRangeSel').waitFor({state: 'visible'});
+    assert.equal(await page.inputValue('#radarRangeSel'), '256');
+    await page.selectOption('#radarRangeSel', '128');
     await page.locator('#mapradar image.radarimg').waitFor({state: 'attached'});
 
     // View, Radar unticked: nothing drawn, kept over a reload.

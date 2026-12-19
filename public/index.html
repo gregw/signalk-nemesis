@@ -137,6 +137,12 @@
                     <div class="mode" id="mapLine">Chart</div>
                     <div class="hbtns">
                         <select
+                            id="radarRangeSel"
+                            class="mapsel hidden"
+                            aria-label="Radar range"
+                            title="radar images out to this range from each radar (Bureau of Meteorology): the shorter, the finer; looking back, only those fetched then"
+                        ></select>
+                        <select
                             id="satSel"
                             class="mapsel hidden"
                             aria-label="Satellite picture"
@@ -305,12 +311,11 @@
                     Weather radar from the Bureau of Meteorology (Australia) for the Chart (View, Radar). While a Chart
                     is showing radar, the boat's server fetches the latest image of each radar ticked here, about every
                     5 minutes, from the Bureau's anonymous FTP service, when it has internet; with no Chart showing it,
-                    nothing is downloaded. Images &#169; Commonwealth of Australia, Bureau of Meteorology: for your own
-                    use on board; its terms do not allow passing them on.
+                    nothing is downloaded. Pick the range beside the basemap on the Chart, once View, Radar is ticked:
+                    64, 128, 256 or 512 km from each radar, the shorter the finer. Images &#169; Commonwealth of
+                    Australia, Bureau of Meteorology: for your own use on board; its terms do not allow passing them on.
                 </p>
                 <div class="startbar">
-                    <span class="ctl-label">Range</span>
-                    <select id="radarRange" class="racesel" aria-label="radar range"></select>
                     <button
                         class="mapbtn"
                         id="radarRefresh"

@@ -123,19 +123,22 @@
         if (ND.radar) ND.radar.sync(view);
         const d = ND.radar && ND.radar.data;
         if (!ND.prefs.radar || !r || !r.sites.length || !d) {
+            rangeSelect(null);
             if (radarKey) g.innerHTML = '';
             radarKey = '';
             radarShown = false;
             return null;
         }
         const liveT = ND.liveNow();
+        const km = ND.prefs.radarRange;
+        rangeSelect(r, view.now, liveT);
         const parts = [];
         let newest = null;
         for (const id of r.sites) {
             const site = d.list.find((x) => x.id === id);
             if (!site) continue;
-            const f = RADAR.frameAt(r.frames[id], view.now, liveT);
-            const img = f ? ND.radar.image(f.file, site, r.rangeKm) : null;
+            const f = RADAR.frameAt(r.frames[id] && r.frames[id][km], view.now, liveT);
+            const img = f ? ND.radar.image(f.file, site, km) : null;
             if (img && (newest == null || f.t > newest)) newest = f.t;
             parts.push({site, cov: d.coverage[id] || [], img});
         }
@@ -229,6 +232,35 @@
         if (out) out = `<g opacity="${op}">${out}</g>`;
         g.innerHTML = out;
         return satShown ? f.t : null;
+    }
+
+    /*
+     * The radar range selector beside the basemap (decided 2026-12-20): shown with View,
+     * Radar ticked and a radar picked. Near now every range (the one picked is fetched).
+     * Looking back, only when more than one is to be had: those with a frame held from then,
+     * the one picked selected, disabled when it has none.
+     */
+    let rangeSelKey = '';
+    function rangeSelect(r, t, liveT) {
+        const sel = $('radarRangeSel');
+        const km = ND.prefs.radarRange;
+        let opts = null;
+        if (r && !ND.REVIEW) {
+            const near = liveT - t <= RADAR.NEAR_NOW_MS;
+            const have = (k) => r.sites.some((id) => RADAR.frameAt(r.frames[id] && r.frames[id][k], t, liveT));
+            opts = r.ranges.map((k) => ({k, ok: near || have(k)}));
+            const offered = new Set(opts.filter((o) => o.ok).map((o) => o.k));
+            offered.add(km);
+            if (!near && offered.size < 2) opts = null;
+        }
+        const key = opts ? km + '|' + opts.map((o) => o.k + (o.ok ? '+' : '-')).join(',') : '';
+        if (key === rangeSelKey) return;
+        rangeSelKey = key;
+        sel.classList.toggle('hidden', !opts);
+        sel.innerHTML = opts
+            ? opts.map((o) => `<option value="${o.k}"${o.ok ? '' : ' disabled'}>${o.k} km</option>`).join('')
+            : '';
+        if (opts) sel.value = String(km);
     }
 
     /*
@@ -935,6 +967,12 @@
         svg.addEventListener('touchend', tEnd);
         svg.addEventListener('touchcancel', tEnd);
 
+        $('radarRangeSel').addEventListener('change', (e) => {
+            ND.setPrefs({radarRange: Number(e.target.value)});
+            radarKey = '';
+            redraw();
+            ND.refresh(); // a poll now: the server starts on the range picked
+        });
         $('satSel').addEventListener('change', (e) => {
             ND.setPrefs({satProduct: e.target.value});
             satKey = '';

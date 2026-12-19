@@ -3,10 +3,11 @@
    follows: radar and satellite from the Australian Bureau of Meteorology. As planned for
    Nemesis 2 (Plan-v2.md), future releases will take the weather from another plugin, as
    they will the race tracker, so Nemesis will work for races and waters beyond the CYCA's.
- + Chart: weather radar from the Bureau of Meteorology (Australia). Pick up to 8 radars and
-   a range on the new Setup, Weather tab; the server fetches each one's latest image about
-   every 5 minutes, when it has internet, and only while a browser is showing them. View,
-   Radar shows each radar, its coverage, and its image. Never exported.
+ + Chart: weather radar from the Bureau of Meteorology (Australia). Pick up to 8 radars on
+   the new Setup, Weather tab; the server fetches each one's latest image about every 5
+   minutes, when it has internet, and only while a browser is showing them. View, Radar
+   shows each radar, its coverage, and its image, at a range picked beside the basemap,
+   each screen its own. Never exported.
  + Chart: satellite cloud pictures from the Bureau of Meteorology. View, Satellite (off at
    first) lays the latest one over the chart, cloud white and clear sky see-through. A
    selector beside the basemap picks infrared (the default), enhanced infrared, visible or
@@ -15,7 +16,7 @@
    one is. Never exported.
  + Chart: radar and satellite images are fetched only for now, never for a past time, but
    those fetched are kept as long as the track history and shown again when the time is
-   moved back. Looking back, the satellite selector offers only the pictures held from then.
+   moved back. Looking back, the range and picture selectors offer only those held from then.
  + Chart: a Dark basemap, dark slate grey, so satellite cloud stands out.
 
 ## 1.0.4 Divisions in Show, wind through a replayed race

@@ -14,7 +14,7 @@
     let data = null; // the last GET /radar answer
     let loading = null;
     let failed = null; // the last read's error
-    let pending = null; // picks sent and not yet confirmed: {sites, rangeKm}
+    let pending = null; // picks sent and not yet confirmed: {sites}
 
     function load(query = '') {
         if (ND.REVIEW) return Promise.resolve();
@@ -119,11 +119,11 @@
     };
 
     /* ---------- Setup, Weather ---------- */
-    async function send(sites, rangeKm) {
-        pending = {sites, rangeKm};
+    async function send(sites) {
+        pending = {sites};
         render(ND.view, true);
         try {
-            const r = await ND.api.put('setRadar', {sites, rangeKm});
+            const r = await ND.api.put('setRadar', {sites});
             if (r && r.statusCode && r.statusCode !== 200) throw new Error(r.message || 'refused');
         } catch (e) {
             alert('Radar: ' + (e.status === 401 || e.status === 403 ? 'login needed' : e.message));
@@ -135,7 +135,7 @@
 
     function picks() {
         if (pending) return pending;
-        return data ? {sites: data.sites, rangeKm: data.rangeKm} : {sites: [], rangeKm: 128};
+        return data ? {sites: data.sites} : {sites: []};
     }
 
     const hm = (t) => new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
@@ -153,9 +153,13 @@
         }
         const st = data.status || {};
         // Fetched only while a Chart shows the images (lib/radar.js).
-        if (st.state === 'idle' && !data.wanted) parts.push('fetched only while a Chart shows radar');
+        if (st.state === 'idle' && !(data.wanted && data.wanted.length))
+            parts.push('fetched only while a Chart shows radar');
         const frames = (view && view.snap && view.snap.radar && view.snap.radar.frames) || data.frames || {};
-        const newest = Math.max(-Infinity, ...Object.values(frames).map((l) => l[l.length - 1].t));
+        const newest = Math.max(
+            -Infinity,
+            ...Object.values(frames).flatMap((byKm) => Object.values(byKm).map((l) => l[l.length - 1].t))
+        );
         if (Number.isFinite(newest)) parts.push(`latest image ${hm(newest)}`);
         if (st.state === 'error')
             parts.push(`<span class="err">the Bureau did not answer: ${DRAW.esc(st.error || '')}</span>`);
@@ -169,14 +173,6 @@
         if (!data && !loading && !failed) load();
         else sync(view); // the list or the picks changed on the server
         const p = picks();
-        const sel = $('radarRange');
-        const ranges = (data && data.ranges) || [64, 128, 256, 512];
-        const opts = ranges.map((km) => `<option value="${km}">${km} km</option>`).join('');
-        if (sel.dataset.k !== opts) {
-            sel.innerHTML = opts;
-            sel.dataset.k = opts;
-        }
-        if (document.activeElement !== sel) sel.value = String(p.rangeKm);
         $('radarRefresh').disabled = !!(data && data.sitesBusy);
         $('radarStatus').innerHTML = statusLine(view);
         // The list, nearest first when our position is known.
@@ -186,7 +182,7 @@
         list.sort((a, b) => (us ? dist.get(a.id) - dist.get(b.id) : a.name.localeCompare(b.name)));
         const picked = new Set(p.sites);
         const max = (data && data.maxSites) || 8;
-        const missing = new Set((data && data.missing) || []);
+        const missing = (data && data.missing) || {}; // radar id -> ranges shown with no images
         const rows = list.map((s) => {
             const d = dist.get(s.id);
             const on = picked.has(s.id);
@@ -196,7 +192,9 @@
                 `<input type="checkbox" data-id="${s.id}"${on ? ' checked' : ''}${off ? ' disabled' : ''}/>` +
                 `<b>${DRAW.esc(s.name)}</b> <span class="note">${DRAW.esc(s.state)}</span>` +
                 (d != null ? ` <span class="note">${UNITS.fmt(UNITS.nm(d), 0)} nm</span>` : '') +
-                (on && missing.has(s.id) ? ' <span class="err">no images at this range</span>' : '') +
+                (on && missing[s.id]
+                    ? ` <span class="err">no images at ${missing[s.id].map((km) => km + ' km').join(', ')}</span>`
+                    : '') +
                 `</label>`
             );
         });
@@ -222,9 +220,8 @@
             const id = Number(c.dataset.id);
             const p = picks();
             const sites = c.checked ? [...p.sites.filter((x) => x !== id), id] : p.sites.filter((x) => x !== id);
-            send(sites, p.rangeKm);
+            send(sites);
         });
-        $('radarRange').addEventListener('change', (e) => send(picks().sites, Number(e.target.value)));
         $('radarRefresh').addEventListener('click', () => load('?refresh=1&wait=1'));
     }
 

@@ -37,7 +37,7 @@ const {fetchFinishTimes} = require('./lib/cyca-finish-times');
 const OFFICIAL_FINISH_MS = 5 * 60e3;
 const {AutoTcfs} = require('./lib/cyca-auto-tcf');
 const {CycaDivisions, fetchDivisions} = require('./lib/cyca-divisions');
-const {Radar} = require('./lib/radar');
+const {Radar, parseRange} = require('./lib/radar');
 const {Satellite, parseWant} = require('./lib/satellite');
 const exporter = require('./lib/export');
 const exportSources = require('./lib/export-sources');
@@ -633,7 +633,7 @@ module.exports = function (app, deps = {}) {
                 return state.userState.clearTcfs().then(() => complete(200, 'OK'));
             })
         );
-        // value {sites: [radar id], rangeKm: 64|128|256|512}: the radars whose images are
+        // value {sites: [radar id]}: the radars whose images are
         // fetched for the Chart (Setup, Weather; lib/radar.js). {sites: []} stops fetching.
         app.registerPutHandler('vessels.self', PUT_PATHS.setRadar, (ctx, path, value) =>
             command(() => state.radar.set(value).then((r) => (r.ok ? complete(200, 'OK') : complete(400, r.error))))
@@ -756,8 +756,9 @@ module.exports = function (app, deps = {}) {
         router.get(prefix + '/snapshot', (req, res) => {
             const s = running(res);
             if (!s) return;
-            // radar=1: this webapp is showing radar images now (lib/radar.js fetches only then).
-            if (req.query.radar === '1') s.radar.want();
+            // radar=<km>: this webapp is showing radar images at that range now (lib/radar.js
+            // fetches only then); radar=1, as before ranges were picked on the Chart: 128 km.
+            if (req.query.radar) s.radar.want(req.query.radar === '1' ? 128 : parseRange(req.query.radar));
             // sat=product,west,south,east,north,degrees a pixel: the satellite product this
             // webapp shows, and the view it shows it in.
             const satView = req.query.sat ? parseWant(req.query.sat) : null;
