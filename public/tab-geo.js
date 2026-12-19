@@ -143,7 +143,7 @@
             parts.push({site, cov: d.coverage[id] || [], img});
         }
         const key =
-            `${center.wx}|${center.wy}|${zoom}|${W}x${H}|${rotDeg.toFixed(3)}|${d.v}|${!!ND.prefs.names}|` +
+            `${center.wx}|${center.wy}|${zoom}|${W}x${H}|${rotDeg.toFixed(3)}|${d.v}|${!!ND.prefs.names}|${km}|` +
             parts.map((p) => `${p.site.id}:${p.img ? p.img.url : '-'}`).join(',');
         radarShown = newest != null;
         if (key === radarKey) return newest;
@@ -161,6 +161,16 @@
                 if (pts.length < 3) continue;
                 s += `<path class="radarcov" d="M${pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join('L')}Z" fill="#2a6fdb" fill-opacity="0.04" stroke="#2a6fdb" stroke-opacity="0.55" stroke-width="1" stroke-dasharray="5 4"/>`;
             }
+        // The picked range: a dotted ring round each radar, as on the Bureau's own images,
+        // labelled at its north point with Names.
+        for (const p of parts) {
+            const pts = RADAR.ring(p.site, km).map(([lat, lon]) => projPx(mercX(lon), mercY(lat)));
+            s += `<path class="radarring" d="M${pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join('L')}Z" fill="none" stroke="#2a6fdb" stroke-opacity="0.6" stroke-width="1" stroke-dasharray="1.5 3"/>`;
+            if (ND.prefs.names) {
+                const [x, y] = pts[0];
+                s += `<text class="radarringlbl" transform="rotate(${rotDeg.toFixed(3)}, ${x.toFixed(1)}, ${y.toFixed(1)})" x="${(x + 4).toFixed(1)}" y="${(y - 3).toFixed(1)}" font-family="${FONT}" font-size="9" fill="#2a6fdb" stroke="#fff" stroke-width="3" paint-order="stroke">${km} km</text>`;
+            }
+        }
         for (const p of parts) {
             const [x, y] = projPx(mercX(p.site.lon), mercY(p.site.lat));
             s +=

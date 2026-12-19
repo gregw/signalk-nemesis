@@ -6,8 +6,8 @@
  + Chart: weather radar from the Bureau of Meteorology (Australia). Pick up to 8 radars on
    the new Setup, Weather tab; the server fetches each one's latest image about every 5
    minutes, when it has internet, and only while a browser is showing them. View, Radar
-   shows each radar, its coverage, and its image, at a range picked beside the basemap,
-   each screen its own. Never exported.
+   shows each radar, its coverage, a ring at the range picked beside the basemap (each
+   screen its own), and its image. Never exported.
  + Chart: satellite cloud pictures from the Bureau of Meteorology. View, Satellite (off at
    first) lays the latest one over the chart, cloud white and clear sky see-through. A
    selector beside the basemap picks infrared (the default), enhanced infrared, visible or

@@ -60,6 +60,20 @@
         return GEO.destination(site, Math.atan2(x, y), dKm * 1000);
     }
 
+    /**
+     * The ring at rangeKm round the radar, as BoM draws range rings on its own images
+     * (decided 2026-12-20: the picked range on the Chart, beside the coverage outline): n
+     * points, [lat, lon], each rangeKm from the site, as the frames are projected.
+     */
+    function ring(site, rangeKm, n = 120) {
+        const out = [];
+        for (let k = 0; k < n; k++) {
+            const p = GEO.destination(site, (2 * Math.PI * k) / n, rangeKm * 1000);
+            out.push([p.lat, p.lon]);
+        }
+        return out;
+    }
+
     /** The frame's {north, south, west, east} bounds, degrees, from points round its edge. */
     function bounds(site, rangeKm) {
         let north = -90;
@@ -147,6 +161,7 @@
         NEAR_NOW_MS,
         PAST_AGE_MS,
         kmPerPx,
+        ring,
         framePixel,
         pixelPoint,
         bounds,

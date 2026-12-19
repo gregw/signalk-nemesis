@@ -108,3 +108,14 @@ test('reproject leaves out the banner across the top and the caption across the 
     assert.equal(opaqueAt(under.lat, under.lon).a, 255, 'below it');
     assert.equal(opaqueAt(bottom.lat, bottom.lon).a, 0, 'caption row');
 });
+
+test('ring: every point the range from the radar, the first due north', () => {
+    const geo = require('../lib/geo');
+    const pts = R.ring(SITE, 128, 60);
+    assert.equal(pts.length, 60);
+    for (const [lat, lon] of pts) {
+        const d = geo.distance(SITE, {lat, lon});
+        assert.ok(Math.abs(d - 128e3) < 50, `${d} m`);
+    }
+    assert.ok(Math.abs(pts[0][1] - SITE.lon) < 1e-9 && pts[0][0] > SITE.lat, 'north');
+});

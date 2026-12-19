@@ -113,12 +113,38 @@ test('Setup, Weather: the list nearest first; tick a radar; the Chart shows it n
         ['512 km', false]
     ]);
     assert.equal(await page.locator('#mapradar path.radarcov').count(), 1, 'its coverage');
+    // The range ring: round the radar at 128 km, so it about touches the image's edges (the
+    // image spans the range each way; on Mercator its square's corners bulge a little past
+    // the ring's, so within a few frame pixels), and centred on the radar's mark.
+    const fit = await page.evaluate(() => {
+        const r = document.querySelector('#mapradar path.radarring').getBoundingClientRect();
+        const i = document.querySelector('#mapradar image.radarimg').getBoundingClientRect();
+        const m = document.querySelector('#mapradar .radarsite rect').getBoundingClientRect();
+        return {
+            r: [r.left, r.top, r.right, r.bottom],
+            i: [i.left, i.top, i.right, i.bottom],
+            c: [(r.left + r.right) / 2, (r.top + r.bottom) / 2],
+            m: [m.x + m.width / 2, m.y + m.height / 2],
+            px: i.width / 512
+        };
+    });
+    fit.r.forEach((v, k) =>
+        assert.ok(Math.abs(v - fit.i[k]) <= Math.max(3, 5 * fit.px), `ring by the image edge: ${JSON.stringify(fit)}`)
+    );
+    // The ring's box is centred east-west on the mark; north-south Mercator stretches the
+    // south half (southern hemisphere), so its centre sits a little south.
+    assert.ok(Math.abs(fit.c[0] - fit.m[0]) <= 3, `ring centred: ${JSON.stringify(fit)}`);
+    assert.ok(
+        fit.c[1] >= fit.m[1] && fit.c[1] - fit.m[1] < 0.05 * (fit.r[3] - fit.r[1]),
+        `ring centred: ${JSON.stringify(fit)}`
+    );
     assert.equal(await page.locator('#mapradar .radarsite').count(), 1, 'its mark');
     // Its name only with View, Names (off at first), as the boats'.
     assert.equal(await page.locator('#mapradar .radarsite text').count(), 0, 'no name with Names off');
     await page.click('#viewBtn');
     await page.check('#namesChk');
     await page.locator('#mapradar .radarsite text', {hasText: 'Nearby radar'}).waitFor({state: 'attached'});
+    await page.locator('#mapradar text.radarringlbl', {hasText: '128 km'}).waitFor({state: 'attached'});
     await page.uncheck('#namesChk');
     await page.locator('#mapradar .radarsite text').waitFor({state: 'detached'});
     await page.click('#viewBtn');
@@ -213,8 +239,13 @@ test('Setup, Weather: the list nearest first; tick a radar; the Chart shows it n
     // 256 km picked on this screen: asked for at 256 km, fetched (none at 256 on the service
     // now: no image); kept over a reload; back to 128.
     const n256 = ftp.log.length;
+    const ringW = async () =>
+        page.evaluate(() => document.querySelector('#mapradar path.radarring').getBoundingClientRect().width);
+    const w128 = await ringW();
     await page.selectOption('#radarRangeSel', '256');
     await page.locator('#mapradar image.radarimg').waitFor({state: 'detached'});
+    const w256 = await ringW();
+    assert.ok(Math.abs(w256 / w128 - 2) < 0.02, `the ring doubles: ${w128} to ${w256}`);
     for (let i = 0; i < 100 && !ftp.log.slice(n256).some((l) => l.includes('IDR282')); i++)
         await page.waitForTimeout(50);
     assert.ok(
