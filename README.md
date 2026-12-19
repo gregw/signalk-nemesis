@@ -52,12 +52,17 @@ The tabs (the **?** beside the title links to [Using the webapp](https://github.
 - **Chart**: the boats on a map, with Up at the top, each with a SOG/COG line as far as it
   sails in the period (optionally TCF corrected), and our track (and the selected boat's)
   back to the start. The OSM and Sea maps need internet. The **Course** box shows the course, and with true wind the **Wind** box
-  shows a wind ladder: lines across the wind, in nm upwind of us.
+  shows a wind ladder: lines across the wind, in nm upwind of us. **Radar** and
+  **Satellite** lay the Bureau of Meteorology's latest rain radar and cloud pictures over the
+  map, near now.
 - **⚙ Setup**, before the race:
   - **Course**: the race start (from signalk-racer or CYCA, or set it here) and the marks for
     Up = Course. Add waypoints made in your chart app, or import a route.
   - **CYCA**: pick a CYCA race to add tracker positions every 10 minutes and its IRC TCFs
     (needs internet), and link each tracker boat to its AIS boat so they show as one.
+  - **Weather**: the Bureau of Meteorology radars and satellite picture for the Chart (needs
+    internet; fetched only while a Chart shows them). For now built in as a companion to the
+    CYCA races; later releases will take weather from a separate plugin.
   - **Data**: when a boat counts as stale (30 minutes without a report by default: greyed,
     its lines broken), and clearing the history or the TCFs.
 

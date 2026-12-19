@@ -1,4 +1,4 @@
-# Plan: Nemesis 2.0 and a race tracker import plugin
+# Plan: Nemesis 2.0, a race tracker import plugin, and weather from another plugin
 
 Status: draft, started 2026-12-10. Nothing here is built. Items marked `TODO(verify)` have not been checked against signalk-server 2.30.0 (the HALPI2 version); checks so far were against the 2.38.0 install in `/usr/lib/node_modules/signalk-server`.
 
@@ -25,6 +25,7 @@ Benefits: other Signal K clients see tracker positions for AIS boats out of rang
 5. **Persistence of mappings.** YB trackers are allocated race by race, so a race mapping is per race. A name to MMSI(s) table is persisted across races and only proposes the mapping next race; it is applied once acknowledged.
 6. **Several MMSIs for one boat.** Typically only one is active in a race. If two are active, only one is published to, and it must go stale before publishing switches to the other.
 7. Nemesis 2.0 keeps its built-in CYCA fetch, deprecated, and hides it when the importer is detected.
+8. **Weather too** (Greg, 2026-12-19). The Bureau of Meteorology radar and satellite built into Nemesis 1.1.0 are a companion to the CYCA races. Later releases take the weather from another plugin, as they will the race tracker, so Nemesis applies beyond CYCA races and Australian waters (7.5).
 
 ## 4. What the current plugin does (for reference)
 
@@ -144,6 +145,12 @@ One plugin, a core and one adapter per tracker. An adapter could be split into i
 - 2.x: `auto` prefers the importer.
 - 3.0: remove the built-in source.
 
+### 7.5 Weather
+
+- Built in since 1.1.0 (`lib/radar.js`, `lib/satellite.js`, `lib/ftp.js`, `lib/geotiff.js`; the Chart's View, Radar and Satellite; Setup, Weather): Bureau of Meteorology only, fetched only while a webapp shows it, never exported (the Bureau's terms).
+- To move to another plugin, as the tracker does (decision 8). Not decided: whether that plugin exists already or is written for this, how it serves images (they are not Signal K data model values), and how Nemesis finds it. Keep the fetch-only-while-shown rule and the no-export rule whichever plugin fetches.
+- The same seam pattern as the tracker: a weather seam with the built-in BoM source (deprecated once another exists) and the other plugin.
+
 ## 8. Testing
 
 - Unit: mapping model (proposal, acknowledge, race change, MMSI uniqueness), source classification, gap-fill merge by source, detection and its stickiness.
@@ -159,3 +166,4 @@ One plugin, a core and one adapter per tracker. An adapter could be split into i
 4. ~~Whether TCFs and finish times move to the importer or stay CYCA-aware in Nemesis.~~ Decided (Greg, 2026-12-15): the importer only supplies facts from the feed (each boat's official TCF, division and official finish time, via `metadata(race)`), with no judgement about which TCF to use. Nemesis keeps the choice of TCF (manual, auto-apply from the feed, which division), finish detection from tracks with official times preferred, and the whole Race tab. So Nemesis works on AIS alone, and the importer stays free of handicap rules. Of the current Setup, CYCA tab, the race selection and mapping move to the importer; its TCF part stays in Nemesis.
 5. Old `cyca:` boats in journals after the upgrade (7.3).
 6. Whether to start the Nemesis-side generalisation (7.1) before YB and CYCA reply.
+7. Which plugin supplies weather, and how (7.5).

@@ -1,4 +1,8 @@
-## Unreleased
+## 1.1.0 Weather radar and satellite on the Chart
+ + Weather is built into this plugin for now, as a companion to the CYCA races it already
+   follows: radar and satellite from the Australian Bureau of Meteorology. As planned for
+   Nemesis 2 (Plan-v2.md), future releases will take the weather from another plugin, as
+   they will the race tracker, so Nemesis will work for races and waters beyond the CYCA's.
  + Chart: weather radar from the Bureau of Meteorology (Australia). Pick up to 8 radars and
    a range on the new Setup, Weather tab; the server fetches each one's latest image about
    every 5 minutes, when it has internet, and only while a browser is showing them. View,
