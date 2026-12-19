@@ -69,7 +69,7 @@ const ND = (() => {
             cogLines: false, // Chart: each boat's SOG/COG line ahead (View, COG indicator)
             names: false, // Chart: boat names beside the hulls (View, Names)
             relPerf: true, // Chart: a halo per boat, green gaining on us on corrected time, red losing (View)
-            radar: true, // Chart: the radars picked on Setup, Radar, and their images near now (View, Radar)
+            radar: true, // Chart: the radars picked on Setup, Weather, and their images near now (View, Radar)
             chartLimits: true // Boats and Race: cap strip chart ranges (DRAW.LEAD_NM_PER_H, DRAW.SPEED_SPAN_KN)
         },
         REVIEW ? window.ND_STATIC_SOURCE.data.prefs || {} : loadPrefs()
@@ -89,6 +89,7 @@ const ND = (() => {
     if (typeof prefs.names !== 'boolean') prefs.names = false;
     if (typeof prefs.velWind !== 'boolean') prefs.velWind = true;
     if (typeof prefs.radar !== 'boolean') prefs.radar = true;
+    if (typeof prefs.satellite !== 'boolean') prefs.satellite = false;
     delete prefs.vecTails; // the Vectors Tails box went (2026-12-07)
     // Up 'course' used to mean our COG (now 'cog'); 'course' is now the course of marks.
     if (!prefs.upV) {
@@ -244,7 +245,8 @@ const ND = (() => {
         }
         inFlight = true;
         try {
-            const snap = await source.get('/snapshot' + (radarWanted() ? '?radar=1' : ''));
+            const asks = [radarWanted() ? 'radar=1' : null, satWanted()].filter(Boolean);
+            const snap = await source.get('/snapshot' + (asks.length ? '?' + asks.join('&') : ''));
             // A backfill filled in history (a new nemesis): fetch the tracks in full now,
             // not at the next resync, as the incremental fetch only asks for newer reports.
             const filled = snap.cyca ? snap.cyca.filled : null;
@@ -280,6 +282,16 @@ const ND = (() => {
         if (REVIEW || document.hidden || prefs.tab !== 'geo' || !prefs.radar) return false;
         const r = M.snap && M.snap.radar;
         return !!(r && r.sites.length) && liveNow() - nowT() <= RADAR.NEAR_NOW_MS;
+    }
+
+    /*
+     * The satellite part this page shows now, as 'sat=west,south,east,north,degrees a pixel'
+     * (the Chart works it out: tab-geo.js renderSat), or null: as radarWanted.
+     */
+    function satWanted() {
+        if (REVIEW || document.hidden || prefs.tab !== 'geo' || !prefs.satellite) return null;
+        const w = ND.sat && ND.sat.want;
+        return w ? 'sat=' + w : null;
     }
 
     function schedule() {

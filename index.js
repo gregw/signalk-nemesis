@@ -38,6 +38,7 @@ const OFFICIAL_FINISH_MS = 5 * 60e3;
 const {AutoTcfs} = require('./lib/cyca-auto-tcf');
 const {CycaDivisions, fetchDivisions} = require('./lib/cyca-divisions');
 const {Radar} = require('./lib/radar');
+const {Satellite, parseWant} = require('./lib/satellite');
 const exporter = require('./lib/export');
 const exportSources = require('./lib/export-sources');
 const VERSION = require('./package.json').version;
@@ -73,7 +74,8 @@ const PUT_PATHS = {
     clearTcfs: 'navigation.racing.nemesis.clearTcfs',
     unlinkAllCyca: 'navigation.racing.nemesis.unlinkAllCyca',
     loadCycaRace: 'navigation.racing.nemesis.loadCycaRace',
-    setRadar: 'navigation.racing.nemesis.setRadar'
+    setRadar: 'navigation.racing.nemesis.setRadar',
+    setSatellite: 'navigation.racing.nemesis.setSatellite'
 };
 const MAX_PERIOD_MS = 24 * 3600e3;
 // Our own CYCA fixes fill our track only where no instrument sample is this near.
@@ -205,8 +207,8 @@ const schema = {
 
 /**
  * @param {object} app Signal K server app
- * @param {object} [deps] test seams: {fetch} for the CYCA feed, {radar: {host, port}} for the
- *   Bureau of Meteorology's FTP service
+ * @param {object} [deps] test seams: {fetch} for the CYCA feed, {bom: {host, port}} for the
+ *   Bureau of Meteorology's FTP service (radar and satellite)
  */
 module.exports = function (app, deps = {}) {
     const fetchImpl = deps.fetch || globalThis.fetch;
@@ -415,14 +417,23 @@ module.exports = function (app, deps = {}) {
             onError: (e) => app.error(`Divisions from CYCA: ${e.message}`)
         });
         // Weather radar images for the Chart (lib/radar.js): nothing is fetched until a radar
-        // is picked on Setup, Radar. Its clock is the wall clock: the frames carry real times.
+        // is picked on Setup, Weather. Its clock is the wall clock: the frames carry real times.
         state.radar = new Radar({
             dataDir: app.getDataDirPath(),
-            host: deps.radar && deps.radar.host,
-            port: deps.radar && deps.radar.port,
+            host: deps.bom && deps.bom.host,
+            port: deps.bom && deps.bom.port,
             onError: (e) => app.error(`Radar: ${e.message}`)
         });
         state.radar.start();
+        // Satellite cloud images (lib/satellite.js): only the tiles a webapp shows, only while
+        // one does.
+        state.satellite = new Satellite({
+            dataDir: app.getDataDirPath(),
+            host: deps.bom && deps.bom.host,
+            port: deps.bom && deps.bom.port,
+            onError: (e) => app.error(`Satellite: ${e.message}`)
+        });
+        state.satellite.start();
         recorded.scan().then(() => {
             if (state && state.cyca === cyca) {
                 cyca.setRace(cycaState.raceId);
@@ -502,6 +513,7 @@ module.exports = function (app, deps = {}) {
             state.autoTcfs,
             state.divisions,
             state.radar,
+            state.satellite,
             state.journal
         ]) {
             try {
@@ -621,9 +633,18 @@ module.exports = function (app, deps = {}) {
             })
         );
         // value {sites: [radar id], rangeKm: 64|128|256|512}: the radars whose images are
-        // fetched for the Chart (Setup, Radar; lib/radar.js). {sites: []} stops fetching.
+        // fetched for the Chart (Setup, Weather; lib/radar.js). {sites: []} stops fetching.
         app.registerPutHandler('vessels.self', PUT_PATHS.setRadar, (ctx, path, value) =>
             command(() => state.radar.set(value).then((r) => (r.ok ? complete(200, 'OK') : complete(400, r.error))))
+        );
+        // value {product}: the satellite images for the Chart (Setup, Weather; lib/satellite.js).
+        app.registerPutHandler('vessels.self', PUT_PATHS.setSatellite, (ctx, path, value) =>
+            command(() => {
+                if (!value || typeof value.product !== 'string') return complete(400, 'value must be {product}');
+                return state.satellite
+                    .setProduct(value.product)
+                    .then((r) => (r.ok ? complete(200, 'OK') : complete(400, r.error)));
+            })
         );
         // value true: remove every CYCA link (they are kept across races, by CYCA name).
         // value true: read every CYCA boat's whole track from the start (Setup, CYCA, Load the
@@ -745,13 +766,18 @@ module.exports = function (app, deps = {}) {
             if (!s) return;
             // radar=1: this webapp is showing radar images now (lib/radar.js fetches only then).
             if (req.query.radar === '1') s.radar.want();
+            // sat=west,south,east,north,degrees a pixel: the view this webapp shows satellite in.
+            const satView = req.query.sat ? parseWant(req.query.sat) : null;
+            if (satView) s.satellite.want(satView);
             const snap = snapshotOf(s, s.clock(), viewOf(s));
-            // Here, not in snapshotOf: radar images never go into an exported review page.
+            // Here, not in snapshotOf: radar and satellite images never go into an exported
+            // review page.
             snap.radar = s.radar.summary();
+            snap.satellite = s.satellite.summary();
             res.json(snap);
         });
 
-        // Setup, Radar and the Chart: the site list, the picks with their coverage, and the
+        // Setup, Weather and the Chart: the site list, the picks with their coverage, and the
         // fetching state (lib/radar.js). The site list is read from the Bureau the first time
         // it is asked for, and again with ?refresh=1; ?wait=1 answers once that read is done.
         router.get(prefix + '/radar', (req, res) => {
@@ -774,6 +800,27 @@ module.exports = function (app, deps = {}) {
                 if (err) return res.status(404).json({error: 'no such radar frame'});
                 res.status(200);
                 res.setHeader('Content-Type', 'image/png');
+                res.setHeader('Cache-Control', 'private, max-age=86400, immutable');
+                res.end(buf);
+            });
+        });
+
+        // Setup, Weather: the satellite products and the fetching state (lib/satellite.js).
+        router.get(prefix + '/satellite', (req, res) => {
+            const s = running(res);
+            if (s) res.json(s.satellite.toJSON());
+        });
+
+        // A held satellite tile by name (?f=IDE00431.202612191000.0.14.11.jpg): never changes.
+        router.get(prefix + '/satellite/img', (req, res) => {
+            const s = running(res);
+            if (!s) return;
+            const file = s.satellite.tilePath(req.query.f);
+            if (!file) return res.status(404).json({error: 'no such satellite tile'});
+            fs.readFile(file, (err, buf) => {
+                if (err) return res.status(404).json({error: 'no such satellite tile'});
+                res.status(200);
+                res.setHeader('Content-Type', 'image/jpeg');
                 res.setHeader('Cache-Control', 'private, max-age=86400, immutable');
                 res.end(buf);
             });

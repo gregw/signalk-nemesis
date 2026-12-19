@@ -1,5 +1,5 @@
 'use strict';
-/* global ND, DERIVE, DRAW, GEO, RADAR */
+/* global ND, DERIVE, DRAW, GEO, RADAR, SAT */
 /*
  * Chart tab (id geo, named Geo until 2026-12-06): Web Mercator map rotated so Up is at the top, with the waypoint marker,
  * age-tapered tails over the period, and thin full tracks back to the race start (ours and
@@ -37,6 +37,8 @@
     let tileKey = '';
     let radarKey = '';
     let radarShown = false; // a radar image is on the chart (for the attribution)
+    let satKey = '';
+    let satShown = false;
     let lastView = null;
 
     const mercX = (lon) => lon / 360 + 0.5;
@@ -110,7 +112,7 @@
     }
 
     /*
-     * Radar (View, Radar; Setup, Radar picks them): each picked radar's coverage edge and a
+     * Radar (View, Radar; Setup, Weather picks them): each picked radar's coverage edge and a
      * mark at the radar, and its frame for the time shown, only near now (public/radar.js
      * frameAt). Under the tracks, over the basemap. Rebuilt like the tiles, only when the
      * view, the picks or a frame change.
@@ -168,6 +170,67 @@
         }
         g.innerHTML = s;
         return newest;
+    }
+
+    /*
+     * Satellite (View, Satellite; Setup, Weather picks the picture): the newest frame's tiles
+     * over the view, from one page (SAT.pageFor), only near now (public/satellite.js
+     * shownAt). Sets ND.sat.want, the view the snapshot poll asks the server to fetch for
+     * (lib/satellite.js): the circle round the screen, so a rotated chart is covered.
+     * Returns the frame time shown, or null.
+     */
+    function renderSat(view) {
+        const g = $('mapsat');
+        const s = view.snap && view.snap.satellite;
+        const on = !!(ND.sat && ND.prefs.satellite && !ND.REVIEW && s);
+        const liveT = ND.liveNow();
+        const near = liveT - view.now <= SAT.NEAR_NOW_MS;
+        if (ND.sat) {
+            const R = Math.hypot(W, H) / 2 / scale();
+            const west = (center.wx - R - 0.5) * 360;
+            const east = (center.wx + R - 0.5) * 360;
+            ND.sat.want =
+                on && near
+                    ? SAT.wantOf(west, invMercLat(center.wy + R), east, invMercLat(center.wy - R), 360 / scale())
+                    : null;
+        }
+        const f = s && s.frame;
+        if (!on || !f || !SAT.shownAt(f.t, view.now, liveT)) {
+            if (satKey) g.innerHTML = '';
+            satKey = '';
+            satShown = false;
+            return null;
+        }
+        const R = Math.hypot(W, H) / 2 / scale();
+        const box = {
+            west: (center.wx - R - 0.5) * 360,
+            east: (center.wx + R - 0.5) * 360,
+            north: invMercLat(center.wy - R),
+            south: invMercLat(center.wy + R)
+        };
+        const fr = {...f, product: s.product};
+        // Reading a tile starts its read: the finest complete page's tiles are asked first.
+        const pick = SAT.pageFor(f, box, (id) => !!ND.sat.tile(fr, id, s.style));
+        const shown = pick
+            ? pick.ids.map((id) => ({id, b: SAT.tileBounds(f, id), img: ND.sat.tile(fr, id, s.style)}))
+            : [];
+        const key =
+            `${center.wx}|${center.wy}|${zoom}|${W}x${H}|${s.product}|${f.stamp}|` +
+            shown.map((x) => (x.img ? x.id : '-')).join(',');
+        satShown = shown.some((x) => x.img);
+        if (key === satKey) return satShown ? f.t : null;
+        satKey = key;
+        let out = '';
+        const op = s.style === 'cloud' ? 0.85 : 0.8;
+        for (const x of shown) {
+            if (!x.img) continue;
+            const [x0, y0] = projPx(mercX(x.b.west), mercY(x.b.north));
+            const [x1, y1] = projPx(mercX(x.b.east), mercY(x.b.south));
+            out += `<image class="satimg" href="${x.img.url}" x="${x0.toFixed(2)}" y="${y0.toFixed(2)}" width="${(x1 - x0).toFixed(2)}" height="${(y1 - y0).toFixed(2)}" preserveAspectRatio="none"/>`;
+        }
+        if (out) out = `<g opacity="${op}">${out}</g>`;
+        g.innerHTML = out;
+        return satShown ? f.t : null;
     }
 
     function northIndicator(rot) {
@@ -524,6 +587,7 @@
         const cy = H / 2;
         $('maprot').setAttribute('transform', `rotate(${(-rotDeg).toFixed(3)}, ${cx.toFixed(1)}, ${cy.toFixed(1)})`);
         renderTiles();
+        const satT = renderSat(view);
         const radarT = renderRadar(view);
         let s = '';
         const upright = (x, y) => `transform="rotate(${rotDeg.toFixed(3)}, ${x.toFixed(1)}, ${y.toFixed(1)})"`;
@@ -652,7 +716,11 @@
         $('radarChk').disabled = !radarPicked;
         $('radarLbl').classList.toggle('off', !radarPicked);
         let o = scaleBar() + northIndicator(rotDeg);
-        const attr = [ATTR[ND.prefs.base], radarShown ? 'Radar &#169; Bureau of Meteorology' : null].filter(Boolean);
+        $('satChk').checked = !!ND.prefs.satellite;
+        const bom = [radarShown ? 'Radar' : null, satShown ? 'Satellite' : null].filter(Boolean);
+        const attr = [ATTR[ND.prefs.base], bom.length ? bom.join(', ') + ' &#169; Bureau of Meteorology' : null].filter(
+            Boolean
+        );
         if (attr.length)
             o += `<text x="${W - 4}" y="${H - 5}" text-anchor="end" font-family="${FONT}" font-size="8" fill="#8090a0">${attr.join(' &middot; ')}</text>`;
         $('mapoverlay').innerHTML = o;
@@ -663,6 +731,9 @@
             (anyTracker ? ' &middot; ' + DRAW.TRACKER_KEY : '') +
             (radarT != null
                 ? ` &middot; radar ${new Date(radarT).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}`
+                : '') +
+            (satT != null
+                ? ` &middot; satellite ${new Date(satT).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}`
                 : '');
     }
 
@@ -857,14 +928,18 @@
             ['cogChk', 'cogLines'],
             ['namesChk', 'names'],
             ['relPerfChk', 'relPerf'],
-            ['radarChk', 'radar']
+            ['radarChk', 'radar'],
+            ['satChk', 'satellite']
         ])
             $(id).addEventListener('change', (e) => {
                 ND.setPrefs({[key]: e.target.checked});
                 redraw();
             });
         // A review page has no radar (never exported: lib/radar.js).
-        if (ND.REVIEW) $('radarLbl').classList.add('hidden');
+        if (ND.REVIEW) {
+            $('radarLbl').classList.add('hidden');
+            $('satLbl').classList.add('hidden');
+        }
         $('fitBtn').addEventListener('click', () => {
             if (lastView && fitTo(lastView)) {
                 follow = true;

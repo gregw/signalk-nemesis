@@ -96,7 +96,7 @@
             <button data-tab="boats">Boats</button>
             <button data-tab="vectors">Vectors</button>
             <button data-tab="tcf" title="Race: handicap standings (TCF), sailed and to finish">Race</button>
-            <button data-tab="setup" class="gear" aria-label="Setup" title="Setup: course, CYCA, radar, data">
+            <button data-tab="setup" class="gear" aria-label="Setup" title="Setup: course, CYCA, weather, data">
                 &#9881;
             </button>
         </nav>
@@ -157,13 +157,18 @@
                                 <label id="windLbl" title="wind ladder (needs our true wind)"
                                     ><input type="checkbox" id="windChk" />Wind</label
                                 >
+                                <label id="namesLbl" title="each boat's name beside it, and each radar's"
+                                    ><input type="checkbox" id="namesChk" />Names</label
+                                >
                                 <label
                                     id="radarLbl"
-                                    title="the radars picked on Setup, Radar: each one's coverage, and its latest image while the time shown is within 15 minutes of now (Bureau of Meteorology)"
+                                    title="the radars picked on Setup, Weather: each one's coverage, and its latest image while the time shown is within 15 minutes of now (Bureau of Meteorology)"
                                     ><input type="checkbox" id="radarChk" />Radar</label
                                 >
-                                <label id="namesLbl" title="each boat's name beside it"
-                                    ><input type="checkbox" id="namesChk" />Names</label
+                                <label
+                                    id="satLbl"
+                                    title="satellite cloud picture (Setup, Weather picks which) while the time shown is within 15 minutes of now (Bureau of Meteorology)"
+                                    ><input type="checkbox" id="satChk" />Satellite</label
                                 >
                                 <label
                                     id="cogLbl"
@@ -196,6 +201,7 @@
                         <g clip-path="url(#mapclip)">
                             <g id="maprot">
                                 <g id="maptiles"></g>
+                                <g id="mapsat"></g>
                                 <g id="mapradar"></g>
                                 <g id="mapcontent"></g>
                             </g>
@@ -209,7 +215,7 @@
                 <nav class="subbar" id="subbar">
                     <button data-tab="course">Course</button>
                     <button data-tab="cyca">CYCA</button>
-                    <button data-tab="radar">Radar</button>
+                    <button data-tab="radar">Weather</button>
                     <button data-tab="data">Data</button>
                     <button data-tab="about">About</button>
                 </nav>
@@ -286,7 +292,7 @@
             </section>
             <section class="tabpane hidden" id="pane-radar">
                 <div class="plothead">
-                    <div class="mode"><b>Radar</b></div>
+                    <div class="mode"><b>Weather</b>: radar</div>
                 </div>
                 <p class="about-note radarnote">
                     Weather radar from the Bureau of Meteorology (Australia) for the Chart (View, Radar). While a Chart
@@ -308,6 +314,21 @@
                 </div>
                 <div class="coursebar" id="radarStatus"></div>
                 <div class="blist" id="radarList"></div>
+                <div class="plothead">
+                    <div class="mode"><b>Weather</b>: satellite</div>
+                </div>
+                <p class="about-note radarnote">
+                    Satellite cloud pictures from the Bureau of Meteorology for the Chart (View, Satellite), a new one
+                    every 10 minutes, each about 15 minutes after its time. While a Chart is showing satellite, the
+                    boat's server fetches just the part of the picture that Chart shows; with no Chart showing it,
+                    nothing is downloaded. Infrared shows cloud by night and day; visible and true colour only by day.
+                    Same terms as radar.
+                </p>
+                <div class="startbar">
+                    <span class="ctl-label">Picture</span>
+                    <select id="satProduct" class="racesel" aria-label="satellite picture"></select>
+                </div>
+                <div class="coursebar" id="satStatus"></div>
             </section>
             <section class="tabpane hidden" id="pane-data">
                 <div class="plothead">
@@ -383,6 +404,7 @@
         <script src="units.js"></script>
         <script src="geo.js"></script>
         <script src="radar.js"></script>
+        <script src="satellite.js"></script>
         <script src="derive.js"></script>
         <script src="draw.js"></script>
         <script src="static-source.js"></script>
@@ -394,6 +416,7 @@
         <script src="tab-course.js"></script>
         <script src="tab-cyca.js"></script>
         <script src="tab-radar.js"></script>
+        <script src="tab-sat.js"></script>
         <script src="tab-setup.js"></script>
     </body>
 </html>

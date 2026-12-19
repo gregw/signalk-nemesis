@@ -33,6 +33,7 @@ async function ftpSim(opts = {}) {
         if (opts.silent) return;
         let cwd = '/';
         let pasv = null; // a listening data server and the next data socket
+        let rest = 0; // REST offset for the next RETR
         const say = (s) => c.write(s + '\r\n');
         say('220-Welcome to the test FTP service.\r\n220-\r\n220 ');
         let buf = '';
@@ -119,9 +120,20 @@ async function ftpSim(opts = {}) {
                     }
                     say(`150 Opening BINARY mode data connection for ${arg} (${f.length} bytes).`);
                     const ds = await dataSock();
-                    ds.end(f);
-                    ds.on('close', () => say('226 Transfer complete.'));
+                    const from = rest;
+                    rest = 0;
+                    if (opts.onRetr) opts.onRetr(arg, from);
+                    // As vsftpd: the client closing early is answered 426.
+                    let whole = false;
+                    ds.end(f.subarray(from), () => (whole = true));
+                    ds.on('close', () => say(whole ? '226 Transfer complete.' : '426 Failure writing network stream.'));
                     return;
+                }
+                case 'REST': {
+                    const n = Number(arg);
+                    if (!Number.isInteger(n) || n < 0) return say('554 Invalid REST parameter.');
+                    rest = n;
+                    return say(`350 Restart position accepted (${n}).`);
                 }
                 case 'QUIT':
                     say('221 Goodbye.');

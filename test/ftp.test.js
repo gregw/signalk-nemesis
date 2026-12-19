@@ -86,3 +86,29 @@ test('a file over the size limit is refused', async (t) => {
         /more than 65536 bytes/
     );
 });
+
+test('range: bytes from an offset, the session usable after; fewer at the end of the file', async (t) => {
+    const big = files();
+    const body = Buffer.alloc(300 * 1024);
+    for (let i = 0; i < body.length; i++) body[i] = (i * 7) & 255;
+    big.set('/anon/gen/gms/big.tif', body);
+    const srv = await ftpSim({files: big});
+    t.after(() => srv.close());
+    const out = await withSession({host: '127.0.0.1', port: srv.port}, async (s) => {
+        await s.cwd('/anon/gen/gms');
+        const head = await s.range('big.tif', 0, 16384);
+        const mid = await s.range('big.tif', 200000, 5000);
+        const tail = await s.range('big.tif', body.length - 100, 5000);
+        const names = await s.list('*.tif');
+        return {head, mid, tail, names};
+    });
+    assert.ok(out.head.equals(body.subarray(0, 16384)));
+    assert.ok(out.mid.equals(body.subarray(200000, 205000)));
+    assert.ok(out.tail.equals(body.subarray(body.length - 100)), 'the last 100 bytes');
+    assert.deepEqual(out.names, ['big.tif'], 'still usable');
+    assert.ok(srv.log.includes('REST 200000'));
+    await assert.rejects(
+        withSession({host: '127.0.0.1', port: srv.port}, (s) => s.range('x', -1, 10)),
+        /bad offset/
+    );
+});

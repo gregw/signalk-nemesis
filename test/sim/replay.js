@@ -39,9 +39,9 @@ async function replayTo(hoursIn, opts = {}) {
     // opts.fetchFor(shiftMs, tracker): a fake feed of the race's tracker data on the same
     // shifted clock (test/sim/cyca-sim.js).
     const fetch = opts.fetchFor ? opts.fetchFor(shiftMs, rec.tracker) : opts.fetch || noFetch;
-    // Nor the Bureau's radar service: opts.radar {host, port} is a fake one (ftp-sim.js);
-    // by default a port nothing listens on.
-    const plugin = createPlugin(app, {fetch, radar: opts.radar || {host: '127.0.0.1', port: 9}});
+    // Nor the Bureau's FTP service (radar, satellite): opts.bom (or opts.radar) {host, port}
+    // is a fake one (ftp-sim.js); by default a port nothing listens on.
+    const plugin = createPlugin(app, {fetch, bom: opts.bom || opts.radar || {host: '127.0.0.1', port: 9}});
     plugin.registerWithRouter(app.pluginRouter);
     plugin.signalKApiRoutes(app.apiRouter);
     plugin.start(opts.config || {});

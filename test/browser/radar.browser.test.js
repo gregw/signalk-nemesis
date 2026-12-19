@@ -2,7 +2,7 @@
 /*
  * Radar in headless Chromium against the plugin replaying GC2026 at 24 h, with a fake of
  * the Bureau's FTP service (test/sim/ftp-sim.js, bom-sim.js; made-up sites near our boat):
- * Setup, Radar lists the radars nearest first and ticks one; the Chart draws its coverage,
+ * Setup, Weather lists the radars nearest first and ticks one; the Chart draws its coverage,
  * a mark at the radar and its frame, the frame's centre on the mark; View, Radar hides it
  * all; looking 30 minutes back keeps the coverage but drops the frame; the phone layout fits.
  */
@@ -65,7 +65,7 @@ async function shot(page, name) {
     if (SHOT_DIR) await page.screenshot({path: path.join(SHOT_DIR, name + '.png')});
 }
 
-test('Setup, Radar: the list nearest first; tick a radar; the Chart shows it near now only', async () => {
+test('Setup, Weather: the list nearest first; tick a radar; the Chart shows it near now only', async () => {
     const {ctx, page, errors} = await open(TABLET);
     // Snapshot polls saying this page shows radar images (radar=1).
     let asks = 0;

@@ -1,7 +1,7 @@
 'use strict';
 /* global ND, DRAW, GEO, RADAR, UNITS */
 /*
- * Setup, Radar: the Bureau of Meteorology's radars, to tick those whose images the server
+ * Setup, Weather: the Bureau of Meteorology's radars, to tick those whose images the server
  * fetches (lib/radar.js), and the range. Also the radar data the Chart draws (ND.radar):
  * the site list and the picks' coverage from GET /radar, read again whenever the
  * snapshot's radar.v changes, and each frame resampled once onto the Chart's Mercator grid
@@ -118,7 +118,7 @@
         site: (id) => (data ? data.list.find((s) => s.id === id) || null : null)
     };
 
-    /* ---------- Setup, Radar ---------- */
+    /* ---------- Setup, Weather ---------- */
     async function send(sites, rangeKm) {
         pending = {sites, rangeKm};
         render(ND.view, true);

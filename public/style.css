@@ -1276,7 +1276,7 @@ svg .hi {
     margin: 0;
 }
 
-/* Setup, Radar: one row per radar, a tick box to fetch its images. */
+/* Setup, Weather: one row per radar, a tick box to fetch its images. */
 .radarnote {
     margin: 2px 4px 8px;
     max-width: 60em;
