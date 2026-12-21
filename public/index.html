@@ -188,15 +188,23 @@
                                     title="a line ahead of each boat: as far as it would sail in the period at its latest SOG and COG"
                                     ><input type="checkbox" id="cogChk" />COG indicator</label
                                 >
+                                <div
+                                    class="viewhead"
+                                    title="how each other boat is doing against us: green when it gains (its VMG toward Up less ours, or SOG with North up), red when it loses; larger and stronger the bigger the difference, full at 1 kn"
+                                >
+                                    Relative performance:
+                                </div>
                                 <label
                                     id="relPerfLbl"
-                                    title="a halo round each boat for how it is doing now: green when it gains on us (its VMG toward Up less ours, or SOG with North up), red when it loses; larger and stronger the bigger the difference, full at 1 kn. With the average ticked too, a ring on the average's disc: outside it when doing better now, inside when worse, none when the same. With TCF ticked, on corrected time (x our TCF / its TCF), dashed for a boat with no TCF set (1.000)"
-                                    ><input type="checkbox" id="relPerfChk" />Relative performance: instant</label
+                                    class="sub"
+                                    title="a ring round each other boat for how it is doing now, on the same scale as the average's disc: outside the disc when doing better now, inside when worse, none when the same. With TCF ticked, on corrected time (x our TCF / its TCF), dashed for a boat with no TCF set (1.000)"
+                                    ><input type="checkbox" id="relPerfChk" />Instant</label
                                 >
                                 <label
                                     id="relPerfAvgLbl"
-                                    title="a disc round each boat for how it has done over the period (the tails' length), on the same scale: the instant value averaged over its reports, gaps longer than the stale time left out; none until half the period has values"
-                                    ><input type="checkbox" id="relPerfAvgChk" />Relative performance: average</label
+                                    class="sub"
+                                    title="a disc round each other boat for how it has done over the period (the tails' length): the instant value averaged over its reports, gaps longer than the stale time left out; none until half the period has values"
+                                    ><input type="checkbox" id="relPerfAvgChk" />Average</label
                                 >
                                 <label
                                     id="vecTcfLbl"

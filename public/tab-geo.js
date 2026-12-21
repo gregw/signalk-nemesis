@@ -460,14 +460,13 @@
      * View, TCF is ticked, else as sailed. Every boat with a value gets one, however
      * small. Corrected, dashed when the boat has no TCF set (the server gives 1.000,
      * which also is what setting 1.000 stores).
-     *  - View, Relative performance: average: a disc for DERIVE.relPerfAvg over the period
-     *    (the tails' length).
-     *  - View, Relative performance: instant: DERIVE.relPerf at the newest report; a disc
-     *    on its own (or when the boat has no average yet), else a ring on the disc's scale
-     *    (decided 2026-12-21): outside the disc when doing better now than on average,
-     *    inside when worse, and left out when the two are the same (same sign, radii within
-     *    PERF_SAME_PX). The ring is always solid, so it reads apart from a dashed disc's
-     *    edge.
+     * (decided 2026-12-21, View, Relative performance:)
+     *  - Average: a disc with no border for DERIVE.relPerfAvg over the period (the tails'
+     *    length).
+     *  - Instant: a ring with no fill for DERIVE.relPerf at the newest report, on the same
+     *    scale: outside the disc when doing better now than on average, inside when worse,
+     *    and left out when the two are the same (same sign, radii within PERF_SAME_PX).
+     * The ring carries the dashes for a boat with no TCF; a disc alone has no edge to dash.
      */
     const PERF_FULL_MS = 1852 / 3600; // 1 kn
     const PERF_GOOD = '#1e9e3a';
@@ -484,16 +483,13 @@
         const colour = (dv) => (dv >= 0 ? PERF_GOOD : PERF_BAD);
         const dash = ND.prefs.vecTcf && b.tcf === 1 ? ' stroke-dasharray="3 2"' : '';
         const at = `data-id="${DRAW.esc(b.id)}" cx="${q.px.toFixed(1)}" cy="${q.py.toFixed(1)}"`;
-        const disc = (dv, kind) => {
-            const f = size(dv);
-            const col = colour(dv);
-            return `<circle class="perf" data-kind="${kind}" ${at} data-dv="${dv.toFixed(4)}" r="${radius(dv).toFixed(1)}" fill="${col}" fill-opacity="${(0.12 + 0.25 * f).toFixed(2)}" stroke="${col}" stroke-width="${(1 + 2 * f).toFixed(2)}" stroke-opacity="0.9"${dash}/>`;
-        };
-        if (avg == null) return now == null ? '' : disc(now, 'now');
-        let s = disc(avg, 'avg');
-        const same = now != null && now >= 0 === avg >= 0 && Math.abs(radius(now) - radius(avg)) < PERF_SAME_PX;
+        let s = '';
+        if (avg != null)
+            s += `<circle class="perf" ${at} data-dv="${avg.toFixed(4)}" r="${radius(avg).toFixed(1)}" fill="${colour(avg)}" fill-opacity="${(0.12 + 0.25 * size(avg)).toFixed(2)}" stroke="none"/>`;
+        const same =
+            avg != null && now != null && now >= 0 === avg >= 0 && Math.abs(radius(now) - radius(avg)) < PERF_SAME_PX;
         if (now != null && !same)
-            s += `<circle class="perfnow" ${at} data-dv="${now.toFixed(4)}" r="${radius(now).toFixed(1)}" fill="none" stroke="${colour(now)}" stroke-width="1.8" stroke-opacity="0.95"/>`;
+            s += `<circle class="perfnow" ${at} data-dv="${now.toFixed(4)}" r="${radius(now).toFixed(1)}" fill="none" stroke="${colour(now)}" stroke-width="${(1 + 2 * size(now)).toFixed(2)}" stroke-opacity="0.9"${dash}/>`;
         return s;
     }
 

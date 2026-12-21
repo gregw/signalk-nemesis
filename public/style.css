@@ -569,6 +569,14 @@ select:disabled {
     min-height: 32px; /* a finger's width apart */
     cursor: pointer;
 }
+.viewpop .viewhead {
+    min-height: 26px;
+    display: flex;
+    align-items: flex-end;
+}
+.viewpop label.sub {
+    padding-left: 21px; /* under the heading's text, past its own tick box's width */
+}
 .viewpop label.off {
     opacity: 0.4;
     cursor: default;

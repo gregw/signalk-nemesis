@@ -906,13 +906,13 @@ test('Chart: a relative performance halo per other boat, as sailed or TCF correc
         await page.uncheck('#vecTcfChk');
         await page.uncheck('#relPerfAvgChk');
         await page.locator('#mapLine').tap();
-        await page.locator('#mapcontent circle.perf').nth(5).waitFor({state: 'attached'});
-        // Each halo: DERIVE.relPerf at the boat's newest report, green when +, red when -.
+        await page.locator('#mapcontent circle.perfnow').nth(5).waitFor({state: 'attached'});
+        // Each ring: DERIVE.relPerf at the boat's newest report, green when +, red when -.
         const halos = () =>
             page.evaluate(() => {
                 const v = ND.view;
                 const us = v.all.find((x) => x.isUs);
-                return [...document.querySelectorAll('#mapcontent circle.perf')].map((c) => {
+                return [...document.querySelectorAll('#mapcontent circle.perfnow')].map((c) => {
                     const b = v.all.find((x) => x.id === c.dataset.id);
                     const k = b.series.length - 1;
                     const tcf = ND.prefs.vecTcf;
@@ -924,7 +924,8 @@ test('Chart: a relative performance halo per other boat, as sailed or TCF correc
                         dashWant: tcf && b.tcf === 1,
                         dv: Number(c.dataset.dv),
                         want,
-                        fill: c.getAttribute('fill'),
+                        fill: c.getAttribute('stroke'),
+                        noFill: c.getAttribute('fill') === 'none',
                         dashed: c.hasAttribute('stroke-dasharray'),
                         r: Number(c.getAttribute('r'))
                     };
@@ -938,6 +939,7 @@ test('Chart: a relative performance halo per other boat, as sailed or TCF correc
                 assert.ok(Math.abs(h.dv - h.want) < 1e-3, `${up} ${JSON.stringify(h)}`);
                 assert.equal(h.fill, h.dv >= 0 ? '#1e9e3a' : '#d23a2a', `${up} colour ${JSON.stringify(h)}`);
                 assert.equal(h.dashed, h.dashWant, `${up} dashed only corrected, without a TCF`);
+                assert.ok(h.noFill, 'a ring, no fill');
             }
             return hs;
         };
@@ -992,7 +994,7 @@ test('Chart: a relative performance halo per other boat, as sailed or TCF correc
             const b = v.all.find((x) => x.id === id);
             const s = b.series[b.series.length - 1];
             const u = DERIVE.stateAt(v.ctx.us, s.t, v.ctx.usGapMs);
-            const c = document.querySelector(`#mapcontent circle.perf[data-id="${CSS.escape(id)}"]`);
+            const c = document.querySelector(`#mapcontent circle.perfnow[data-id="${CSS.escape(id)}"]`);
             return {dv: Number(c.dataset.dv), want: (s.sogMs * v.all.find((x) => x.isUs).tcf) / 1.25 - u.sogMs};
         }, id);
         assert.ok(Math.abs(north.dv - north.want) < 1e-3, JSON.stringify(north));
@@ -1006,7 +1008,7 @@ test('Chart: a relative performance halo per other boat, as sailed or TCF correc
         assert.equal(await page.isChecked('#relPerfChk'), true, 'on by default');
         await page.uncheck('#relPerfChk');
         await page.waitForTimeout(POLL);
-        assert.equal(await page.locator('#mapcontent circle.perf').count(), 0);
+        assert.equal(await page.locator('#mapcontent circle.perfnow').count(), 0);
         assert.equal(await page.evaluate(() => ND.prefs.relPerf), false);
         assert.equal(await page.isDisabled('#vecTcfChk'), false, 'COG indicator still on');
         await page.uncheck('#cogChk');
@@ -1028,70 +1030,83 @@ test('Chart: a relative performance halo per other boat, as sailed or TCF correc
     }
 });
 
-test('Chart: relative performance averaged over the period as a disc, the instant value a ring on its scale', async () => {
+test('Chart: relative performance averaged over the period as a borderless disc, the instant value an unfilled ring', async () => {
     const {ctx, page, errors} = await open(TABLET);
     try {
         await tab(page, 'geo');
-        await page.locator('#mapcontent circle.perf[data-kind="avg"]').nth(5).waitFor({state: 'attached'});
-        // Each disc: DERIVE.relPerfAvg over the period; each ring DERIVE.relPerf, sized as a
-        // disc of its value would be; a ring left out only when it would sit on the disc's
-        // edge in the disc's colour.
+        await page.locator('#mapcontent circle.perf').nth(5).waitFor({state: 'attached'});
+        // Each disc: DERIVE.relPerfAvg over the period, no border; each ring DERIVE.relPerf,
+        // no fill, sized as a disc of its value would be; a ring left out only when it would
+        // sit on the disc's edge in the disc's colour.
         const read = () =>
             page.evaluate(() => {
                 const v = ND.view;
                 const us = v.all.find((x) => x.isUs);
                 const out = [];
-                for (const c of document.querySelectorAll('#mapcontent circle.perf')) {
-                    const b = v.all.find((x) => x.id === c.dataset.id);
+                for (const b of v.all) {
+                    if (b.isUs) continue;
+                    const q = (cls) =>
+                        document.querySelector(`#mapcontent circle.${cls}[data-id="${CSS.escape(b.id)}"]`);
+                    const c = q('perf');
+                    const ring = q('perfnow');
+                    if (!c && !ring) continue;
                     const k = b.series.length - 1;
                     const ratio = ND.prefs.vecTcf ? us.tcf / b.tcf : 1;
-                    const ring = document.querySelector(`#mapcontent circle.perfnow[data-id="${CSS.escape(b.id)}"]`);
+                    const attrs = (e) =>
+                        e && {
+                            dv: Number(e.dataset.dv),
+                            r: Number(e.getAttribute('r')),
+                            stroke: e.getAttribute('stroke'),
+                            fill: e.getAttribute('fill')
+                        };
                     out.push({
                         id: b.id,
-                        kind: c.dataset.kind,
-                        dv: Number(c.dataset.dv),
                         avg: DERIVE.relPerfAvg(b.series, k, v.ctx, ratio, v.periodMs),
                         now: DERIVE.relPerf(b.series, k, v.ctx, ratio),
-                        r: Number(c.getAttribute('r')),
-                        ring: ring && {
-                            dv: Number(ring.dataset.dv),
-                            r: Number(ring.getAttribute('r')),
-                            stroke: ring.getAttribute('stroke'),
-                            fill: ring.getAttribute('fill')
-                        }
+                        disc: attrs(c),
+                        ring: attrs(ring)
                     });
                 }
-                return {out, len: 22};
+                return out;
             });
-        const radius = (dv, len) => len * (0.6 + 0.23 * Math.min(1, Math.abs(dv) / (1852 / 3600)));
-        const {out, len} = await read();
+        const len = 22;
+        const radius = (dv) => len * (0.6 + 0.23 * Math.min(1, Math.abs(dv) / (1852 / 3600)));
+        const colour = (dv) => (dv >= 0 ? '#1e9e3a' : '#d23a2a');
+        const out = await read();
         let rings = 0;
         let inside = 0;
         let outside = 0;
+        let discs = 0;
         for (const h of out) {
             const j = JSON.stringify(h);
-            if (h.avg == null) {
-                assert.equal(h.kind, 'now', `no average yet: the instant disc ${j}`);
-                continue;
+            if (h.avg == null) assert.equal(h.disc, null, `no average yet, no disc ${j}`);
+            else {
+                discs++;
+                assert.ok(Math.abs(h.disc.dv - h.avg) < 1e-3, `the disc is the average ${j}`);
+                assert.ok(Math.abs(h.disc.r - radius(h.avg)) < 0.06, `disc radius ${j}`);
+                assert.equal(h.disc.stroke, 'none', `no border ${j}`);
+                assert.equal(h.disc.fill, colour(h.avg), j);
             }
-            assert.equal(h.kind, 'avg', j);
-            assert.ok(Math.abs(h.dv - h.avg) < 1e-3, `the disc is the average ${j}`);
-            assert.ok(Math.abs(h.r - radius(h.avg, len)) < 0.06, `disc radius ${j}`);
             const same =
-                h.now != null && h.now >= 0 === h.avg >= 0 && Math.abs(radius(h.now, len) - radius(h.avg, len)) < 1;
+                h.avg != null &&
+                h.now != null &&
+                h.now >= 0 === h.avg >= 0 &&
+                Math.abs(radius(h.now) - radius(h.avg)) < 1;
             if (h.now == null || same) {
                 assert.equal(h.ring, null, `no ring ${j}`);
                 continue;
             }
             rings++;
             assert.ok(Math.abs(h.ring.dv - h.now) < 1e-3, `the ring is the instant value ${j}`);
-            assert.ok(Math.abs(h.ring.r - radius(h.now, len)) < 0.06, `ring radius on the disc's scale ${j}`);
-            assert.equal(h.ring.stroke, h.now >= 0 ? '#1e9e3a' : '#d23a2a', j);
-            assert.equal(h.ring.fill, 'none', j);
-            if (h.ring.r < h.r) inside++;
-            else outside++;
+            assert.ok(Math.abs(h.ring.r - radius(h.now)) < 0.06, `ring radius on the disc's scale ${j}`);
+            assert.equal(h.ring.stroke, colour(h.now), j);
+            assert.equal(h.ring.fill, 'none', `no fill ${j}`);
+            if (h.disc) {
+                if (h.ring.r < h.disc.r) inside++;
+                else outside++;
+            }
         }
-        assert.ok(out.filter((h) => h.kind === 'avg').length > 5, 'discs for most boats');
+        assert.ok(discs > 5, 'discs for most boats');
         assert.ok(rings > 0, 'some boats are doing differently now');
         await shot(page, 'tablet-chart-relperf-both');
         // Average alone: discs, no rings.
@@ -1099,18 +1114,16 @@ test('Chart: relative performance averaged over the period as a disc, the instan
         await page.uncheck('#relPerfChk');
         await page.waitForTimeout(POLL);
         assert.equal(await page.locator('#mapcontent circle.perfnow').count(), 0, 'no rings');
-        assert.ok((await page.locator('#mapcontent circle.perf[data-kind="avg"]').count()) > 5);
-        assert.equal(await page.locator('#mapcontent circle.perf[data-kind="now"]').count(), 0);
+        assert.ok((await page.locator('#mapcontent circle.perf').count()) > 5);
         assert.equal(await page.isDisabled('#vecTcfChk'), false, 'TCF usable with the average alone');
-        // Instant alone: discs of the instant value.
+        // Instant alone: rings, no discs.
         await page.check('#relPerfChk');
         await page.uncheck('#relPerfAvgChk');
         await page.waitForTimeout(POLL);
-        assert.equal(await page.locator('#mapcontent circle.perf[data-kind="avg"]').count(), 0);
-        assert.ok((await page.locator('#mapcontent circle.perf[data-kind="now"]').count()) > 5);
-        assert.equal(await page.locator('#mapcontent circle.perfnow').count(), 0);
+        assert.equal(await page.locator('#mapcontent circle.perf').count(), 0, 'no discs');
+        assert.ok((await page.locator('#mapcontent circle.perfnow').count()) > 5);
         assert.equal(await page.evaluate(() => ND.prefs.relPerfAvg), false, 'kept');
-        console.log(`# rings ${rings}: ${inside} inside, ${outside} outside`);
+        console.log(`# rings ${rings}: ${inside} inside, ${outside} outside; discs ${discs}`);
         assert.deepEqual(errors, []);
     } finally {
         await page.evaluate(() => ND.setPrefs({relPerf: true, relPerfAvg: true})).catch(() => {});
@@ -1573,15 +1586,31 @@ test('Chart: basemap selector; View popup with Course, Wind, Names, Radar, Satel
         'Radar',
         'Satellite',
         'COG indicator',
-        'Relative performance: instant',
-        'Relative performance: average',
+        'Instant',
+        'Average',
         'TCF'
     ]);
+    // Relative performance: a heading, its two boxes indented under it.
+    const rp = await page.evaluate(() => {
+        const x = (sel) => document.querySelector(sel).getBoundingClientRect();
+        return {
+            head: document.querySelector('#viewpop .viewhead').textContent.trim(),
+            headY: x('#viewpop .viewhead').top,
+            cogX: x('#cogChk').left,
+            instX: x('#relPerfChk').left,
+            avgX: x('#relPerfAvgChk').left,
+            instY: x('#relPerfLbl').top,
+            cogY: x('#cogLbl').top
+        };
+    });
+    assert.equal(rp.head, 'Relative performance:');
+    assert.ok(rp.cogY < rp.headY && rp.headY < rp.instY, `heading between ${JSON.stringify(rp)}`);
+    assert.ok(rp.instX > rp.cogX + 10 && rp.avgX === rp.instX, `indented ${JSON.stringify(rp)}`);
     const pop = await page.locator('#viewpop').boundingBox();
     assert.ok(pop.x >= 0 && pop.x + pop.width <= head.vw, `popup inside the screen ${JSON.stringify(pop)}`);
     assert.equal(await page.isChecked('#cogChk'), false, 'COG indicator off by default');
-    assert.equal(await page.isChecked('#relPerfChk'), true, 'Relative performance: instant on by default');
-    assert.equal(await page.isChecked('#relPerfAvgChk'), true, 'Relative performance: average on by default');
+    assert.equal(await page.isChecked('#relPerfChk'), true, 'Instant on by default');
+    assert.equal(await page.isChecked('#relPerfAvgChk'), true, 'Average on by default');
     assert.equal(await page.isChecked('#vecTcfChk'), true, 'TCF on by default');
     assert.equal(await page.isChecked('#namesChk'), false, 'Names off by default');
     assert.equal(await page.isChecked('#radarChk'), true, 'Radar on by default');
