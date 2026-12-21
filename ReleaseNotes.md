@@ -1,4 +1,4 @@
-## Unreleased
+## 1.1.1 Relative performance averaged over the period
  + Chart: relative performance averaged over the period. View, Relative performance has two
    boxes, Instant and Average, both on at first. Average is a disc under each boat for how it
    has done over the tails' period; Instant is a ring on the same scale for how it is doing
