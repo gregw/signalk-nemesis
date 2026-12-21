@@ -68,7 +68,8 @@ const ND = (() => {
             velWind: true, // Vectors: wind ladder (rungs across the wind, kn toward it)
             cogLines: false, // Chart: each boat's SOG/COG line ahead (View, COG indicator)
             names: false, // Chart: boat names beside the hulls (View, Names)
-            relPerf: true, // Chart: a halo per boat, green gaining on us on corrected time, red losing (View)
+            relPerf: true, // Chart: a halo per boat, green gaining on us on corrected time, red losing, now (View)
+            relPerfAvg: true, // Chart: the same averaged over the period; with relPerf, now as a ring on it (View)
             radar: true, // Chart: the radars picked on Setup, Weather, and their images near now (View, Radar)
             chartLimits: true // Boats and Race: cap strip chart ranges (DRAW.LEAD_NM_PER_H, DRAW.SPEED_SPAN_KN)
         },
@@ -837,8 +838,12 @@ const ND = (() => {
     /* ---------- selection and the details popup ---------- */
     const tip = () => $('tip');
 
-    /** Select a boat (highlight on every tab) and show its details near the given client point. */
+    /**
+     * Select a boat (highlight on every tab) and show its details near the given client point.
+     * No id clears the selection and closes the details too (it left them showing before).
+     */
     function select(id, clientX, clientY, t) {
+        if (id == null) return clearSel();
         sel = id;
         render(true);
         showTip(id, clientX, clientY, t);

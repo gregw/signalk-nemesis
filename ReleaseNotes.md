@@ -1,3 +1,10 @@
+## Unreleased
+ + Chart: relative performance averaged over the period. View has two boxes, Relative
+   performance: instant and Relative performance: average, both on at first. With both, each
+   boat's halo is its average over the tails' period, and a thin ring on the same scale shows
+   how it is doing now: outside the halo when better now, inside when worse, none when the
+   same. The halo's scale is unchanged.
+
 ## 1.1.0 Weather radar and satellite on the Chart
  + Weather is built into this plugin for now, as a companion to the CYCA races it already
    follows: radar and satellite from the Australian Bureau of Meteorology. As planned for

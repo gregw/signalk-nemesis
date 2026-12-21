@@ -455,26 +455,46 @@
         return projPx(mercX(end.lon), mercY(end.lat));
     }
     /*
-     * Relative performance halo (View, Relative performance): a ring under each other
-     * boat's hull, green when it gains on us, red when it loses (DERIVE.relPerf at its
-     * newest report), larger and stronger up to PERF_FULL_MS. On corrected time when
+     * Relative performance halos under each other boat's hull, green when it gains on us,
+     * red when it loses, larger and stronger up to PERF_FULL_MS. On corrected time when
      * View, TCF is ticked, else as sailed. Every boat with a value gets one, however
      * small. Corrected, dashed when the boat has no TCF set (the server gives 1.000,
      * which also is what setting 1.000 stores).
+     *  - View, Relative performance: average: a disc for DERIVE.relPerfAvg over the period
+     *    (the tails' length).
+     *  - View, Relative performance: instant: DERIVE.relPerf at the newest report; a disc
+     *    on its own (or when the boat has no average yet), else a ring on the disc's scale
+     *    (decided 2026-12-21): outside the disc when doing better now than on average,
+     *    inside when worse, and left out when the two are the same (same sign, radii within
+     *    PERF_SAME_PX). The ring is always solid, so it reads apart from a dashed disc's
+     *    edge.
      */
     const PERF_FULL_MS = 1852 / 3600; // 1 kn
     const PERF_GOOD = '#1e9e3a';
     const PERF_BAD = '#d23a2a';
+    const PERF_SAME_PX = 1;
     function perfHalo(q, b, view, len) {
         const k = b.series.length - 1;
         if (b.isUs || k < 0 || b.series[k].t !== q.t) return '';
-        const dv = DERIVE.relPerf(b.series, k, view.ctx, ND.prefs.vecTcf ? vecRatio(b, view) : 1);
-        if (dv == null) return '';
-        const f = Math.min(1, Math.abs(dv) / PERF_FULL_MS);
-        const col = dv >= 0 ? PERF_GOOD : PERF_BAD;
-        const r = len * (0.6 + 0.23 * f);
+        const ratio = ND.prefs.vecTcf ? vecRatio(b, view) : 1;
+        const now = ND.prefs.relPerf ? DERIVE.relPerf(b.series, k, view.ctx, ratio) : null;
+        const avg = ND.prefs.relPerfAvg ? DERIVE.relPerfAvg(b.series, k, view.ctx, ratio, view.periodMs) : null;
+        const size = (dv) => Math.min(1, Math.abs(dv) / PERF_FULL_MS);
+        const radius = (dv) => len * (0.6 + 0.23 * size(dv));
+        const colour = (dv) => (dv >= 0 ? PERF_GOOD : PERF_BAD);
         const dash = ND.prefs.vecTcf && b.tcf === 1 ? ' stroke-dasharray="3 2"' : '';
-        return `<circle class="perf" data-id="${DRAW.esc(b.id)}" data-dv="${dv.toFixed(4)}" cx="${q.px.toFixed(1)}" cy="${q.py.toFixed(1)}" r="${r.toFixed(1)}" fill="${col}" fill-opacity="${(0.12 + 0.25 * f).toFixed(2)}" stroke="${col}" stroke-width="${(1 + 2 * f).toFixed(2)}" stroke-opacity="0.9"${dash}/>`;
+        const at = `data-id="${DRAW.esc(b.id)}" cx="${q.px.toFixed(1)}" cy="${q.py.toFixed(1)}"`;
+        const disc = (dv, kind) => {
+            const f = size(dv);
+            const col = colour(dv);
+            return `<circle class="perf" data-kind="${kind}" ${at} data-dv="${dv.toFixed(4)}" r="${radius(dv).toFixed(1)}" fill="${col}" fill-opacity="${(0.12 + 0.25 * f).toFixed(2)}" stroke="${col}" stroke-width="${(1 + 2 * f).toFixed(2)}" stroke-opacity="0.9"${dash}/>`;
+        };
+        if (avg == null) return now == null ? '' : disc(now, 'now');
+        let s = disc(avg, 'avg');
+        const same = now != null && now >= 0 === avg >= 0 && Math.abs(radius(now) - radius(avg)) < PERF_SAME_PX;
+        if (now != null && !same)
+            s += `<circle class="perfnow" ${at} data-dv="${now.toFixed(4)}" r="${radius(now).toFixed(1)}" fill="none" stroke="${colour(now)}" stroke-width="1.8" stroke-opacity="0.95"/>`;
+        return s;
     }
 
     /** Our TCF over the boat's (1 for us, or with either unknown). */
@@ -717,7 +737,7 @@
         }));
         const baseLen = (b) => (b.isUs ? 13 : 11) * 2;
         const hullLen = (b) => baseLen(b) * (b.id === view.sel ? 1.5 : 1);
-        if (ND.prefs.relPerf)
+        if (ND.prefs.relPerf || ND.prefs.relPerfAvg)
             // Under every track and hull, so a ring never hides another boat. Sized from the
             // unselected hull: selecting a boat must not change its ring, or the sizes no
             // longer compare.
@@ -774,12 +794,13 @@
         $('windLbl').classList.toggle('off', view.twd == null);
         $('vecTcfChk').checked = !!ND.prefs.vecTcf;
         // TCF corrects the COG indicator lines and the relative performance halos.
-        const tcfUsed = ND.prefs.cogLines || ND.prefs.relPerf;
+        const tcfUsed = ND.prefs.cogLines || ND.prefs.relPerf || ND.prefs.relPerfAvg;
         $('vecTcfChk').disabled = !tcfUsed;
         $('vecTcfLbl').classList.toggle('off', !tcfUsed);
         $('cogChk').checked = !!ND.prefs.cogLines;
         $('namesChk').checked = !!ND.prefs.names;
         $('relPerfChk').checked = !!ND.prefs.relPerf;
+        $('relPerfAvgChk').checked = !!ND.prefs.relPerfAvg;
         $('courseChk').checked = !!ND.prefs.courseLine;
         $('courseChk').disabled = !view.course;
         $('courseLbl').classList.toggle('off', !view.course);
@@ -1012,6 +1033,7 @@
             ['cogChk', 'cogLines'],
             ['namesChk', 'names'],
             ['relPerfChk', 'relPerf'],
+            ['relPerfAvgChk', 'relPerfAvg'],
             ['radarChk', 'radar'],
             ['satChk', 'satellite']
         ])

@@ -421,6 +421,34 @@ test('relative performance: TCF corrected, SOG with North up, VMG toward Up othe
     assert.equal(D.relPerf(s, 0, ctxOf('north', us), NaN), null, 'no ratio');
 });
 
+test('relative performance averaged over the period: time weighted, gaps left out (worked values)', () => {
+    // North up, we sail 6 kn throughout; they sail 7, 7, 8, 9 kn at 0, 60, 120, 180 s.
+    const us = [0, 60e3, 120e3, 180e3].map((t) => at(t, 0, 0.01, 0, 6));
+    const s = [at(0, 0, 0, 0, 7), at(60e3, 0, 0, 0, 7), at(120e3, 0, 0, 0, 8), at(180e3, 0, 0, 0, 9)];
+    const ctx = ctxOf('north', us);
+    // 3 minutes: each report covers the minute up to it: (1 + 2 + 3) / 3 = 2 kn.
+    near(D.relPerfAvg(s, 3, ctx, 1, 180e3) / KN, 2, 1e-9, 'three minutes');
+    // 2 minutes: (2 + 3) / 2 = 2.5 kn.
+    near(D.relPerfAvg(s, 3, ctx, 1, 120e3) / KN, 2.5, 1e-9, 'two minutes');
+    // 90 s: the minute to 180 s (3 kn) and the 30 s of the minute to 120 s (2 kn): 2.667.
+    near(D.relPerfAvg(s, 3, ctx, 1, 90e3) / KN, (3 * 60 + 2 * 30) / 90, 1e-9, 'clipped to the span');
+    // Corrected: each of theirs x the ratio, less ours.
+    near(D.relPerfAvg(s, 3, ctx, 0.9, 120e3) / KN, (8 * 0.9 - 6 + 9 * 0.9 - 6) / 2, 1e-9, 'corrected');
+    // Less than half the span with values: no average.
+    assert.equal(D.relPerfAvg(s, 3, ctx, 1, 600e3), null, '3 of 10 minutes');
+    near(D.relPerfAvg(s, 3, ctx, 1, 360e3) / KN, 2, 1e-9, 'half is enough');
+    // A gap longer than stale adds nothing: with stale 50 s every interval is a gap.
+    assert.equal(D.relPerfAvg(s, 3, ctxOf('north', us, {staleMs: 50e3}), 1, 180e3), null, 'all gaps');
+    // A dropout: no report from 60 to 180 s (stale 90 s): only the minute to 60 s... none in
+    // the 2 minute span, so none; over 4 minutes the minute to 60 s, 1 kn, is not half.
+    const g = [s[0], s[1], s[3]];
+    assert.equal(D.relPerfAvg(g, 2, ctxOf('north', us, {staleMs: 90e3}), 1, 120e3), null, 'the dropout');
+    // Our state missing at a report: that report adds nothing.
+    const us2 = us.filter((u) => u.t !== 120e3);
+    near(D.relPerfAvg(s, 3, ctxOf('north', us2), 1, 120e3) / KN, 3, 1e-9, 'one without ours');
+    assert.equal(D.relPerfAvg(s, 3, ctx, 1, 0), null, 'no span');
+});
+
 test('own VMC spans at least a minute of our samples', () => {
     const us = [at(0, 0, 0), at(30e3, north(0.05), 0), at(60e3, north(0.1), 0), at(61e3, north(0.1), 0)];
     near(D.ownVmgAbs(us, 3, ctxOf('waypoint', us)) / KN, 6 * (60 / 61), 0.05, 'from the sample 61 s back');

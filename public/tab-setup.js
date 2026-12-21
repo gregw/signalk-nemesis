@@ -102,6 +102,7 @@
         'cogLines',
         'names',
         'relPerf',
+        'relPerfAvg',
         'velTcf',
         'velWind'
     ];

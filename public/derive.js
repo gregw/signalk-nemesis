@@ -661,6 +661,33 @@
         return o == null ? null : v * ratio - o;
     }
 
+    /**
+     * Relative performance averaged over spanMs up to report i (decided 2026-12-21, the
+     * Chart's average halo): relPerf at each report, weighted by the time since the boat's
+     * previous report (clipped to the span), as each report's value covers the interval
+     * ending at it. A gap longer than ctx.staleMs, or a report with no value, adds nothing,
+     * so a dropout does not count as level. Null when less than AVG_MIN_COVER of the span
+     * has a value (a boat just seen has no average yet).
+     */
+    const AVG_MIN_COVER = 0.5;
+    function relPerfAvg(reports, i, ctx, ratio, spanMs) {
+        const s = reports[i];
+        if (!s || !(spanMs > 0)) return null;
+        const from = s.t - spanMs;
+        let sum = 0;
+        let w = 0;
+        for (let j = i; j > 0 && reports[j].t > from; j--) {
+            const t0 = reports[j - 1].t;
+            if (reports[j].t - t0 > ctx.staleMs) continue;
+            const v = relPerf(reports, j, ctx, ratio);
+            if (v == null) continue;
+            const dt = reports[j].t - Math.max(t0, from);
+            sum += v * dt;
+            w += dt;
+        }
+        return w >= AVG_MIN_COVER * spanMs ? sum / w : null;
+    }
+
     /** Our own absolute VMG at index j of our series (VMC over at least OWN_VMC_MIN_MS). */
     function ownVmgAbs(us, j, ctx) {
         const u = us[j];
@@ -906,6 +933,7 @@
         ourVmgFor,
         vmgToward,
         relPerf,
+        relPerfAvg,
         ownVmgAbs,
         leadAlong,
         lead,
