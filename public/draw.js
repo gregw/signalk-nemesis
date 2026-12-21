@@ -63,19 +63,24 @@ const DRAW = (() => {
      * Relative performance halo round a boat at (cx, cy), hull length len (tab-geo.js
      * perfHalo explains it; tools/halo-examples.js draws the wiki's examples with it).
      * avg and now are m/s gained on us (null for none): avg a disc with no border, now a ring
-     * with no fill on the same scale, left out when the two are the same. Green gaining,
-     * red losing; only the size shows how much, full at PERF_FULL_MS (2026-12-21).
+     * with no fill on the same scale, left out when the two are the same (same colour, radii
+     * within PERF_SAME_PX). Green gaining, red losing, grey level (within PERF_LEVEL_MS
+     * either way, 2026-12-21); only the size shows how much, full at PERF_FULL_MS.
      * opts: id (data-id), dashed (the ring dashed: a boat with no TCF when TCF is ticked).
      */
-    const PERF_FULL_MS = 1852 / 3600; // 1 kn
+    const PERF_KN = 1852 / 3600;
+    const PERF_FULL_MS = 2 * PERF_KN; // grows up to 2 kn (Greg, 2026-12-21; was 1 kn)
     const PERF_GOOD = '#1e9e3a';
     const PERF_BAD = '#d23a2a';
+    const PERF_LEVEL = '#8a9099';
+    const PERF_LEVEL_MS = (0.1 * 1852) / 3600; // 0.1 kn, either way: level (Greg)
     const PERF_SAME_PX = 1;
     // The disc's fill: one strength whatever the value (2026-12-21, Greg); strong enough to
     // see without a border.
     const PERF_FILL = 0.5;
-    const perfRadius = (dv, len) => len * (0.6 + 0.23 * Math.min(1, Math.abs(dv) / PERF_FULL_MS));
-    const perfColour = (dv) => (dv >= 0 ? PERF_GOOD : PERF_BAD);
+    // 0.23 len a knot, as since 2026-12-16; the largest 1.06 len at 2 kn.
+    const perfRadius = (dv, len) => len * (0.6 + (0.23 * Math.min(PERF_FULL_MS, Math.abs(dv))) / PERF_KN);
+    const perfColour = (dv) => (Math.abs(dv) <= PERF_LEVEL_MS ? PERF_LEVEL : dv > 0 ? PERF_GOOD : PERF_BAD);
     function perfHalo(cx, cy, len, avg, now, opts = {}) {
         const dash = opts.dashed ? ' stroke-dasharray="3 2"' : '';
         const at = `data-id="${esc(opts.id ?? '')}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}"`;
@@ -85,7 +90,7 @@ const DRAW = (() => {
         const same =
             avg != null &&
             now != null &&
-            now >= 0 === avg >= 0 &&
+            perfColour(now) === perfColour(avg) &&
             Math.abs(perfRadius(now, len) - perfRadius(avg, len)) < PERF_SAME_PX;
         if (now != null && !same)
             s += `<circle class="perfnow" ${at} data-dv="${now.toFixed(4)}" r="${perfRadius(now, len).toFixed(1)}" fill="none" stroke="${perfColour(now)}" stroke-width="2" stroke-opacity="0.9"${dash}/>`;
@@ -296,6 +301,7 @@ const DRAW = (() => {
         perfRadius,
         PERF_FULL_MS,
         PERF_SAME_PX,
+        PERF_LEVEL_MS,
         TRACKER_KEY,
         listIcon,
         taper,

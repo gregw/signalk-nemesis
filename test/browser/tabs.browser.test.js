@@ -937,7 +937,12 @@ test('Chart: a relative performance halo per other boat, as sailed or TCF correc
             for (const h of hs) {
                 assert.ok(!h.us, 'none on us');
                 assert.ok(Math.abs(h.dv - h.want) < 1e-3, `${up} ${JSON.stringify(h)}`);
-                assert.equal(h.fill, h.dv >= 0 ? '#1e9e3a' : '#d23a2a', `${up} colour ${JSON.stringify(h)}`);
+                const lvl = Math.abs(h.want) <= (0.1 * 1852) / 3600; // full precision: data-dv is rounded
+                assert.equal(
+                    h.fill,
+                    lvl ? '#8a9099' : h.want > 0 ? '#1e9e3a' : '#d23a2a',
+                    `${up} colour ${JSON.stringify(h)}`
+                );
                 assert.equal(h.dashed, h.dashWant, `${up} dashed only corrected, without a TCF`);
                 assert.ok(h.noFill, 'a ring, no fill');
             }
@@ -1071,8 +1076,9 @@ test('Chart: relative performance averaged over the period as a borderless disc,
                 return out;
             });
         const len = 22;
-        const radius = (dv) => len * (0.6 + 0.23 * Math.min(1, Math.abs(dv) / (1852 / 3600)));
-        const colour = (dv) => (dv >= 0 ? '#1e9e3a' : '#d23a2a');
+        // Grows 0.23 len a knot up to 2 kn; grey within 0.1 kn either way.
+        const radius = (dv) => len * (0.6 + 0.23 * Math.min(2, Math.abs(dv) / (1852 / 3600)));
+        const colour = (dv) => (Math.abs(dv) <= (0.1 * 1852) / 3600 ? '#8a9099' : dv > 0 ? '#1e9e3a' : '#d23a2a');
         const out = await read();
         let rings = 0;
         let inside = 0;
@@ -1092,7 +1098,7 @@ test('Chart: relative performance averaged over the period as a borderless disc,
             const same =
                 h.avg != null &&
                 h.now != null &&
-                h.now >= 0 === h.avg >= 0 &&
+                colour(h.now) === colour(h.avg) &&
                 Math.abs(radius(h.now) - radius(h.avg)) < 1;
             if (h.now == null || same) {
                 assert.equal(h.ring, null, `no ring ${j}`);

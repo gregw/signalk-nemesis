@@ -17,14 +17,14 @@ const circles = (svg) =>
         tag: m[0]
     }));
 
-test('perfHalo: disc and ring radii on the 22 px hull, full at 1 kn', () => {
-    // r = 22 x (0.6 + 0.23 x min(1, |dv| / 1 kn)): 0.5 kn 15.73, 1 kn 18.26, 2 kn as 1 kn.
-    const c = circles(DRAW.perfHalo(0, 0, 22, 0.5 * KN, 2 * KN));
+test('perfHalo: disc and ring radii on the 22 px hull, full at 2 kn', () => {
+    // r = 22 x (0.6 + 0.23 x min(2, |dv| / 1 kn)): 0.5 kn 15.73, 2 kn 23.32, 3 kn as 2 kn.
+    const c = circles(DRAW.perfHalo(0, 0, 22, 0.5 * KN, 3 * KN));
     assert.deepEqual(
         c.map((x) => [x.cls, x.r]),
         [
             ['perf', 15.7],
-            ['perfnow', 18.3]
+            ['perfnow', 23.3]
         ]
     );
     assert.match(c[0].tag, /fill="#1e9e3a" fill-opacity="0.5" stroke="none"/);
@@ -74,4 +74,20 @@ test('halo examples: the wiki pictures are up to date (node tools/halo-examples.
     if (!fs.existsSync(dir)) return t.skip('no wiki checkout');
     for (const [file, svg] of Object.entries(render()))
         assert.equal(fs.readFileSync(path.join(dir, file), 'utf8'), svg, file);
+});
+
+test('perfHalo: level, within 0.1 kn either way, is grey, disc and ring', () => {
+    const fill = (dv) => DRAW.perfHalo(0, 0, 22, dv * KN, null).match(/fill="([^"]+)"/)[1];
+    assert.equal(fill(0), '#8a9099');
+    assert.equal(fill(0.1), '#8a9099');
+    assert.equal(fill(-0.1), '#8a9099');
+    assert.equal(fill(0.11), '#1e9e3a');
+    assert.equal(fill(-0.11), '#d23a2a');
+    assert.match(DRAW.perfHalo(0, 0, 22, null, -0.05 * KN), /perfnow[^>]*stroke="#8a9099"/);
+    // Level on average, just gaining now: radii 13.7 and 13.8, but the colour differs, so the ring shows.
+    const c = circles(DRAW.perfHalo(0, 0, 22, 0.09 * KN, 0.12 * KN));
+    assert.equal(c.length, 2);
+    assert.match(c[1].tag, /stroke="#1e9e3a"/);
+    // Both level: the same, no ring.
+    assert.equal(circles(DRAW.perfHalo(0, 0, 22, 0.05 * KN, -0.05 * KN)).length, 1);
 });

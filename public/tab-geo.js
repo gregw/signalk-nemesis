@@ -456,7 +456,7 @@
     }
     /*
      * Relative performance halos under each other boat's hull, green when it gains on us,
-     * red when it loses, larger up to DRAW.PERF_FULL_MS (only the size varies, decided 2026-12-21). On corrected time when
+     * red when it loses, grey when level (within 0.1 kn), larger up to DRAW.PERF_FULL_MS (only the size varies, decided 2026-12-21). On corrected time when
      * View, TCF is ticked, else as sailed. Every boat with a value gets one, however
      * small. Corrected, dashed when the boat has no TCF set (the server gives 1.000,
      * which also is what setting 1.000 stores).
@@ -465,7 +465,7 @@
      *    length).
      *  - Instant: a ring with no fill for DERIVE.relPerf at the newest report, on the same
      *    scale: outside the disc when doing better now than on average, inside when worse,
-     *    and left out when the two are the same (same sign, radii within DRAW.PERF_SAME_PX).
+     *    and left out when the two are the same (same colour, radii within DRAW.PERF_SAME_PX).
      * The circles are drawn by DRAW.perfHalo, which also draws the wiki's examples.
      * The ring carries the dashes for a boat with no TCF; a disc alone has no edge to dash.
      */

@@ -34,6 +34,7 @@ const EXAMPLES = [
     ['slower-less', -0.8, -0.3],
     ['slower-now-faster', -0.7, 0.2],
     ['level', 0, 0],
+    ['level-now-faster', 0, 0.3],
     ['average-only', 0.5, null],
     ['instant-only', null, 0.5],
     ['no-tcf', 0.4, 0.9, true]
@@ -41,7 +42,7 @@ const EXAMPLES = [
 
 /** One example: a square SVG, the halo centred on the hull. */
 function example(DRAW, avg, now, dashed, px = 120) {
-    const half = LEN; // the largest halo is 0.83 LEN
+    const half = 1.12 * LEN; // the largest halo is 1.06 LEN, and the ring's width
     const halo = DRAW.perfHalo(0, 0, LEN, avg == null ? null : avg * KN, now == null ? null : now * KN, {dashed});
     const hull = `<polygon points="${DRAW.boatIcon(0, 0, -Math.PI / 2, LEN)}" fill="${BOAT}" stroke="#fff" stroke-width="1.3"/>`;
     return (
@@ -53,20 +54,20 @@ function example(DRAW, avg, now, dashed, px = 120) {
     );
 }
 
-/** The scale: discs for 0.1 to 1.5 kn gained (green) and lost (red), labelled. */
+/** The scale: discs for 0 to 3 kn gained (green) and lost (red), labelled. */
 function scale(DRAW) {
-    const kns = [0.1, 0.25, 0.5, 0.75, 1, 1.5];
-    const step = 2 * LEN;
+    const kns = [0, 0.5, 1, 1.5, 2, 3];
+    const step = 2.3 * LEN;
     const w = step * kns.length;
     const h = 2 * step + 14;
     let s = '';
     kns.forEach((k, i) => {
-        const x = step * i + LEN;
+        const x = step * i + step / 2;
         for (const [row, sign] of [
             [0, 1],
             [1, -1]
         ]) {
-            const y = row * step + LEN;
+            const y = row * step + step / 2;
             s += DRAW.perfHalo(x, y, LEN, sign * k * KN, null);
             s += `<polygon points="${DRAW.boatIcon(x, y, -Math.PI / 2, LEN)}" fill="${BOAT}" stroke="#fff" stroke-width="1.3"/>`;
         }
