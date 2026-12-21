@@ -878,7 +878,8 @@ const ND = (() => {
             const brg = GEO.bearing(u, s);
             rel =
                 `&Delta;SOG ${DRAW.signed(UNITS.kn(s.sogMs - u.sogMs), 1)}kn  ` +
-                `to us ${UNITS.fmt(UNITS.nm(range), 1)}nm @ ${pad3(UNITS.deg(brg))}&deg;<br>`;
+                `to us ${UNITS.fmt(UNITS.nm(range), 1)}nm @ ${pad3(UNITS.deg(brg))}&deg;<br>` +
+                perfLine(view, b, i);
         }
         const el = tip();
         el.innerHTML =
@@ -924,6 +925,30 @@ const ND = (() => {
                 if (snapB && !!snapB.nemesis !== nem.checked) toggleNemesis(id);
                 $('tipNemMark').innerHTML = nem.checked ? ' &#9876;' : '';
             });
+    }
+
+    /*
+     * The Chart halos' numbers for the popup (Greg, 2026-12-21): this report's relative
+     * performance now and averaged over the period (DERIVE.relPerf, relPerfAvg), TCF
+     * corrected when View, TCF is ticked. Measured as Up measures: SOG with North up, VMC
+     * toward a point (Waypoint, Course, a mark), VMG for COG, Upwind and Downwind. With North
+     * up and no TCF, now is the ΔSOG line above, so only the average is added.
+     */
+    const PERF_MEASURE = {north: 'SOG', waypoint: 'VMC', course: 'VMC'};
+    function perfLine(view, b, i) {
+        const us = view.all.find((x) => x.isUs);
+        const tcf = !!prefs.vecTcf;
+        const ratio = tcf && us && us.tcf > 0 && b.tcf > 0 ? us.tcf / b.tcf : 1;
+        const kn = (v) => DRAW.signed(v == null ? null : UNITS.kn(v), 1);
+        const now = DERIVE.relPerf(b.series, i, view.ctx, ratio);
+        const avg = DERIVE.relPerfAvg(b.series, i, view.ctx, ratio, view.periodMs);
+        const north = view.frame === 'north';
+        const what = PERF_MEASURE[view.frame] || 'VMG';
+        return (
+            `<span class="tipperf">&Delta;${what}${tcf ? ' (TCF)' : ''} ` +
+            (north && !tcf ? '' : `${kn(now)}kn  `) +
+            `avg ${kn(avg)}kn</span><br>`
+        );
     }
 
     const pad3 = (deg) => (deg == null ? '---' : String(Math.round(deg) % 360).padStart(3, '0'));

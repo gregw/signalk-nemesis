@@ -7,6 +7,8 @@
  + Chart: a boat level with us (within 0.1 kn either way) has a grey halo, disc or ring,
    rather than green.
  + Chart: the halos keep growing up to a 2 kn difference, rather than stopping at 1 kn.
+ + A selected boat's popup gives its relative performance now and averaged over the period,
+   as ΔVMC, ΔVMG or ΔSOG as Up measures, under the ΔSOG line.
 
 ## 1.1.0 Weather radar and satellite on the Chart
  + Weather is built into this plugin for now, as a companion to the CYCA races it already

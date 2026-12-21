@@ -1117,6 +1117,51 @@ test('Chart: relative performance averaged over the period as a borderless disc,
         assert.ok(discs > 5, 'discs for most boats');
         assert.ok(rings > 0, 'some boats are doing differently now');
         await shot(page, 'tablet-chart-relperf-both');
+        // The selected boat's popup gives the halo's numbers, measured as Up measures, and
+        // keeps its ΔSOG line.
+        const pick = out.find((h) => h.disc && h.ring).id;
+        const popup = async (up) => {
+            await page.selectOption('#upSel', up);
+            await page.waitForTimeout(POLL);
+            await page.evaluate((id) => ND.select(id), pick);
+            await page.locator('#tip .tipperf').waitFor({state: 'attached'});
+            return page.evaluate((id) => {
+                const v = ND.view;
+                const b = v.all.find((x) => x.id === id);
+                const k = b.series.length - 1;
+                const f = (x) => DRAW.signed(UNITS.kn(x), 1).replace('&minus;', '−');
+                const us = v.all.find((x) => x.isUs);
+                const r = ND.prefs.vecTcf && us.tcf > 0 && b.tcf > 0 ? us.tcf / b.tcf : 1;
+                return {
+                    text: document.querySelector('#tip .tipperf').textContent,
+                    all: document.querySelector('#tip').textContent,
+                    now: f(DERIVE.relPerf(b.series, k, v.ctx, r)),
+                    avg: f(DERIVE.relPerfAvg(b.series, k, v.ctx, r, v.periodMs))
+                };
+            }, pick);
+        };
+        assert.equal(await page.evaluate(() => ND.prefs.vecTcf), true, 'TCF ticked at first');
+        for (const [up, what] of [
+            ['waypoint', 'VMC'],
+            ['course', 'VMC'],
+            ['cog', 'VMG'],
+            ['upwind', 'VMG']
+        ]) {
+            const p = await popup(up);
+            assert.equal(p.text, `Δ${what} (TCF) ${p.now}kn  avg ${p.avg}kn`, up);
+            assert.match(p.all, /ΔSOG [+−]?\d+\.\dkn/, `${up}: the ΔSOG line kept`);
+            if (up === 'waypoint') await shot(page, 'tablet-chart-relperf-popup');
+        }
+        // North up: corrected ΔSOG now and average; as sailed, now is the ΔSOG line above,
+        // so only the average is added.
+        const pt = await popup('north');
+        assert.equal(pt.text, `ΔSOG (TCF) ${pt.now}kn  avg ${pt.avg}kn`);
+        await page.evaluate(() => ND.setPrefs({vecTcf: false}));
+        const pn = await popup('north');
+        assert.equal(pn.text, `ΔSOG avg ${pn.avg}kn`);
+        await page.evaluate(() => ND.setPrefs({vecTcf: true}));
+        await page.selectOption('#upSel', 'waypoint');
+        await page.evaluate(() => ND.select(null));
         // Average alone: discs, no rings.
         await openView(page);
         await page.uncheck('#relPerfChk');
