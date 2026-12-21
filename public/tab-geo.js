@@ -472,6 +472,10 @@
     const PERF_GOOD = '#1e9e3a';
     const PERF_BAD = '#d23a2a';
     const PERF_SAME_PX = 1;
+    // The average disc's fill, from level to full (1 kn): stronger since it lost its border
+    // (2026-12-21, Greg: hard to see at 0.12 to 0.37).
+    const PERF_FILL_MIN = 0.25;
+    const PERF_FILL_SPAN = 0.4;
     function perfHalo(q, b, view, len) {
         const k = b.series.length - 1;
         if (b.isUs || k < 0 || b.series[k].t !== q.t) return '';
@@ -485,7 +489,7 @@
         const at = `data-id="${DRAW.esc(b.id)}" cx="${q.px.toFixed(1)}" cy="${q.py.toFixed(1)}"`;
         let s = '';
         if (avg != null)
-            s += `<circle class="perf" ${at} data-dv="${avg.toFixed(4)}" r="${radius(avg).toFixed(1)}" fill="${colour(avg)}" fill-opacity="${(0.12 + 0.25 * size(avg)).toFixed(2)}" stroke="none"/>`;
+            s += `<circle class="perf" ${at} data-dv="${avg.toFixed(4)}" r="${radius(avg).toFixed(1)}" fill="${colour(avg)}" fill-opacity="${(PERF_FILL_MIN + PERF_FILL_SPAN * size(avg)).toFixed(2)}" stroke="none"/>`;
         const same =
             avg != null && now != null && now >= 0 === avg >= 0 && Math.abs(radius(now) - radius(avg)) < PERF_SAME_PX;
         if (now != null && !same)

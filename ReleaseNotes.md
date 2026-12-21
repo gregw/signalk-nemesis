@@ -60,7 +60,7 @@
    ⚙ Setup tab for what is set up before a race: Course and race start, CYCA, Data and About.
  + A compact top bar: title, time, Show and Up. ‹ and › step 10 minutes back and forward, and
    time goes back to the race start. The **?** opens the wiki's webapp guide in place of the
-   (i) buttons. Our boat shows by its vessel name.
+   (i) buttons. Our boat shows by its vessel name
  + Up is kept per tab and lists North, Course, Waypoint, COG, Upwind, Downwind,
    course marks. On Race it is greyed out and shows Course; on Setup it is greyed out.
  + Sorting by tapping a heading on Boats and Race. Tapping a strip chart widens it, then
