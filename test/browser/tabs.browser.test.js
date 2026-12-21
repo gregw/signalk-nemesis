@@ -1057,7 +1057,8 @@ test('Chart: relative performance averaged over the period as a borderless disc,
                             dv: Number(e.dataset.dv),
                             r: Number(e.getAttribute('r')),
                             stroke: e.getAttribute('stroke'),
-                            fill: e.getAttribute('fill')
+                            fill: e.getAttribute('fill'),
+                            opacity: e.getAttribute('fill-opacity')
                         };
                     out.push({
                         id: b.id,
@@ -1086,6 +1087,7 @@ test('Chart: relative performance averaged over the period as a borderless disc,
                 assert.ok(Math.abs(h.disc.r - radius(h.avg)) < 0.06, `disc radius ${j}`);
                 assert.equal(h.disc.stroke, 'none', `no border ${j}`);
                 assert.equal(h.disc.fill, colour(h.avg), j);
+                assert.equal(h.disc.opacity, '0.5', `one fill strength, only the size varies ${j}`);
             }
             const same =
                 h.avg != null &&

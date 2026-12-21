@@ -3,7 +3,7 @@
    boxes, Instant and Average, both on at first. Average is a disc under each boat for how it
    has done over the tails' period; Instant is a ring on the same scale for how it is doing
    now: outside the disc when better now, inside when worse, none when the same. The scale is
-   unchanged.
+   unchanged; only the size shows the value, no longer the strength.
 
 ## 1.1.0 Weather radar and satellite on the Chart
  + Weather is built into this plugin for now, as a companion to the CYCA races it already

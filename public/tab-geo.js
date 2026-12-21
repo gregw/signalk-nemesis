@@ -456,7 +456,7 @@
     }
     /*
      * Relative performance halos under each other boat's hull, green when it gains on us,
-     * red when it loses, larger and stronger up to PERF_FULL_MS. On corrected time when
+     * red when it loses, larger up to PERF_FULL_MS (only the size varies, decided 2026-12-21). On corrected time when
      * View, TCF is ticked, else as sailed. Every boat with a value gets one, however
      * small. Corrected, dashed when the boat has no TCF set (the server gives 1.000,
      * which also is what setting 1.000 stores).
@@ -472,10 +472,9 @@
     const PERF_GOOD = '#1e9e3a';
     const PERF_BAD = '#d23a2a';
     const PERF_SAME_PX = 1;
-    // The average disc's fill, from level to full (1 kn): stronger since it lost its border
-    // (2026-12-21, Greg: hard to see at 0.12 to 0.37).
-    const PERF_FILL_MIN = 0.25;
-    const PERF_FILL_SPAN = 0.4;
+    // The average disc's fill: one strength whatever the value, only its size shows how much
+    // (2026-12-21, Greg); strong enough to see without a border.
+    const PERF_FILL = 0.5;
     function perfHalo(q, b, view, len) {
         const k = b.series.length - 1;
         if (b.isUs || k < 0 || b.series[k].t !== q.t) return '';
@@ -489,11 +488,11 @@
         const at = `data-id="${DRAW.esc(b.id)}" cx="${q.px.toFixed(1)}" cy="${q.py.toFixed(1)}"`;
         let s = '';
         if (avg != null)
-            s += `<circle class="perf" ${at} data-dv="${avg.toFixed(4)}" r="${radius(avg).toFixed(1)}" fill="${colour(avg)}" fill-opacity="${(PERF_FILL_MIN + PERF_FILL_SPAN * size(avg)).toFixed(2)}" stroke="none"/>`;
+            s += `<circle class="perf" ${at} data-dv="${avg.toFixed(4)}" r="${radius(avg).toFixed(1)}" fill="${colour(avg)}" fill-opacity="${PERF_FILL}" stroke="none"/>`;
         const same =
             avg != null && now != null && now >= 0 === avg >= 0 && Math.abs(radius(now) - radius(avg)) < PERF_SAME_PX;
         if (now != null && !same)
-            s += `<circle class="perfnow" ${at} data-dv="${now.toFixed(4)}" r="${radius(now).toFixed(1)}" fill="none" stroke="${colour(now)}" stroke-width="${(1 + 2 * size(now)).toFixed(2)}" stroke-opacity="0.9"${dash}/>`;
+            s += `<circle class="perfnow" ${at} data-dv="${now.toFixed(4)}" r="${radius(now).toFixed(1)}" fill="none" stroke="${colour(now)}" stroke-width="2" stroke-opacity="0.9"${dash}/>`;
         return s;
     }
 
