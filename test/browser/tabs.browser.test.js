@@ -865,7 +865,7 @@ test('popup: a small table of speeds, less ours and TCF corrected, COG, range an
                         const f = usable ? (from - p.t) / (q.t - p.t) : 1;
                         const was = usable ? at(p) + (at(q) - at(p)) * f : at(q);
                         const ms = usable ? v.periodMs : b.cur.t - q.t;
-                        return `${d2(at(b.cur) - was)}nm in ${UNITS.fmtAge(ms)}`;
+                        return `${d2(at(b.cur) - was)}nm/${UNITS.fmtAge(ms)}`;
                     })(),
                     dtg: UNITS.fmt(UNITS.nm(DERIVE.dtg(b.cur, v.frame === 'waypoint' ? v.wp : v.course || v.wp)), 1),
                     dtgName: v.frame !== 'waypoint' && v.course ? 'DTF' : 'DTG',

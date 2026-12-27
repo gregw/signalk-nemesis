@@ -1043,7 +1043,7 @@ const ND = (() => {
                       `${DRAW.signed(UNITS.nm(lead), 1)}nm` +
                           (gain == null
                               ? ''
-                              : ` &Delta; ${DRAW.signed(UNITS.nm(gain.d), 1)}nm in ${UNITS.fmtAge(gain.ms)}`)
+                              : ` &Delta; ${DRAW.signed(UNITS.nm(gain.d), 1)}nm/${UNITS.fmtAge(gain.ms)}`)
                   )) +
             (dtg == null ? '' : wide('dtg', to.isCourse ? 'DTF' : 'DTG', `${UNITS.fmt(UNITS.nm(dtg), 1)}nm`)) +
             '</table>' +
