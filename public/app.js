@@ -82,7 +82,10 @@ const ND = (() => {
         delete prefs.mode;
     }
     // A stored Show value not offered (e.g. 'nemesi', the old misspelling) is ignored.
-    if (!['nemeses', 'sailing', 'all', 'inrange', 'none'].includes(prefs.show) && !String(prefs.show).startsWith(DIV))
+    if (
+        !['nemeses', 'sailing', 'all', 'inrange', 'race', 'none'].includes(prefs.show) &&
+        !String(prefs.show).startsWith(DIV)
+    )
         prefs.show = 'nemeses';
     if (typeof prefs.ladder !== 'boolean') prefs.ladder = true;
     if (typeof prefs.courseLine !== 'boolean') prefs.courseLine = true;
@@ -564,6 +567,7 @@ const ND = (() => {
                 tcf: b.tcf || 1,
                 configured: !!b.configured,
                 division: b.division == null ? null : b.division,
+                inRace: !!b.inRace,
                 shipType: b.shipType == null ? null : b.shipType,
                 color: DRAW.colorFor(b.id),
                 series,
@@ -584,6 +588,9 @@ const ND = (() => {
                 case 'inrange':
                     // AIS in range: an AIS report within the stale time (a tracker fix does not count).
                     return b.series.some((p) => !DRAW.isTracker(p) && now - p.t <= st);
+                case 'race':
+                    // Every boat known to be in the picked CYCA race, whatever its division.
+                    return b.inRace;
                 case 'sailing':
                     return isSailing(b);
                 case 'none':
@@ -765,20 +772,24 @@ const ND = (() => {
         const list = (M.snap && M.snap.divisions && M.snap.divisions.list) || [];
         const picked = prefs.show.startsWith(DIV) ? prefs.show.slice(DIV.length) : null;
         const missing = picked != null && !list.includes(picked) ? picked : null;
-        const key = JSON.stringify([list, missing]);
+        // All in race: with a race whose boats are known, or while picked.
+        const race = !!(M.snap && M.snap.raceBoats);
+        const raceOpt = race || prefs.show === 'race';
+        const key = JSON.stringify([list, missing, race, raceOpt]);
         if (key === showOptsKey) return;
         showOptsKey = key;
         for (const o of [...el.querySelectorAll('option[data-div]')]) o.remove();
         const none = el.querySelector('option[value="none"]');
-        const add = (d, label) => {
+        const add = (value, label) => {
             const o = document.createElement('option');
-            o.value = DIV + d;
+            o.value = value;
             o.textContent = label;
             o.dataset.div = '1';
             el.insertBefore(o, none);
         };
-        for (const d of list) add(d, 'Div ' + d);
-        if (missing != null) add(missing, `Div ${missing} (not listed)`);
+        if (raceOpt) add('race', race ? 'All in race' : 'All in race (no race)');
+        for (const d of list) add(DIV + d, 'Div ' + d);
+        if (missing != null) add(DIV + missing, `Div ${missing} (not listed)`);
         el.value = prefs.show;
     }
 

@@ -1095,7 +1095,10 @@ module.exports = function (app, deps = {}) {
         snap.course = resolveCourse(s.course.marks, s.waypoints.waypoints());
         snap.version = VERSION;
         addFinishes(s, snap, view, now, opts);
-        if (!opts.noCyca) addDivisions(s, snap);
+        if (!opts.noCyca) {
+            addDivisions(s, snap);
+            addInRace(s, snap);
+        }
         return snap;
     }
 
@@ -1116,6 +1119,30 @@ module.exports = function (app, deps = {}) {
         }
         const own = d.byName.get(nameKey(selfName(app) || ''));
         if (own !== undefined) snap.ownDivision = own;
+    }
+
+    /**
+     * The boats known to be in the picked race (boats[].inRace, snap.raceBoats how many entries
+     * are known, for Show, All in race): by CYCA entry, else an AIS boat linked to an entry's
+     * name or, not linked, of the same name, as for divisions. From the entry list, so it does
+     * not wait for the results, and a boat with no division counts.
+     */
+    function addInRace(s, snap) {
+        if (s.cycaState.raceId === null) return;
+        const d = s.divisions && s.divisions.get();
+        const known = cycaEntries(s).concat(d && d.raceId === s.cycaState.raceId ? d.entries : []);
+        const ids = new Set(known.map((e) => e.entryId));
+        const names = new Set(known.map((e) => nameKey(e.name)).filter(Boolean));
+        if (!ids.size) return;
+        snap.raceBoats = ids.size;
+        for (const b of snap.boats) {
+            if (
+                b.cycaId
+                    ? ids.has(Number(b.cycaId.slice('cyca:'.length)))
+                    : names.has(s.cycaState.nameOf(b.id) || nameKey(b.aisName || ''))
+            )
+                b.inRace = true;
+        }
     }
 
     /**

@@ -179,7 +179,8 @@ test('Show lists the race divisions from the CYCA results, before None; a divisi
     // GC2026 IRC (fixture of the real results): divisions 0 to 3.
     await page.locator('#showSel option[value="div:3"]').waitFor({state: 'attached'});
     const opts = await page.$$eval('#showSel option', (os) => os.map((o) => [o.value, o.textContent]));
-    assert.deepEqual(opts.slice(-5), [
+    assert.deepEqual(opts.slice(-6), [
+        ['race', 'All in race'],
         ['div:0', 'Div 0'],
         ['div:1', 'Div 1'],
         ['div:2', 'Div 2'],
@@ -209,6 +210,36 @@ test('Show lists the race divisions from the CYCA results, before None; a divisi
     assert.equal(a.us, true, 'we are always shown');
     assert.equal(a.rows, a.others.length);
     await shot(page, 'boats-show-division');
+    // All in race: every division, and entries with none; not the other AIS boats.
+    await page.selectOption('#showSel', 'race');
+    const r = await page.evaluate(() => {
+        const v = ND.view;
+        const others = v.visible.filter((b) => !b.isUs);
+        return {
+            n: others.length,
+            inRace: v.all.filter((b) => b.inRace).length,
+            divs: new Set(others.map((b) => b.division).filter((d) => d != null)).size,
+            withDiv: v.all.filter((b) => !b.isUs && b.division != null).length,
+            shownDiv: others.filter((b) => b.division != null).length,
+            us: v.visible.some((b) => b.isUs)
+        };
+    });
+    assert.ok(r.n === r.inRace && r.us && r.n > a.others.length, JSON.stringify(r));
+    assert.ok(r.divs === 4 && r.shownDiv === r.withDiv, JSON.stringify(r));
+    await page.reload();
+    await page.locator('#conn', {hasText: 'live'}).waitFor();
+    assert.equal(await page.inputValue('#showSel'), 'race', 'kept over a reload');
+    // With no race picked it stays picked, says so, and shows only us; gone once not picked.
+    assert.equal((await srv.app.put(PUT_PATHS.setCycaRace, {raceId: null})).status, 200);
+    await page
+        .locator('#showSel option[value="race"]', {hasText: 'All in race (no race)'})
+        .waitFor({state: 'attached'});
+    await page.waitForFunction(() => ND.view.visible.length === 1 && ND.view.visible[0].isUs);
+    await page.selectOption('#showSel', 'all');
+    assert.equal(await page.locator('#showSel option[value="race"]').count(), 0);
+    assert.equal((await srv.app.put(PUT_PATHS.setCycaRace, {raceId: 194})).status, 200);
+    await page.locator('#showSel option[value="div:3"]').waitFor({state: 'attached'});
+    await page.selectOption('#showSel', 'div:1');
     // Kept over a reload, and listed before the server answers.
     await page.reload();
     await page.locator('#conn', {hasText: 'live'}).waitFor();

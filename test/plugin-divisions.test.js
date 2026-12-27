@@ -9,6 +9,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const {toDelta} = require('./sim/ais-sim');
 const {replayTo} = require('./sim/replay');
 const {tmpdir} = require('./sim/tmpdir');
 const {handicapFeed, handicapRoute} = require('./sim/cyca-sim');
@@ -51,7 +52,9 @@ test('divisions: listed in the snapshot and on each boat, kept over a restart', 
     t.after(() => plugin.stop());
     await plugin.ready;
     const snap = async () => (await app.call('GET', API + '/snapshot')).body;
-    assert.equal((await snap()).divisions, undefined, 'no race picked');
+    const none = await snap();
+    assert.equal(none.divisions, undefined, 'no race picked');
+    assert.ok(none.raceBoats === undefined && none.boats.every((b) => !b.inRace));
     assert.equal((await app.put(PUT_PATHS.setCycaRace, {raceId: recordedId('tollgate')})).status, 200);
     const s = await until(async () => {
         const x = await snap();
@@ -69,10 +72,21 @@ test('divisions: listed in the snapshot and on each boat, kept over a restart', 
     assert.ok(marked.length >= 20, `marked ${marked.length}`);
     assert.ok(marked.every((b) => s.divisions.list.includes(b.division)));
 
+    // In the race: every boat with a division and every entry, linked, by name or CYCA's own.
+    assert.ok(s.raceBoats >= 20, `entries ${s.raceBoats}`);
+    assert.ok(marked.every((b) => b.inRace));
+    assert.ok(s.boats.filter((b) => b.cycaId).every((b) => b.inRace));
+    // A passing ship is not.
+    app.deliver(
+        toDelta('vessels.urn:mrn:imo:mmsi:538000001', {t: Date.now(), lat: -34, lon: 151.3, cogRad: 3, sogMs: 7})
+    );
+    const ship = await until(async () => (await snap()).boats.find((b) => b.id === '538000001'), 'the ship heard');
+    assert.equal(ship.inRace, undefined);
+
     // Left out with the CYCA source in an export.
     const without = dataOf((await app.call('GET', API + '/export', {query: {exclude: 'cyca'}})).body);
     assert.equal(without.snapshot.divisions, undefined);
-    assert.ok(without.snapshot.boats.every((b) => b.division === undefined));
+    assert.ok(without.snapshot.boats.every((b) => b.division === undefined && !b.inRace));
     const withCyca = dataOf((await app.call('GET', API + '/export')).body);
     assert.deepEqual(withCyca.snapshot.divisions, s.divisions);
 
@@ -94,4 +108,5 @@ test('divisions: listed in the snapshot and on each boat, kept over a restart', 
     }, 'divisions after a restart');
     assert.deepEqual(s2.divisions, s.divisions);
     assert.equal(s2.boats.find((b) => b.id === '500019079').division, divOf('Smuggler'));
+    assert.equal(s2.boats.find((b) => b.id === '500019079').inRace, true, 'known offline too');
 });

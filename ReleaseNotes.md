@@ -1,4 +1,6 @@
 ## Unreleased
+ + Show: All in race, every boat known to be in the picked CYCA race, whatever its division.
+   It comes from the entry list, so it is there before the results list the divisions.
  + Course: a boat's next mark no longer jumps to a later mark that is nearer in a straight
    line (Hobart from up the coast, before Tasman Island): a later mark is taken only once the
    boat has sailed far enough to have rounded the ones before it. Needs the race start.
