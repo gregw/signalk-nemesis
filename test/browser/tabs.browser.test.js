@@ -798,6 +798,99 @@ test('a boat selected on one tab stays selected on the others', async () => {
     await ctx.close();
 });
 
+test('popup: our VMC is instant, theirs says avg beside us at their report; range on its own line', async () => {
+    const {ctx, page, errors} = await open(PHONE);
+    await page.evaluate(() => ND.setPrefs({show: 'all'}));
+    await page.selectOption('#upSel', 'waypoint');
+    await tab(page, 'boats');
+    await page.locator('#blist .brow:not(.us)').first().waitFor();
+    const id = await page.evaluate(
+        () => ND.view.all.find((b) => !b.isUs && b.cur && b.series.length > 3 && ND.view.usAt(b.cur.t)).id
+    );
+    if (!(await page.evaluate((id) => ND.view.all.find((b) => b.id === id).nemesis, id)))
+        await page.evaluate((id) => ND.toggleNemesis(id), id);
+    try {
+        // Show = Nemeses draws our track only at their report times: neither number may use that.
+        await page.evaluate(() => ND.setPrefs({show: 'nemeses'}));
+        await page.waitForFunction(() => ND.view.all.find((b) => b.isUs).atReports);
+        const read = (id) =>
+            page.evaluate((id) => {
+                ND.render(true);
+                const v = ND.view;
+                const b = id ? v.all.find((x) => x.id === id) : v.all.find((x) => x.isUs);
+                ND.select(b.id);
+                const kn = (x) => UNITS.fmt(UNITS.kn(x), 1);
+                const i = b.series.indexOf(b.cur);
+                const u = v.usAt(b.cur.t);
+                return {
+                    lines: document
+                        .querySelector('#tip')
+                        .innerText.split('\n')
+                        .map((x) => x.trim()),
+                    sog: b.cur.sogMs,
+                    instant: DERIVE.vmcInstant(b.cur, v.wp),
+                    instantKn: kn(DERIVE.vmcInstant(b.cur, v.wp)),
+                    avgKn: kn(DERIVE.vmgAbs(b.series, i, v.ctx)),
+                    usSog: kn(u.sogMs),
+                    usVmc: kn(DERIVE.ourVmgFor(b.series, i, v.ctx)),
+                    range: UNITS.fmt(UNITS.nm(GEO.distance(u, b.cur)), 1)
+                };
+            }, id);
+        const us = await read(null);
+        assert.ok(us.instant <= us.sog, 'never above SOG');
+        assert.ok(
+            us.lines.some((l) => l.startsWith(`VMC ${us.instantKn}kn`)),
+            us.lines.join('|')
+        );
+        const them = await read(id);
+        const all = them.lines.join('|');
+        assert.ok(
+            them.lines.some((l) => l.startsWith(`avg VMC ${them.avgKn}kn`)),
+            all
+        );
+        const at = them.lines.find((l) => l.startsWith('us at '));
+        assert.ok(at && at.endsWith(`SOG ${them.usSog}kn VMC ${them.usVmc}kn`), all);
+        assert.ok(
+            them.lines.some((l) => new RegExp(`^from us ${them.range}nm @ \\d{3}°$`).test(l)),
+            all
+        );
+        assert.ok(
+            them.lines.some((l) => /^ΔSOG \S+kn$/.test(l)),
+            all
+        );
+        // Each on one line, inside the screen.
+        for (const c of ['.tipus', '.tiprng'])
+            assert.equal(
+                await page.evaluate((c) => document.querySelector('#tip ' + c).getClientRects().length, c),
+                1,
+                c
+            );
+        const box = await page.locator('#tip').boundingBox();
+        assert.ok(box.x >= 0 && box.x + box.width <= PHONE.viewport.width, JSON.stringify(box));
+        await shot(page, 'phone-popup-us-at');
+
+        // Sorting by VMC places us by our whole track, not the samples Show draws.
+        const order = await page.evaluate(() => {
+            const calls = [];
+            const f = DERIVE.ownVmgAbs;
+            DERIVE.ownVmgAbs = (s, j, c) => (calls.push(s === ND.view.usSeries || s.length), f(s, j, c));
+            const full = ND.view.usSeries.length;
+            const cut = ND.view.all.find((b) => b.isUs).series.length;
+            ND.render(true);
+            DERIVE.ownVmgAbs = f;
+            return {n: calls.length, short: calls.filter((x) => x !== true && x < full).length, full, cut};
+        });
+        assert.ok(order.cut < order.full && order.n > 0, JSON.stringify(order));
+        assert.equal(order.short, 0, JSON.stringify(order));
+        assert.deepEqual(errors, []);
+    } finally {
+        await page.evaluate((id) => ND.toggleNemesis(id), id).catch(() => {});
+        await page.evaluate(() => ND.setPrefs({show: 'all'})).catch(() => {});
+        await page.waitForTimeout(500);
+        await ctx.close();
+    }
+});
+
 test('boat popup: with Up = North, VMC and DTF along the course; with Up = Waypoint, toward it', async () => {
     const saved = (await snapshot()).course.map(({name, waypointId, lat, lon}) =>
         waypointId ? {name, waypointId} : {name, lat, lon}

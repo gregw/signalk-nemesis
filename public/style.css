@@ -1026,7 +1026,7 @@ svg .hi {
     border-radius: 6px;
     z-index: 150;
     display: none;
-    max-width: min(260px, calc(100vw - 16px));
+    max-width: min(300px, calc(100vw - 16px));
     box-shadow: 0 6px 18px rgba(20, 30, 45, 0.3);
 }
 .tip b {

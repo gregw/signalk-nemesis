@@ -870,16 +870,26 @@ const ND = (() => {
         // toward the Waypoint (the latest one, which need not be where the boat was heading).
         const wp = view.frame === 'waypoint' || view.frame === 'course' || !view.course ? view.wp : view.course;
         const vctx = {...view.ctx, frame: 'waypoint', wp};
-        const vmc = b.isUs ? DERIVE.ownVmgAbs(b.series, i, vctx) : DERIVE.vmgAbs(b.series, i, vctx);
+        // Ours is of this moment, from the SOG and COG above it, so it can never exceed that
+        // SOG. Theirs is averaged since their previous report (as on Boats and in the halos),
+        // so it can, and says avg; instant when there is no usable previous report.
+        const vmc = b.isUs ? DERIVE.vmcInstant(s, wp) : DERIVE.vmgAbs(b.series, i, vctx);
+        const averaged = !b.isUs && DERIVE.vmc(b.series[i - 1], s, wp, vctx.staleMs) != null;
         const dtg = DERIVE.dtg(s, wp);
         let rel = '';
         if (u) {
             const range = GEO.distance(u, s);
             const brg = GEO.bearing(u, s);
+            // Us at their report, which can be many minutes old: what the differences below are
+            // taken from. Our VMC is over the same interval as theirs.
+            const at = new Date(s.t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+            const ourVmc = DERIVE.ourVmgFor(b.series, i, vctx);
             rel =
-                `&Delta;SOG ${DRAW.signed(UNITS.kn(s.sogMs - u.sogMs), 1)}kn  ` +
-                `to us ${UNITS.fmt(UNITS.nm(range), 1)}nm @ ${pad3(UNITS.deg(brg))}&deg;<br>` +
-                perfLine(view, b, i);
+                `<span class="tipus">us at ${at}: SOG ${UNITS.fmt(UNITS.kn(u.sogMs), 1)}kn ` +
+                `VMC ${UNITS.fmt(UNITS.kn(ourVmc), 1)}kn</span><br>` +
+                `&Delta;SOG ${DRAW.signed(UNITS.kn(s.sogMs - u.sogMs), 1)}kn<br>` +
+                perfLine(view, b, i) +
+                `<span class="tiprng">from us ${UNITS.fmt(UNITS.nm(range), 1)}nm @ ${pad3(UNITS.deg(brg))}&deg;</span><br>`;
         }
         const el = tip();
         el.innerHTML =
@@ -888,7 +898,7 @@ const ND = (() => {
             (b.aisName ? ` <span class="tipt">AIS: ${DRAW.esc(b.aisName)}</span>` : '') +
             '<br>' +
             `SOG ${UNITS.fmt(UNITS.kn(s.sogMs), 1)}kn  COG ${pad3(UNITS.deg(s.cogRad))}&deg;<br>` +
-            `VMC ${UNITS.fmt(UNITS.kn(vmc), 1)}kn  ${wp && wp.isCourse ? 'DTF' : 'DTG'} ${UNITS.fmt(UNITS.nm(dtg), 1)}nm<br>` +
+            `${averaged ? 'avg ' : ''}VMC ${UNITS.fmt(UNITS.kn(vmc), 1)}kn  ${wp && wp.isCourse ? 'DTF' : 'DTG'} ${UNITS.fmt(UNITS.nm(dtg), 1)}nm<br>` +
             // On a course, the mark this report is sailing to (its own pick).
             (wp && wp.isCourse ? `next ${DRAW.esc(wp.marks[wp.mark(s)].name || '?')}<br>` : '') +
             rel +

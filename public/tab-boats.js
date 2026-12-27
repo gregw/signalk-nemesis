@@ -77,7 +77,8 @@
             : north
               ? s.sogMs
               : b.isUs
-                ? DERIVE.ownVmgAbs(b.series, ci, view.ctx)
+                ? // From our whole track, whatever samples of it Show draws (as the chart above).
+                  DERIVE.ownVmgAbs(view.usSeries, view.usSeries.indexOf(s), view.ctx)
                 : DERIVE.vmgAbs(b.series, ci, view.ctx);
         return {
             b,
