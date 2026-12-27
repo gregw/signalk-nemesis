@@ -1345,6 +1345,33 @@ svg .hi {
     font-weight: 600;
 }
 
+/* The boat popup's numbers: speeds in columns, then one value a row. */
+.tip .tiptab {
+    border-collapse: collapse;
+    margin: 3px 0;
+    white-space: nowrap;
+}
+.tip .tiptab th {
+    font-weight: 400;
+    text-align: left;
+    color: #9fb0c4;
+    padding: 0 10px 0 0;
+}
+.tip .tiptab td {
+    text-align: right;
+    padding: 0 0 0 12px;
+}
+.tip .tiptab td:nth-child(2) {
+    padding-left: 0;
+}
+.tip .tiptab .tiph td {
+    font-size: 11px;
+    color: #8090a0;
+}
+.tip .tiptab .tipw {
+    text-align: left;
+}
+
 /* The nemesis box in the boat popup: big enough for a finger. */
 .tip .tipnem {
     display: inline-flex;

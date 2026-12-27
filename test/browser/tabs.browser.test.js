@@ -393,7 +393,7 @@ test('vectors: tapping a boat selects it, draws its velocity shafts, popup insid
     await page.locator('#tip').waitFor({state: 'visible'});
     const tip = await page.locator('#tip').boundingBox();
     assert.ok(tip.x >= 0 && tip.y >= 0 && tip.x + tip.width <= 390 && tip.y + tip.height <= 844, 'tip in viewport');
-    assert.match(await page.locator('#tip').textContent(), /SOG \d+\.\dkn/);
+    assert.match(await page.locator('#tip').textContent(), /SOG\d+\.\d/);
     assert.ok((await page.locator('#polar > g > line[stroke-dasharray]').count()) > 0, 'velocity shafts');
     await shot(page, 'phone-vectors-selected');
     // Another boat selected: only it and us, ours at its report times.
@@ -798,7 +798,7 @@ test('a boat selected on one tab stays selected on the others', async () => {
     await ctx.close();
 });
 
-test('popup: our VMC is instant, theirs says avg beside us at their report; range on its own line', async () => {
+test('popup: a small table of speeds, less ours and TCF corrected, COG, range and time', async () => {
     const {ctx, page, errors} = await open(PHONE);
     await page.evaluate(() => ND.setPrefs({show: 'all'}));
     await page.selectOption('#upSel', 'waypoint');
@@ -813,76 +813,71 @@ test('popup: our VMC is instant, theirs says avg beside us at their report; rang
         // Show = Nemeses draws our track only at their report times: neither number may use that.
         await page.evaluate(() => ND.setPrefs({show: 'nemeses'}));
         await page.waitForFunction(() => ND.view.all.find((b) => b.isUs).atReports);
+        // The rows as shown, and as worked out from the reports.
         const read = (id) =>
             page.evaluate((id) => {
                 ND.render(true);
                 const v = ND.view;
-                const b = id ? v.all.find((x) => x.id === id) : v.all.find((x) => x.isUs);
+                const us = v.all.find((x) => x.isUs);
+                const b = id ? v.all.find((x) => x.id === id) : us;
                 ND.select(b.id);
                 const kn = (x) => UNITS.fmt(UNITS.kn(x), 1);
+                const d = (x) => DRAW.signed(UNITS.kn(x), 1).replace('&minus;', '\u2212');
                 const i = b.series.indexOf(b.cur);
                 const u = v.usAt(b.cur.t);
+                const ctx = v.frame === 'north' ? {...v.ctx, frame: 'waypoint', wp: v.course || v.wp} : v.ctx;
+                const V = DERIVE.vmgAbs(b.series, i, ctx);
+                const o = DERIVE.ourVmgFor(b.series, i, ctx);
+                const k = us.tcf / b.tcf;
+                const rows = {};
+                for (const tr of document.querySelectorAll('#tip tr[data-row]'))
+                    rows[tr.dataset.row] = [...tr.children].map((c) => c.textContent);
                 return {
-                    lines: document
-                        .querySelector('#tip')
-                        .innerText.split('\n')
-                        .map((x) => x.trim()),
+                    rows,
+                    head: [...document.querySelectorAll('#tip .tiph td')].map((c) => c.textContent),
+                    text: document.querySelector('#tip').innerText,
                     sog: b.cur.sogMs,
                     instant: DERIVE.vmcInstant(b.cur, v.wp),
                     instantKn: kn(DERIVE.vmcInstant(b.cur, v.wp)),
-                    avgKn: kn(DERIVE.vmgAbs(b.series, i, v.ctx)),
-                    usSog: kn(u.sogMs),
-                    usVmc: kn(DERIVE.ourVmgFor(b.series, i, v.ctx)),
-                    range: UNITS.fmt(UNITS.nm(GEO.distance(u, b.cur)), 1),
-                    lead: `lead ${DRAW.signed(UNITS.nm(DERIVE.lead(b.cur, u, v.frame, v.wp)), 1)}nm`
+                    wantSog: ['SOG', kn(b.cur.sogMs), d(b.cur.sogMs - u.sogMs), d(b.cur.sogMs * k - u.sogMs)],
+                    wantV: [kn(V), d(V - o), d(V * k - o)],
+                    range: UNITS.fmt(UNITS.nm(GEO.distance(u, b.cur)), 1)
                 };
             }, id);
         const us = await read(null);
-        assert.ok(!us.lines.some((l) => l.startsWith('lead')), 'none on us');
         assert.ok(us.instant <= us.sog, 'never above SOG');
-        assert.ok(
-            us.lines.some((l) => l.startsWith(`VMC ${us.instantKn}kn`)),
-            us.lines.join('|')
+        assert.deepEqual(us.rows.vmg, ['VMC', us.instantKn]);
+        assert.deepEqual(us.head, ['kn'], 'no differences on us');
+        assert.deepEqual(Object.keys(us.rows), ['sog', 'vmg', 'cog']);
+        // A TCF, so the two differences are not the same; TCF in View does not matter here.
+        assert.equal((await srv.app.put(PUT_PATHS.setTcf, {id, tcf: 1.25})).status, 200);
+        await page.waitForFunction((id) => ND.view.all.find((b) => b.id === id).tcf === 1.25, id);
+        for (const [up, label] of [
+            ['cog', 'VMG'],
+            ['north', 'avg VMC'],
+            ['waypoint', 'avg VMC']
+        ]) {
+            await page.evaluate((up) => ND.setPrefs({up, vecTcf: up === 'cog'}), up);
+            await page.waitForFunction((up) => ND.view.frame === up, up);
+            const p = await read(id);
+            assert.deepEqual(Object.keys(p.rows), ['sog', 'vmg', 'cog', 'range'], up);
+            assert.deepEqual(p.head, ['kn', 'Δ', 'Δ TCF']);
+            assert.deepEqual(p.rows.sog, p.wantSog, up);
+            assert.deepEqual(p.rows.vmg, [label, ...p.wantV], up);
+            assert.match(p.rows.cog[1], /^\d{3}°$/);
+            assert.match(p.rows.range[1], new RegExp(`^${p.range}nm @ \\d{3}°$`));
+            assert.match(p.text, /\d\d:\d\d \(.+ ago\)/);
+            assert.doesNotMatch(p.text, /next|DTF|DTG|lead|us at/, 'nothing more');
+        }
+        await page.evaluate(() => ND.setPrefs({vecTcf: true}));
+        // Each row on one line, inside the screen.
+        const heights = await page.evaluate(() =>
+            [...document.querySelectorAll('#tip tr[data-row]')].map((r) => r.offsetHeight)
         );
-        const them = await read(id);
-        const all = them.lines.join('|');
-        assert.ok(
-            them.lines.some((l) => l.startsWith(`avg VMC ${them.avgKn}kn`)),
-            all
-        );
-        assert.match(them.lead, /^lead [+\u2212-]?\d+\.\dnm$/);
-        assert.ok(them.lines.includes(them.lead), `${them.lead} in ${all}`);
-        // Toward whatever is Up; none with North up, as on Boats.
-        await page.evaluate(() => ND.setPrefs({up: 'cog'}));
-        await page.waitForFunction(() => ND.view.frame === 'cog');
-        const cog = await read(id);
-        assert.ok(cog.lines.includes(cog.lead), `${cog.lead} in ${cog.lines.join('|')}`);
-        await page.evaluate(() => ND.setPrefs({up: 'north'}));
-        await page.waitForFunction(() => ND.view.frame === 'north');
-        assert.ok(!(await read(id)).lines.some((l) => l.startsWith('lead')), 'none with North up');
-        await page.evaluate(() => ND.setPrefs({up: 'waypoint'}));
-        await page.waitForFunction(() => ND.view.frame === 'waypoint');
-        await read(id);
-        const at = them.lines.find((l) => l.startsWith('us at '));
-        assert.ok(at && at.endsWith(`SOG ${them.usSog}kn VMC ${them.usVmc}kn`), all);
-        assert.ok(
-            them.lines.some((l) => new RegExp(`^${them.range}nm @ \\d{3}° from us$`).test(l)),
-            all
-        );
-        assert.ok(
-            them.lines.some((l) => /^ΔSOG \S+kn$/.test(l)),
-            all
-        );
-        // Each on one line, inside the screen.
-        for (const c of ['.tipus', '.tiprng'])
-            assert.equal(
-                await page.evaluate((c) => document.querySelector('#tip ' + c).getClientRects().length, c),
-                1,
-                c
-            );
+        assert.ok(Math.max(...heights) < 26, heights.join());
         const box = await page.locator('#tip').boundingBox();
         assert.ok(box.x >= 0 && box.x + box.width <= PHONE.viewport.width, JSON.stringify(box));
-        await shot(page, 'phone-popup-us-at');
+        await shot(page, 'phone-popup-table');
 
         // Sorting by VMC places us by our whole track, not the samples Show draws.
         const order = await page.evaluate(() => {
@@ -899,6 +894,8 @@ test('popup: our VMC is instant, theirs says avg beside us at their report; rang
         assert.equal(order.short, 0, JSON.stringify(order));
         assert.deepEqual(errors, []);
     } finally {
+        await srv.app.put(PUT_PATHS.setTcf, {id, tcf: 1});
+        await page.evaluate(() => ND.setPrefs({up: 'waypoint', vecTcf: true})).catch(() => {});
         await page.evaluate((id) => ND.toggleNemesis(id), id).catch(() => {});
         await page.evaluate(() => ND.setPrefs({show: 'all'})).catch(() => {});
         await page.waitForTimeout(500);
@@ -991,7 +988,7 @@ test('Race: tap a next mark to set it by hand, marked as set, back to Auto; shar
     }
 });
 
-test('boat popup: with Up = North, VMC and DTF along the course; with Up = Waypoint, toward it', async () => {
+test('boat popup: with Up = North, VMC along the course; with Up = Waypoint, toward it', async () => {
     const saved = (await snapshot()).course.map(({name, waypointId, lat, lon}) =>
         waypointId ? {name, waypointId} : {name, lat, lon}
     );
@@ -1023,18 +1020,18 @@ test('boat popup: with Up = North, VMC and DTF along the course; with Up = Waypo
                     const wp = useCourse ? v.course : v.wp;
                     const i = b.series.indexOf(b.cur);
                     const vmc = DERIVE.vmgAbs(b.series, i, {...v.ctx, frame: 'waypoint', wp});
-                    return {vmc: UNITS.fmt(UNITS.kn(vmc), 1), d: UNITS.fmt(UNITS.nm(DERIVE.dtg(b.cur, wp)), 1)};
+                    return {vmc: UNITS.fmt(UNITS.kn(vmc), 1)};
                 },
                 [id, useCourse]
             );
         let t = await tipFor();
         let w = await want(true);
-        assert.ok(t.includes(`VMC ${w.vmc}kn`) && t.includes(`DTF ${w.d}nm`) && /next (Top|South)/.test(t), t);
+        assert.ok(t.includes(`VMC${w.vmc}`), t);
         await page.locator('#tipClose').tap();
         await page.selectOption('#upSel', 'waypoint');
         t = await tipFor();
         w = await want(false);
-        assert.ok(t.includes(`VMC ${w.vmc}kn`) && t.includes(`DTG ${w.d}nm`) && !t.includes('next'), t);
+        assert.ok(t.includes(`VMC${w.vmc}`), t);
         assert.deepEqual(errors, []);
         await ctx.close();
     } finally {
@@ -1357,51 +1354,6 @@ test('Chart: relative performance averaged over the period as a borderless disc,
         assert.ok(discs > 5, 'discs for most boats');
         assert.ok(rings > 0, 'some boats are doing differently now');
         await shot(page, 'tablet-chart-relperf-both');
-        // The selected boat's popup gives the halo's numbers, measured as Up measures, and
-        // keeps its ΔSOG line.
-        const pick = out.find((h) => h.disc && h.ring).id;
-        const popup = async (up) => {
-            await page.selectOption('#upSel', up);
-            await page.waitForTimeout(POLL);
-            await page.evaluate((id) => ND.select(id), pick);
-            await page.locator('#tip .tipperf').waitFor({state: 'attached'});
-            return page.evaluate((id) => {
-                const v = ND.view;
-                const b = v.all.find((x) => x.id === id);
-                const k = b.series.length - 1;
-                const f = (x) => DRAW.signed(UNITS.kn(x), 1).replace('&minus;', '−');
-                const us = v.all.find((x) => x.isUs);
-                const r = ND.prefs.vecTcf && us.tcf > 0 && b.tcf > 0 ? us.tcf / b.tcf : 1;
-                return {
-                    text: document.querySelector('#tip .tipperf').textContent,
-                    all: document.querySelector('#tip').textContent,
-                    now: f(DERIVE.relPerf(b.series, k, v.ctx, r)),
-                    avg: f(DERIVE.relPerfAvg(b.series, k, v.ctx, r, v.periodMs))
-                };
-            }, pick);
-        };
-        assert.equal(await page.evaluate(() => ND.prefs.vecTcf), true, 'TCF ticked at first');
-        for (const [up, what] of [
-            ['waypoint', 'VMC'],
-            ['course', 'VMC'],
-            ['cog', 'VMG'],
-            ['upwind', 'VMG']
-        ]) {
-            const p = await popup(up);
-            assert.equal(p.text, `Δ${what} (TCF) ${p.now}kn  avg ${p.avg}kn`, up);
-            assert.match(p.all, /ΔSOG [+−]?\d+\.\dkn/, `${up}: the ΔSOG line kept`);
-            if (up === 'waypoint') await shot(page, 'tablet-chart-relperf-popup');
-        }
-        // North up: corrected ΔSOG now and average; as sailed, now is the ΔSOG line above,
-        // so only the average is added.
-        const pt = await popup('north');
-        assert.equal(pt.text, `ΔSOG (TCF) ${pt.now}kn  avg ${pt.avg}kn`);
-        await page.evaluate(() => ND.setPrefs({vecTcf: false}));
-        const pn = await popup('north');
-        assert.equal(pn.text, `ΔSOG avg ${pn.avg}kn`);
-        await page.evaluate(() => ND.setPrefs({vecTcf: true}));
-        await page.selectOption('#upSel', 'waypoint');
-        await page.evaluate(() => ND.select(null));
         // Average alone: discs, no rings.
         await openView(page);
         await page.uncheck('#relPerfChk');
@@ -2116,7 +2068,7 @@ test('Up = Course: each boat toward its own next mark of the named waypoints; CO
     await shot(page, 'phone-course-boats');
     await page.locator('#blist .brow[data-id]:not(.us) .bn').first().click();
     await page.locator('#tip').waitFor({state: 'visible'});
-    assert.match(await page.locator('#tip').textContent(), /DTF \d+\.\dnm.*next (Mark A|Cape Byron)/);
+    assert.match(await page.locator('#tip').textContent(), /avg VMC|VMC/);
     await page.locator('#tipClose').click();
     await tab(page, 'geo');
     assert.equal(await page.locator('#mapcontent line.course').count(), 1, 'course line');

@@ -1,5 +1,8 @@
 ## Unreleased
- + Popup: another boat's lead toward Up, + when it is ahead of us, as on Boats.
+ + Popup: a small table: SOG and VMC (VMG with Up a direction), each with the difference from
+   us at the time of the boat's report, as sailed and TCF corrected; then COG, range and
+   bearing from us, and the time of the report. Another boat's VMC says avg when it is
+   averaged since its previous report. DTG or DTF, next mark and the period's average are gone.
  + CYCA: a tracker slot not published yet is asked for again within minutes, and slots missed
    (published late, the network or the server down, up to 6 hours) are filled in for the
    whole fleet.
@@ -25,10 +28,6 @@
    automatic again; Auto goes back at once. Changing the course clears them.
  + Our own popup's VMC is of this moment, from the SOG and COG beside it, so it can no longer
    be higher than our SOG. With Show = Nemeses it could be an average over many minutes.
- + Another boat's popup says 'avg VMC' when it is averaged since its previous report, and has
-   a new line, 'us at', with our SOG and VMC at the time of its report: what its differences
-   are taken from.
- + Popup: the range and bearing from us are on their own line.
  + Boats: sorting by VMG or VMC places us by the value our chart shows, with Show = Nemeses too.
 
 ## 1.1.1 Relative performance averaged over the period

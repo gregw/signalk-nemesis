@@ -928,51 +928,16 @@ const ND = (() => {
         if (!s) return;
         const i = b.series.indexOf(s);
         const u = b.isUs ? null : view.usAt(s.t);
-        // VMC and distance toward Up's target (Waypoint, Course or a mark); with an Up that
-        // has none (North, COG, Upwind, Downwind), along the course when there is one, else
-        // toward the Waypoint (the latest one, which need not be where the boat was heading).
-        const wp = view.frame === 'waypoint' || view.frame === 'course' || !view.course ? view.wp : view.course;
-        const vctx = {...view.ctx, frame: 'waypoint', wp};
-        // Ours is of this moment, from the SOG and COG above it, so it can never exceed that
-        // SOG. Theirs is averaged since their previous report (as on Boats and in the halos),
-        // so it can, and says avg; instant when there is no usable previous report.
-        const vmc = b.isUs ? DERIVE.vmcInstant(s, wp) : DERIVE.vmgAbs(b.series, i, vctx);
-        const averaged = !b.isUs && DERIVE.vmc(b.series[i - 1], s, wp, vctx.staleMs) != null;
-        const dtg = DERIVE.dtg(s, wp);
-        let rel = '';
-        if (u) {
-            const range = GEO.distance(u, s);
-            const brg = GEO.bearing(u, s);
-            // Us at their report, which can be many minutes old: what the differences below are
-            // taken from. Our VMC is over the same interval as theirs.
-            const at = new Date(s.t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
-            const ourVmc = DERIVE.ourVmgFor(b.series, i, vctx);
-            // Toward Up, + = they are ahead, as Boats' Lead (Greg, 2026-12-28); North has none there.
-            const lead = view.frame === 'north' ? null : DERIVE.lead(s, u, view.frame, view.wp);
-            rel =
-                `<span class="tipus">us at ${at}: SOG ${UNITS.fmt(UNITS.kn(u.sogMs), 1)}kn ` +
-                `VMC ${UNITS.fmt(UNITS.kn(ourVmc), 1)}kn</span><br>` +
-                `&Delta;SOG ${DRAW.signed(UNITS.kn(s.sogMs - u.sogMs), 1)}kn<br>` +
-                perfLine(view, b, i) +
-                (lead == null ? '' : `<span class="tiplead">lead ${DRAW.signed(UNITS.nm(lead), 1)}nm</span><br>`) +
-                `<span class="tiprng">${UNITS.fmt(UNITS.nm(range), 1)}nm @ ${pad3(UNITS.deg(brg))}&deg; from us</span><br>`;
-        }
         const el = tip();
         el.innerHTML =
             `<span class="tipx" id="tipClose">&times;</span>` +
             `<b>${DRAW.esc(b.name)}</b><span id="tipNemMark">${b.nemesis ? ' &#9876;' : ''}</span>` +
             (b.aisName ? ` <span class="tipt">AIS: ${DRAW.esc(b.aisName)}</span>` : '') +
-            '<br>' +
-            `SOG ${UNITS.fmt(UNITS.kn(s.sogMs), 1)}kn  COG ${pad3(UNITS.deg(s.cogRad))}&deg;<br>` +
-            `${averaged ? 'avg ' : ''}VMC ${UNITS.fmt(UNITS.kn(vmc), 1)}kn  ${wp && wp.isCourse ? 'DTF' : 'DTG'} ${UNITS.fmt(UNITS.nm(dtg), 1)}nm<br>` +
-            // On a course, the mark this report is sailing to (its own pick).
-            (wp && wp.isCourse ? `next ${DRAW.esc(wp.marks[wp.mark(s)].name || '?')}<br>` : '') +
-            rel +
-            `<span class="tipt">${new Date(s.t).toLocaleTimeString()} (${UNITS.fmtAge(view.now - s.t)} ago)</span>` +
+            tipTable(view, b, i, u) +
             // Mark or clear it as a nemesis here, as its icon on Boats (decided 2026-12-07).
             (b.isUs
                 ? ''
-                : `<br><label class="tipnem"><input type="checkbox" id="tipNem"${b.nemesis ? ' checked' : ''}>Nemesis</label>`);
+                : `<label class="tipnem"><input type="checkbox" id="tipNem"${b.nemesis ? ' checked' : ''}>Nemesis</label>`);
         el.style.display = 'block';
         // Clamp fully inside the viewport, measured after display.
         const m = 8;
@@ -1004,26 +969,58 @@ const ND = (() => {
     }
 
     /*
-     * The Chart halos' numbers for the popup (Greg, 2026-12-21): this report's relative
-     * performance now and averaged over the period (DERIVE.relPerf, relPerfAvg), TCF
-     * corrected when View, TCF is ticked. Measured as Up measures: SOG with North up, VMC
-     * toward a point (Waypoint, Course, a mark), VMG for COG, Upwind and Downwind. With North
-     * up and no TCF, now is the ΔSOG line above, so only the average is added.
+     * The popup's numbers, kept to a small table (Greg, 2026-12-28): the speeds of report i of
+     * boat b, less ours at its time (u), and the same corrected by our TCF / theirs, whatever
+     * View, TCF says; then COG, range and bearing from us, and the report's time. The second
+     * speed is toward Up as Up measures: VMC toward a point, VMG along a direction; with North
+     * up, the VMC along the course when there is one, else toward the Waypoint. Theirs is
+     * averaged since their previous report, as on Boats, so it can pass their SOG and says
+     * avg; ours is of this moment. No row when there is nothing to measure toward.
      */
-    const PERF_MEASURE = {north: 'SOG', waypoint: 'VMC', course: 'VMC'};
-    function perfLine(view, b, i) {
-        const us = view.all.find((x) => x.isUs);
-        const tcf = !!prefs.vecTcf;
-        const ratio = tcf && us && us.tcf > 0 && b.tcf > 0 ? us.tcf / b.tcf : 1;
-        const kn = (v) => DRAW.signed(v == null ? null : UNITS.kn(v), 1);
-        const now = DERIVE.relPerf(b.series, i, view.ctx, ratio);
-        const avg = DERIVE.relPerfAvg(b.series, i, view.ctx, ratio, view.periodMs);
+    function tipTable(view, b, i, u) {
+        const s = b.series[i] || b.cur;
         const north = view.frame === 'north';
-        const what = PERF_MEASURE[view.frame] || 'VMG';
+        const wp = north && view.course ? view.course : view.wp;
+        const ctx = north ? {...view.ctx, frame: 'waypoint', wp} : view.ctx;
+        const toward = ctx.frame === 'waypoint' || ctx.frame === 'course';
+        const v = b.isUs && toward ? DERIVE.vmcInstant(s, wp) : DERIVE.vmgAbs(b.series, i, ctx);
+        const averaged = !b.isUs && toward && DERIVE.vmc(b.series[i - 1], s, wp, ctx.staleMs) != null;
+        const us = view.all.find((x) => x.isUs);
+        const ratio = us && us.tcf > 0 && b.tcf > 0 ? us.tcf / b.tcf : 1;
+        const kn = (x) => UNITS.fmt(UNITS.kn(x), 1);
+        const speed = (key, label, theirs, ours) => {
+            const d = (r) => DRAW.signed(theirs == null || ours == null ? null : UNITS.kn(theirs * r - ours), 1);
+            return (
+                `<tr data-row="${key}"><th>${label}</th><td>${kn(theirs)}</td>` +
+                (u ? `<td>${d(1)}</td><td>${d(ratio)}</td>` : '') +
+                '</tr>'
+            );
+        };
+        const wide = (key, label, text) =>
+            `<tr data-row="${key}"><th>${label}</th><td class="tipw" colspan="3">${text}</td></tr>`;
         return (
-            `<span class="tipperf">&Delta;${what}${tcf ? ' (TCF)' : ''} ` +
-            (north && !tcf ? '' : `${kn(now)}kn  `) +
-            `avg ${kn(avg)}kn</span><br>`
+            '<table class="tiptab">' +
+            `<tr class="tiph"><th></th><td>kn</td>${u ? '<td>&Delta;</td><td>&Delta; TCF</td>' : ''}</tr>` +
+            speed('sog', 'SOG', s.sogMs, u && u.sogMs) +
+            (v == null
+                ? ''
+                : speed(
+                      'vmg',
+                      `${averaged ? 'avg ' : ''}${toward ? 'VMC' : 'VMG'}`,
+                      v,
+                      u && DERIVE.ourVmgFor(b.series, i, ctx)
+                  )) +
+            wide('cog', 'COG', `${pad3(UNITS.deg(s.cogRad))}&deg;`) +
+            (u
+                ? wide(
+                      'range',
+                      'Range',
+                      `${UNITS.fmt(UNITS.nm(GEO.distance(u, s)), 1)}nm @ ${pad3(UNITS.deg(GEO.bearing(u, s)))}&deg;`
+                  )
+                : '') +
+            '</table>' +
+            `<div class="tipt">${new Date(s.t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hour12: false})} ` +
+            `(${UNITS.fmtAge(view.now - s.t)} ago)</div>`
         );
     }
 
