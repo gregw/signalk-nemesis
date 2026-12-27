@@ -971,7 +971,7 @@ const ND = (() => {
     /*
      * The popup's numbers, kept to a small table (Greg, 2026-12-28): the speeds of report i of
      * boat b, less ours at its time (u), and the same corrected by our TCF / theirs, whatever
-     * View, TCF says; then COG, range and bearing from us, and the report's time. The second
+     * View, TCF says; then COG, range and bearing from us, lead, distance to go, and the report's time. The second
      * speed is toward Up as Up measures: VMC toward a point, VMG along a direction; with North
      * up, the VMC along the course when there is one, else toward the Waypoint. Theirs is
      * averaged since their previous report, as on Boats, so it can pass their SOG and says
@@ -985,6 +985,12 @@ const ND = (() => {
         const toward = ctx.frame === 'waypoint' || ctx.frame === 'course';
         const v = b.isUs && toward ? DERIVE.vmcInstant(s, wp) : DERIVE.vmgAbs(b.series, i, ctx);
         const averaged = !b.isUs && toward && DERIVE.vmc(b.series[i - 1], s, wp, ctx.staleMs) != null;
+        // Distance to go to Up's target, else along the course when there is one, else to the
+        // Waypoint. Lead toward Up, + = they are ahead, as Boats' Lead; with North up, which has
+        // none there, the difference in that distance to go (Greg, 2026-12-28).
+        const to = view.frame === 'waypoint' || view.frame === 'course' || !view.course ? view.wp : view.course;
+        const lead = !u ? null : north ? DERIVE.lead(s, u, 'waypoint', to) : DERIVE.lead(s, u, view.frame, view.wp);
+        const dtg = DERIVE.dtg(s, to);
         const us = view.all.find((x) => x.isUs);
         const ratio = us && us.tcf > 0 && b.tcf > 0 ? us.tcf / b.tcf : 1;
         const kn = (x) => UNITS.fmt(UNITS.kn(x), 1);
@@ -1020,6 +1026,8 @@ const ND = (() => {
                       `${UNITS.fmt(UNITS.nm(GEO.distance(u, s)), 1)}nm @ ${pad3(UNITS.deg(GEO.bearing(u, s)))}&deg;`
                   )
                 : '') +
+            (lead == null ? '' : wide('lead', 'Lead', `${DRAW.signed(UNITS.nm(lead), 1)}nm`)) +
+            (dtg == null ? '' : wide('dtg', to.isCourse ? 'DTF' : 'DTG', `${UNITS.fmt(UNITS.nm(dtg), 1)}nm`)) +
             '</table>' +
             `<div class="tipt">${new Date(s.t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hour12: false})} ` +
             `(${UNITS.fmtAge(view.now - s.t)} ago)</div>`

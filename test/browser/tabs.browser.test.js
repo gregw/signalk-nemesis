@@ -823,6 +823,7 @@ test('popup: a small table of speeds, less ours and TCF corrected, COG, range an
                 ND.select(b.id);
                 const kn = (x) => UNITS.fmt(UNITS.kn(x), 1);
                 const d = (x) => DRAW.signed(UNITS.kn(x), 1).replace('&minus;', '\u2212');
+                const d2 = (x) => DRAW.signed(UNITS.nm(x), 1).replace('&minus;', '\u2212');
                 const i = b.series.indexOf(b.cur);
                 const u = v.usAt(b.cur.t);
                 const ctx = v.frame === 'north' ? {...v.ctx, frame: 'waypoint', wp: v.course || v.wp} : v.ctx;
@@ -843,6 +844,13 @@ test('popup: a small table of speeds, less ours and TCF corrected, COG, range an
                     instantKn: kn(DERIVE.vmcInstant(b.cur, v.wp)),
                     wantSog: ['SOG', kn(b.cur.sogMs), d(b.cur.sogMs - u.sogMs), d(b.cur.sogMs * k - u.sogMs)],
                     wantV: [kn(V), d(V - o), d(V * k - o)],
+                    lead: d2(
+                        v.frame === 'north'
+                            ? DERIVE.dtg(u, v.course || v.wp) - DERIVE.dtg(b.cur, v.course || v.wp)
+                            : DERIVE.lead(b.cur, u, v.frame, v.wp)
+                    ),
+                    dtg: UNITS.fmt(UNITS.nm(DERIVE.dtg(b.cur, v.frame === 'waypoint' ? v.wp : v.course || v.wp)), 1),
+                    dtgName: v.frame !== 'waypoint' && v.course ? 'DTF' : 'DTG',
                     wantI: ['VMC', kn(I), d(I - oi), d(I * k - oi)],
                     range: UNITS.fmt(UNITS.nm(GEO.distance(u, b.cur)), 1)
                 };
@@ -851,7 +859,8 @@ test('popup: a small table of speeds, less ours and TCF corrected, COG, range an
         assert.ok(us.instant <= us.sog, 'never above SOG');
         assert.deepEqual(us.rows.vmg, ['VMC', us.instantKn]);
         assert.deepEqual(us.head, ['kn'], 'no differences on us');
-        assert.deepEqual(Object.keys(us.rows), ['sog', 'vmg', 'cog']);
+        assert.deepEqual(Object.keys(us.rows), ['sog', 'vmg', 'cog', 'dtg']);
+        assert.deepEqual(us.rows.dtg, [us.dtgName, `${us.dtg}nm`]);
         // A TCF, so the two differences are not the same; TCF in View does not matter here.
         assert.equal((await srv.app.put(PUT_PATHS.setTcf, {id, tcf: 1.25})).status, 200);
         await page.waitForFunction((id) => ND.view.all.find((b) => b.id === id).tcf === 1.25, id);
@@ -864,7 +873,9 @@ test('popup: a small table of speeds, less ours and TCF corrected, COG, range an
             await page.waitForFunction((up) => ND.view.frame === up, up);
             const p = await read(id);
             const inst = up === 'cog' ? [] : ['vmc']; // VMG is of the moment already
-            assert.deepEqual(Object.keys(p.rows), ['sog', ...inst, 'vmg', 'cog', 'range'], up);
+            assert.deepEqual(Object.keys(p.rows), ['sog', ...inst, 'vmg', 'cog', 'range', 'lead', 'dtg'], up);
+            assert.deepEqual(p.rows.lead, ['Lead', `${p.lead}nm`], up);
+            assert.deepEqual(p.rows.dtg, [p.dtgName, `${p.dtg}nm`], up);
             if (inst.length) assert.deepEqual(p.rows.vmc, p.wantI, up);
             assert.deepEqual(p.head, ['kn', 'Δ', 'Δ TCF']);
             assert.deepEqual(p.rows.sog, p.wantSog, up);
@@ -872,7 +883,7 @@ test('popup: a small table of speeds, less ours and TCF corrected, COG, range an
             assert.match(p.rows.cog[1], /^\d{3}°$/);
             assert.match(p.rows.range[1], new RegExp(`^${p.range}nm @ \\d{3}°$`));
             assert.match(p.text, /\d\d:\d\d \(.+ ago\)/);
-            assert.doesNotMatch(p.text, /next|DTF|DTG|lead|us at/, 'nothing more');
+            assert.doesNotMatch(p.text, /next|us at/, 'nothing more');
         }
         await page.evaluate(() => ND.setPrefs({vecTcf: true}));
         // Each row on one line, inside the screen.
@@ -993,7 +1004,7 @@ test('Race: tap a next mark to set it by hand, marked as set, back to Auto; shar
     }
 });
 
-test('boat popup: with Up = North, VMC along the course; with Up = Waypoint, toward it', async () => {
+test('boat popup: with Up = North, VMC and DTF along the course; with Up = Waypoint, toward it', async () => {
     const saved = (await snapshot()).course.map(({name, waypointId, lat, lon}) =>
         waypointId ? {name, waypointId} : {name, lat, lon}
     );
@@ -1025,18 +1036,18 @@ test('boat popup: with Up = North, VMC along the course; with Up = Waypoint, tow
                     const wp = useCourse ? v.course : v.wp;
                     const i = b.series.indexOf(b.cur);
                     const vmc = DERIVE.vmgAbs(b.series, i, {...v.ctx, frame: 'waypoint', wp});
-                    return {vmc: UNITS.fmt(UNITS.kn(vmc), 1)};
+                    return {vmc: UNITS.fmt(UNITS.kn(vmc), 1), d: UNITS.fmt(UNITS.nm(DERIVE.dtg(b.cur, wp)), 1)};
                 },
                 [id, useCourse]
             );
         let t = await tipFor();
         let w = await want(true);
-        assert.ok(t.includes(`VMC${w.vmc}`), t);
+        assert.ok(t.includes(`VMC${w.vmc}`) && t.includes(`DTF${w.d}nm`), t);
         await page.locator('#tipClose').tap();
         await page.selectOption('#upSel', 'waypoint');
         t = await tipFor();
         w = await want(false);
-        assert.ok(t.includes(`VMC${w.vmc}`), t);
+        assert.ok(t.includes(`VMC${w.vmc}`) && t.includes(`DTG${w.d}nm`), t);
         assert.deepEqual(errors, []);
         await ctx.close();
     } finally {
@@ -2073,7 +2084,7 @@ test('Up = Course: each boat toward its own next mark of the named waypoints; CO
     await shot(page, 'phone-course-boats');
     await page.locator('#blist .brow[data-id]:not(.us) .bn').first().click();
     await page.locator('#tip').waitFor({state: 'visible'});
-    assert.match(await page.locator('#tip').textContent(), /avg VMC|VMC/);
+    assert.match(await page.locator('#tip').textContent(), /VMC.*DTF\d+\.\dnm/);
     await page.locator('#tipClose').click();
     await tab(page, 'geo');
     assert.equal(await page.locator('#mapcontent line.course').count(), 1, 'course line');
