@@ -86,6 +86,22 @@ test('walked incrementally within a budget; a report inserted among them walks a
     assert.equal(f.update('b', []), t);
 });
 
+test('the latest report replaced by another at its time is walked', () => {
+    const f = new Finishes(null);
+    const start = {lat: 0, lon: 0};
+    const mark = {lat: 1, lon: 0};
+    f.setCourse([start, mark], 0);
+    const rep = (i) => ({t: i * 600e3, lat: i * 0.02, lon: 0.01, cogRad: 0, sogMs: 4});
+    const items = [1, 2, 3].map(rep);
+    f.update('a', items);
+    const sd = f.sailedOf(items[2]);
+    assert.ok(sd > 0);
+    items[2] = rep(3); // the same fix again: a new object, the same count and time
+    f.update('a', items);
+    assert.equal(f.markOf(items[2]), 1);
+    assert.equal(f.sailedOf(items[2]), sd);
+});
+
 test('a next mark set by hand: walked again, undoes a finish found before it, and Auto finds it again', () => {
     const f = new Finishes(tmpdir());
     f.setCourse(COURSE);
