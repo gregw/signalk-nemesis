@@ -206,7 +206,9 @@ const ND = (() => {
     const periodMs = () => prefs.periodMin * 60e3;
     // Tracks held cover the period plus enough before it to know who is current.
     // Fetch a little before the window, for the TCF tab's smoothed VMG at its oldest points.
-    const spanMs = () => Math.max(periodMs(), staleMs()) + Math.max(10 * 60e3, tcfVmgMs());
+    // The average halo covers the period up to a boat's newest report, itself up to the stale
+    // time old: with less, 30 min averages all vanished once tracker fixes were 20 min old.
+    const spanMs = () => periodMs() + staleMs() + Math.max(10 * 60e3, tcfVmgMs());
     function liveNow() {
         if (source.static) return M.snap ? M.snap.now : Date.now(); // a review page: the export time
         return M.snap ? M.snap.now + (Date.now() - M.fetchedAt) : Date.now();

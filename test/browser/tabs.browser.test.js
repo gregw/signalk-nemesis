@@ -1220,6 +1220,39 @@ test('Chart: a relative performance halo per other boat, as sailed or TCF correc
     }
 });
 
+test('Chart: tracks held reach a whole period before a newest report as old as the stale time', async () => {
+    const {ctx, page, errors} = await open(TABLET);
+    let was = null;
+    try {
+        await tab(page, 'geo');
+        await page.locator('#mapcontent circle.perf').nth(5).waitFor({state: 'attached'});
+        was = await page.evaluate(() => ({periodMin: ND.prefs.periodMin, staleMin: ND.prefs.staleMin}));
+        const asked = page.waitForRequest((r) => /\/tracks\?periodS=\d+$/.test(r.url()));
+        await page.evaluate(() => ND.setPrefs({periodMin: 30, staleMin: 30}));
+        const periodS = Number(new URL((await asked).url()).searchParams.get('periodS'));
+        assert.ok(periodS >= 70 * 60, `asked for ${periodS / 60} min`);
+        // 25 min after the last report, as the page would then hold them: still averages.
+        await page.waitForFunction(() => ND.view.periodMs === 30 * 60e3);
+        await page.waitForTimeout(POLL * 2);
+        const n = await page.evaluate((spanS) => {
+            const v = ND.view;
+            let avg = 0;
+            for (const b of v.all) {
+                if (b.isUs || !b.series.length) continue;
+                const from = b.series.at(-1).t + 25 * 60e3 - spanS * 1000;
+                const s = b.series.filter((r) => r.t >= from);
+                if (DERIVE.relPerfAvg(s, s.length - 1, v.ctx, 1, v.periodMs) != null) avg++;
+            }
+            return avg;
+        }, periodS);
+        assert.ok(n > 5, `averages ${n}`);
+        assert.deepEqual(errors, []);
+    } finally {
+        if (was) await page.evaluate((p) => ND.setPrefs(p), was).catch(() => {});
+        await ctx.close();
+    }
+});
+
 test('Chart: relative performance averaged over the period as a borderless disc, the instant value an unfilled ring', async () => {
     const {ctx, page, errors} = await open(TABLET);
     try {

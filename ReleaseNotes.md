@@ -1,4 +1,6 @@
 ## Unreleased
+ + Chart: with a short period the Average discs no longer all disappear when the latest
+   tracker reports are more than 20 minutes old.
  + Course: a boat well offshore that has passed a mark's line is no longer put back on that
    mark when it steers in, which gave it a negative VMC (Green Cape in the Hobart).
  + Course: a boat's newest report has its next mark and distance sailed also when the same
