@@ -185,3 +185,110 @@ test('a fix from more than 2 minutes in the future is dropped, from the status a
         [0, 1, 2, 3]
     );
 });
+
+const SLOT = 600e3;
+const T0 = Date.parse('2026-07-26T02:00:00Z');
+/** The 12:00 status moved to slot k after it, each boat a little further north. */
+const slotStatus = (k) =>
+    status1200.map((s) => ({
+        ...s,
+        raceTime: new Date(Date.parse('2026-07-26T12:00:00Z') + k * SLOT).toISOString().slice(0, 19),
+        position: s.position && {...s.position, latitude: Number(s.position.latitude) + k * 0.01}
+    }));
+const snapPath = (k) =>
+    '/races/194/at/' +
+    new Date(Date.parse('2026-07-26T12:00:00Z') + k * SLOT).toISOString().slice(0, 16).replace(/[-T:]/g, '') +
+    '/status';
+const slotsOf = (reports) => reports.filter((r) => r.boatId === 'cyca:18921').map((r) => (r.t - T0) / SLOT);
+
+test('a slot not out yet is asked for again; one skipped is read from its own snapshot', async () => {
+    const live = {v: slotStatus(0)};
+    const routes = {'/races/194': RUNNING, '/races/194/entries': entries194, '/races/194/at/live/status': () => live.v};
+    const {a, clock, timers, reports} = make(routes, T0 + 120e3);
+    let filled = 0;
+    a.onFilled = () => filled++;
+    a.setRace(194);
+    await a.pollNow();
+    assert.equal(timers.pending.ms, SLOT);
+    // 12:12, still 12:00: again after 1, 2 and 3 minutes, then at the next slot.
+    clock.now = T0 + SLOT + 120e3;
+    for (const ms of [60e3, 120e3, 180e3]) {
+        await a.pollNow();
+        assert.equal(timers.pending.ms, ms);
+        clock.now += ms;
+    }
+    await a.pollNow();
+    assert.equal(timers.pending.ms, T0 + 2 * SLOT + 120e3 - clock.now);
+    assert.deepEqual(slotsOf(reports), [0]);
+    // 12:42: 12:40 is out, 12:10 to 12:30 were skipped; 12:20 cannot be read at first.
+    clock.now = T0 + 4 * SLOT + 120e3;
+    live.v = slotStatus(4);
+    routes[snapPath(1)] = slotStatus(1);
+    routes[snapPath(3)] = slotStatus(3);
+    await a.pollNow();
+    assert.deepEqual(slotsOf(reports), [0, 4, 1, 3]);
+    assert.equal(filled, 1);
+    assert.equal(a.toJSON().lastError, null);
+    routes[snapPath(2)] = slotStatus(2);
+    await a.pollNow();
+    await a.pollNow();
+    assert.deepEqual(slotsOf(reports), [0, 4, 1, 3, 2]);
+    assert.equal(filled, 2);
+});
+
+test('after a restart the slots since the held history are read, once it is loaded, not those held', async () => {
+    const routes = {
+        '/races/194': RUNNING,
+        '/races/194/entries': entries194,
+        '/races/194/at/live/status': slotStatus(3)
+    };
+    for (const k of [1, 2]) routes[snapPath(k)] = slotStatus(k);
+    const {a, reports, fetch} = make(routes, T0 + 3 * SLOT + 120e3);
+    let held = null;
+    a.heldT = () => held;
+    a.isHeld = (id, t) => id === 'cyca:18921' && t === T0 + 2 * SLOT;
+    a.ready = async () => {
+        await new Promise((r) => setImmediate(r));
+        held = T0;
+    };
+    a.setRace(194);
+    await a.pollNow();
+    assert.deepEqual(slotsOf(reports), [3, 1]);
+    // A long gap is bounded: 36 slots, each tried 3 times when it cannot be read.
+    a.setRace(null);
+    a.ready = () => null;
+    held = T0 - 60 * SLOT;
+    a.setRace(194);
+    fetch.calls.length = 0;
+    for (let i = 0; i < 5; i++) await a.pollNow();
+    const snaps = fetch.calls.filter((u) => /at\/\d+\/status/.test(u));
+    assert.equal(new Set(snaps).size, 36);
+    assert.equal(snaps.length, 34 * 3 + 2);
+});
+
+test('a race picked while another poll is in flight is polled after it', async () => {
+    let release;
+    const gate = new Promise((r) => (release = r));
+    const routes = {'/races/194': RUNNING, '/races/194/entries': entries194, '/races/194/at/live/status': status1200};
+    const {a, timers} = make(routes, T0 + 120e3);
+    const inner = a.fetch;
+    a.fetch = async (url) => {
+        await gate;
+        return inner(url);
+    };
+    a.setRace(194);
+    const p = a.pollNow();
+    a.setRace(196);
+    const {fn} = timers.pending;
+    a.timer = timers.pending = null;
+    fn(); // fires while the old poll runs
+    assert.equal(timers.pending, null);
+    release();
+    await p;
+    assert.equal(timers.pending.ms, 0);
+    // Stopped with a poll in flight: nothing more is scheduled.
+    const q = a.pollNow();
+    a.stop();
+    await q;
+    assert.equal(timers.pending, null);
+});

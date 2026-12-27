@@ -1,4 +1,7 @@
 ## Unreleased
+ + CYCA: a tracker slot not published yet is asked for again within minutes, and slots missed
+   (published late, the network or the server down, up to 6 hours) are filled in for the
+   whole fleet.
  + Chart: with a short period the Average discs no longer all disappear when the latest
    tracker reports are more than 20 minutes old.
  + Course: a boat well offshore that has passed a mark's line is no longer put back on that

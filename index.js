@@ -346,6 +346,23 @@ module.exports = function (app, deps = {}) {
             onChange: () => {
                 if (state && state.cyca === cyca) backfill(state);
             },
+            heldT: () => {
+                let t = null;
+                for (const b of store.all())
+                    if (b.id.startsWith('cyca:') && Number.isFinite(b.lastHeard) && !(b.lastHeard <= t))
+                        t = b.lastHeard;
+                return t;
+            },
+            ready: () => state && state.cyca === cyca && state.ready,
+            onFilled: () => {
+                if (state && state.cyca === cyca) state.filled++; // the webapp refetches its tracks
+            },
+            isHeld: (id, t) => {
+                const e = cyca.entries.get(Number(id.slice('cyca:'.length)));
+                if (e && nameKey(e.name) === nameKey(selfName(app) || '')) return own.between(t, t).length > 0;
+                const b = store.get(id);
+                return !!b && b.track.atOrBefore(t)?.t === t;
+            },
             onReport: (r) => {
                 const e = cyca.entries.get(Number(r.boatId.slice('cyca:'.length)));
                 // We are in the fleet too: our own entry is not a competitor, but its fixes
