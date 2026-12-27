@@ -553,6 +553,7 @@ const ND = (() => {
             isUs: true,
             nemesis: false,
             tcf: s ? s.tcfUs || 1 : 1,
+            design: (s && s.ownDesign) || null,
             color: DRAW.US_COLOR,
             series: usSeries,
             cur: usNow,
@@ -569,6 +570,7 @@ const ND = (() => {
                 tcf: b.tcf || 1,
                 configured: !!b.configured,
                 division: b.division == null ? null : b.division,
+                design: b.design || null,
                 inRace: !!b.inRace,
                 shipType: b.shipType == null ? null : b.shipType,
                 color: DRAW.colorFor(b.id),
@@ -932,6 +934,7 @@ const ND = (() => {
         el.innerHTML =
             `<span class="tipx" id="tipClose">&times;</span>` +
             `<b>${DRAW.esc(b.name)}</b><span id="tipNemMark">${b.nemesis ? ' &#9876;' : ''}</span>` +
+            (b.design ? ` <span class="tipt" id="tipDesign">${DRAW.esc(b.design)}</span>` : '') +
             (b.aisName ? ` <span class="tipt">AIS: ${DRAW.esc(b.aisName)}</span>` : '') +
             tipTable(view, b, i, u) +
             // Mark or clear it as a nemesis here, as its icon on Boats (decided 2026-12-07).

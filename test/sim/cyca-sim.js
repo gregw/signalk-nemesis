@@ -84,6 +84,33 @@ function handicapFeed() {
     return f;
 }
 
+const boatSlug = (name) =>
+    name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
+const escHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const designOf = (b) => (b.name === 'Kanreki' ? 'Cookson 12' : `S&S ${b.id % 100}`); // made up
+
+/** A race site's Yachts page (its markup of 2026-12-28, classes dropped) of [{name, owner, design}]. */
+function yachtsPage(boats, path = '/race/2026/yachts') {
+    return (
+        '<!DOCTYPE html><html><body><h1>Yachts</h1><table><thead><tr class="x">' +
+        ['Yacht Name', 'Sail Number', 'State / Country', 'Type', 'Category'].map((h) => `<th>${h}</th>`).join('') +
+        '</tr></thead><tbody>' +
+        boats
+            .map(
+                (b) => `<tr class="group">
+                    <td class="border-r"><div><a href="${path}/${boatSlug(b.name)}/" class="underline">
+                        ${escHtml(b.name)}
+                    </a><div class="text-xs">${escHtml(b.owner || '')}</div></div></td>
+                    <td>1</td><td>NSW</td><td class="b">${escHtml(b.design)}</td><td>IRC</td></tr>`
+            )
+            .join('') +
+        '</tbody></table></body></html>'
+    );
+}
+
 function cycaFeed({shiftMs, clock, raceId = 194}) {
     const startT = RACE_START + shiftMs;
     const samplesTo = (b, now) => b.samples.filter((s) => Date.parse(s[0]) + shiftMs <= now);
@@ -107,7 +134,7 @@ function cycaFeed({shiftMs, clock, raceId = 194}) {
                 name: b.name,
                 owner: b.owner,
                 club: b.club,
-                cmsUrl: ''
+                cmsUrl: `/the-yachts/2026/${boatSlug(b.name)}/`
             })),
         [`/races/${raceId}/at/live/status`]: () => {
             const now = clock();
@@ -127,6 +154,11 @@ function cycaFeed({shiftMs, clock, raceId = 194}) {
     const f = async (url) => {
         f.calls.push(url);
         if (f.down) throw new TypeError('fetch failed');
+        // The Hobart's page lists other boats; the Gold Coast's has this race's.
+        if (url === 'https://rolexsydneyhobart.com/race/2026/yachts/')
+            return {ok: true, text: async () => yachtsPage([{name: 'Elsewhere', design: 'Other 1'}])};
+        if (url === 'https://goldcoast.cycaracing.com/race/2026/yachts/')
+            return {ok: true, text: async () => yachtsPage(data.boats.map((b) => ({...b, design: designOf(b)})))};
         const p = url.replace('https://feeds.cycaracing.com/v2', '');
         // The race list: every year has series 3, whose one race is this one.
         if (/^\/years\/\d{4}\/series$/.test(p)) return {ok: true, json: async () => [3]};
@@ -153,4 +185,4 @@ function cycaFeed({shiftMs, clock, raceId = 194}) {
     return f;
 }
 
-module.exports = {cycaFeed, handicapFeed, handicapRoute, SLOT_MS};
+module.exports = {yachtsPage, designOf, cycaFeed, handicapFeed, handicapRoute, SLOT_MS};

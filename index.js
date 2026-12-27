@@ -37,6 +37,7 @@ const {fetchFinishTimes} = require('./lib/cyca-finish-times');
 const OFFICIAL_FINISH_MS = 5 * 60e3;
 const {AutoTcfs} = require('./lib/cyca-auto-tcf');
 const {CycaDivisions, fetchDivisions} = require('./lib/cyca-divisions');
+const {CycaDesigns, fetchDesigns} = require('./lib/cyca-designs');
 const {Radar, parseRange} = require('./lib/radar');
 const {Satellite, parseWant} = require('./lib/satellite');
 const exporter = require('./lib/export');
@@ -434,6 +435,17 @@ module.exports = function (app, deps = {}) {
             },
             onError: (e) => app.error(`Divisions from CYCA: ${e.message}`)
         });
+        // Each boat's design (the popup), likewise, from the race site's Yachts page.
+        state.designs = new CycaDesigns({
+            dataDir: app.getDataDirPath(),
+            getDesigns: (raceId) => {
+                const feedId = raceId < 0 ? mine0.recorded.feedRaceIdOf(raceId) : raceId;
+                if (feedId === null)
+                    return Promise.resolve({ok: false, error: 'the recorded race does not name its CYCA race'});
+                return fetchDesigns({fetch: mine0.cyca.fetch, raceId: feedId});
+            },
+            onError: (e) => app.error(`Designs from CYCA: ${e.message}`)
+        });
         // Weather radar images for the Chart (lib/radar.js): nothing is fetched until a radar
         // is picked on Setup, Weather. Its clock is the wall clock: the frames carry real times.
         state.radar = new Radar({
@@ -459,6 +471,7 @@ module.exports = function (app, deps = {}) {
                 cyca.setRace(cycaState.raceId);
                 state.autoTcfs.setRace(cycaState.raceId);
                 state.divisions.setRace(cycaState.raceId);
+                state.designs.setRace(cycaState.raceId);
             }
         });
         // A selected recorded race's file is checked every 5 s: a new replay run is picked
@@ -532,6 +545,7 @@ module.exports = function (app, deps = {}) {
             state.cyca,
             state.autoTcfs,
             state.divisions,
+            state.designs,
             state.radar,
             state.satellite,
             state.journal
@@ -592,6 +606,7 @@ module.exports = function (app, deps = {}) {
                     if (state === s) {
                         s.autoTcfs.setRace(s.cycaState.raceId);
                         s.divisions.setRace(s.cycaState.raceId);
+                        s.designs.setRace(s.cycaState.raceId);
                     }
                     return complete(200, 'OK');
                 });
@@ -1114,6 +1129,7 @@ module.exports = function (app, deps = {}) {
         addFinishes(s, snap, view, now, opts);
         if (!opts.noCyca) {
             addDivisions(s, snap);
+            addDesigns(s, snap);
             addInRace(s, snap);
         }
         return snap;
@@ -1136,6 +1152,23 @@ module.exports = function (app, deps = {}) {
         }
         const own = d.byName.get(nameKey(selfName(app) || ''));
         if (own !== undefined) snap.ownDivision = own;
+    }
+
+    /**
+     * Each boat's design (boats[].design, ownDesign) from the picked race's site: by its CYCA
+     * entry, else an AIS boat by the entry name it is linked to, or its own.
+     */
+    function addDesigns(s, snap) {
+        const d = s.designs && s.designs.get();
+        if (!d || d.raceId !== s.cycaState.raceId) return;
+        for (const b of snap.boats) {
+            const design = b.cycaId
+                ? d.byEntry.get(Number(b.cycaId.slice('cyca:'.length)))
+                : d.byName.get(s.cycaState.nameOf(b.id) || nameKey(b.aisName || ''));
+            if (design) b.design = design;
+        }
+        const own = d.byName.get(nameKey(selfName(app) || ''));
+        if (own) snap.ownDesign = own;
     }
 
     /**

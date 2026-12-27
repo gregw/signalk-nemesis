@@ -105,6 +105,22 @@ test('pick the race, link from a suggestion, unlink, No AIS; state survives relo
     assert.equal((await user()).tcf[mmsi], 1.123);
     await page.locator('#cycalist input.tcfin[value="1.123"]').waitFor({state: 'attached'});
 
+    // Its design after its name in the popup, and ours.
+    await page.waitForFunction((id) => ND.view.all.some((b) => b.id === id && b.design), mmsi);
+    const heads = await page.evaluate((id) => {
+        const us = ND.view.all.find((b) => b.isUs).id;
+        return [id, us].map((x) => {
+            ND.select(x);
+            const tip = document.querySelector('#tip');
+            const design = tip.querySelector('#tipDesign');
+            return {name: tip.querySelector('b').textContent, design: design.textContent, h: design.offsetHeight};
+        });
+    }, mmsi);
+    assert.equal(heads[0].name, name);
+    assert.match(heads[0].design, /^S&S \d+$/, 'escaped once');
+    assert.equal(heads[1].design, 'Cookson 12');
+    await shot(page, 'popup-design');
+
     // Survives a reload: the plugin holds the race and the link.
     await page.reload();
     await page.locator('#conn', {hasText: 'live'}).waitFor();
