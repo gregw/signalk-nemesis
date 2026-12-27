@@ -94,6 +94,26 @@ test('a track maps point i to slot i while racing, without the start placeholder
     assert.equal(cut.length, 1);
 });
 
+test('a track the feed gives with every point twice is read as one point a slot', () => {
+    const start = Date.parse('2026-07-25T03:00:00Z');
+    const real = fixture('track-194-18921-202607261200.json');
+    const twice = real.flatMap((p) => [p, {...p}]);
+    const want = feed.parseTrack(real, start);
+    const now = start + real.length * 600e3; // racing: as many slots as real points
+    assert.deepEqual(feed.parseTrack(twice, start, now), want);
+    assert.deepEqual(feed.parseTrack(twice, start, now + 30 * 24 * 3600e3), want, 'long after the race');
+    assert.deepEqual(feed.parseTrack(twice, start), want);
+    // One pair that differs: not doubled, left alone.
+    const odd = twice.map((p, i) => (i === 41 ? {...p, latitude: p.latitude + 0.01} : p));
+    assert.equal(feed.parseTrack(odd, start).at(-1).t, start + (odd.length - 1) * 600e3);
+    // A tracker heard every other slot: pairs too, but as many points as slots so far.
+    const slow = feed.parseTrack(twice, start, start + (twice.length - 1) * 600e3);
+    assert.equal(slow.at(-1).t, start + (twice.length - 1) * 600e3);
+    // A boat sitting still has nothing to halve.
+    const still = Array(40).fill(real[5]);
+    assert.equal(feed.parseTrack(still, start).length, 40);
+});
+
 test('fetchJson never throws', async () => {
     const ok = await feed.fetchJson(async () => ({ok: true, json: async () => [1]}), 'u');
     assert.deepEqual(ok, {ok: true, json: [1]});

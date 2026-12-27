@@ -1,4 +1,7 @@
 ## Unreleased
+ + CYCA: some boats' tracks come from the feed with every point twice, which loaded them at
+   half speed with a jump at the end (the double handed boats in the Hobart). They are now
+   read right; to correct tracks already loaded, Clear history and load the race again.
  + Show: All in race, every boat known to be in the picked CYCA race, whatever its division.
    It comes from the entry list, so it is there before the results list the divisions.
  + Course: a boat's next mark no longer jumps to a later mark that is nearer in a straight
