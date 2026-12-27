@@ -833,10 +833,12 @@ test('popup: our VMC is instant, theirs says avg beside us at their report; rang
                     avgKn: kn(DERIVE.vmgAbs(b.series, i, v.ctx)),
                     usSog: kn(u.sogMs),
                     usVmc: kn(DERIVE.ourVmgFor(b.series, i, v.ctx)),
-                    range: UNITS.fmt(UNITS.nm(GEO.distance(u, b.cur)), 1)
+                    range: UNITS.fmt(UNITS.nm(GEO.distance(u, b.cur)), 1),
+                    lead: `lead ${DRAW.signed(UNITS.nm(DERIVE.lead(b.cur, u, v.frame, v.wp)), 1)}nm`
                 };
             }, id);
         const us = await read(null);
+        assert.ok(!us.lines.some((l) => l.startsWith('lead')), 'none on us');
         assert.ok(us.instant <= us.sog, 'never above SOG');
         assert.ok(
             us.lines.some((l) => l.startsWith(`VMC ${us.instantKn}kn`)),
@@ -848,6 +850,19 @@ test('popup: our VMC is instant, theirs says avg beside us at their report; rang
             them.lines.some((l) => l.startsWith(`avg VMC ${them.avgKn}kn`)),
             all
         );
+        assert.match(them.lead, /^lead [+\u2212-]?\d+\.\dnm$/);
+        assert.ok(them.lines.includes(them.lead), `${them.lead} in ${all}`);
+        // Toward whatever is Up; none with North up, as on Boats.
+        await page.evaluate(() => ND.setPrefs({up: 'cog'}));
+        await page.waitForFunction(() => ND.view.frame === 'cog');
+        const cog = await read(id);
+        assert.ok(cog.lines.includes(cog.lead), `${cog.lead} in ${cog.lines.join('|')}`);
+        await page.evaluate(() => ND.setPrefs({up: 'north'}));
+        await page.waitForFunction(() => ND.view.frame === 'north');
+        assert.ok(!(await read(id)).lines.some((l) => l.startsWith('lead')), 'none with North up');
+        await page.evaluate(() => ND.setPrefs({up: 'waypoint'}));
+        await page.waitForFunction(() => ND.view.frame === 'waypoint');
+        await read(id);
         const at = them.lines.find((l) => l.startsWith('us at '));
         assert.ok(at && at.endsWith(`SOG ${them.usSog}kn VMC ${them.usVmc}kn`), all);
         assert.ok(

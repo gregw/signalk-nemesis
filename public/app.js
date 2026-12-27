@@ -947,11 +947,14 @@ const ND = (() => {
             // taken from. Our VMC is over the same interval as theirs.
             const at = new Date(s.t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
             const ourVmc = DERIVE.ourVmgFor(b.series, i, vctx);
+            // Toward Up, + = they are ahead, as Boats' Lead (Greg, 2026-12-28); North has none there.
+            const lead = view.frame === 'north' ? null : DERIVE.lead(s, u, view.frame, view.wp);
             rel =
                 `<span class="tipus">us at ${at}: SOG ${UNITS.fmt(UNITS.kn(u.sogMs), 1)}kn ` +
                 `VMC ${UNITS.fmt(UNITS.kn(ourVmc), 1)}kn</span><br>` +
                 `&Delta;SOG ${DRAW.signed(UNITS.kn(s.sogMs - u.sogMs), 1)}kn<br>` +
                 perfLine(view, b, i) +
+                (lead == null ? '' : `<span class="tiplead">lead ${DRAW.signed(UNITS.nm(lead), 1)}nm</span><br>`) +
                 `<span class="tiprng">${UNITS.fmt(UNITS.nm(range), 1)}nm @ ${pad3(UNITS.deg(brg))}&deg; from us</span><br>`;
         }
         const el = tip();
