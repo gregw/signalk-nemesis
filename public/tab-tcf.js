@@ -153,12 +153,20 @@
                 'sort by Net'
             );
         // The mark of the Course tab's course each boat's latest report is sailing to.
-        const next = (b) =>
-            b.cur && view.course
-                ? view.course.finished(b.cur)
-                    ? '<span class="nx fin" title="finished">finished</span>'
-                    : `<span class="nx" title="next mark">&#8594; ${DRAW.esc(view.course.marks[view.course.mark(b.cur)].name || '?')}</span>`
-                : '';
+        // Tap it to set the mark by hand (not on a review page, which is read only).
+        const next = (b) => {
+            if (!b.cur || !view.course) return '';
+            const fin = view.course.finished(b.cur);
+            const man = isSet(view, b.id);
+            const cls = `nx${fin ? ' fin' : ''}${man ? ' man' : ''}`;
+            const txt = fin
+                ? 'finished'
+                : `${man ? 'set ' : ''}&#8594; ${DRAW.esc(view.course.marks[view.course.mark(b.cur)].name || '?')}`;
+            const title = fin ? 'finished' : man ? 'next mark, set by hand' : 'next mark';
+            return ND.REVIEW
+                ? `<span class="${cls}" title="${title}">${txt}</span>`
+                : `<button class="${cls}" data-mark="${DRAW.esc(b.id)}" title="${title}: tap to change">${txt}</button>`;
+        };
         const scroll = list.scrollTop;
         list.innerHTML = rows
             .map((r) => {
@@ -180,6 +188,51 @@
             })
             .join('');
         list.scrollTop = scroll;
+    }
+
+    /** Whether a boat's next mark is set by hand and not rounded yet. */
+    const isSet = (view, id) => !!(view.snap.nextMarks && view.snap.nextMarks[id] && view.snap.nextMarks[id].on);
+
+    /*
+     * The next mark popup (decided 2026-12-28): Auto, or any mark of the course for this boat
+     * from its latest report, until it rounds it. Not a select: the list is not re-rendered
+     * while an input in it has the focus, and a select keeps it after a choice.
+     */
+    let markFor = null; // the boat id it is open for
+    function closeMarks() {
+        markFor = null;
+        $('markpop').classList.add('hidden');
+    }
+    function openMarks(id, cx, cy) {
+        const view = ND.view;
+        const b = view && view.all.find((x) => x.id === id);
+        if (!b || !b.cur || !view.course) return;
+        markFor = id;
+        const man = isSet(view, id);
+        const now = view.course.finished(b.cur) ? null : view.course.mark(b.cur);
+        const btn = (mark, label, on) =>
+            `<button data-set="${mark}" aria-pressed="${on}"${on ? ' class="on"' : ''}>${label}</button>`;
+        const el = $('markpop');
+        el.innerHTML =
+            `<div class="mphead"><b>${DRAW.esc(b.name)}</b> next mark<button class="mpx" data-close="1" aria-label="close">&times;</button></div>` +
+            btn('auto', man || now == null ? 'Auto' : `Auto (${DRAW.esc(view.course.marks[now].name || '?')})`, !man) +
+            view.snap.course
+                .map((m, i) =>
+                    m.found
+                        ? btn(
+                              i,
+                              `${i + 1}. ${DRAW.esc(m.name || '?')}`,
+                              man && DERIVE.foundIndex(view.snap.course, i) === now
+                          )
+                        : ''
+                )
+                .join('');
+        el.classList.remove('hidden');
+        // Inside the viewport, measured once shown.
+        const m = 8;
+        const at = (v, size, max) => Math.max(m, Math.min(v, max - m - size)) + 'px';
+        el.style.left = at(cx, el.offsetWidth, window.innerWidth);
+        el.style.top = at(cy, el.offsetHeight, window.innerHeight);
     }
 
     /*
@@ -207,6 +260,18 @@
             const h = e.target.closest('[data-sort]');
             if (h) ND.clickSort('sortTcf', GROUPS, 'net', h.dataset.sort);
         });
+        $('markpop').addEventListener('click', async (e) => {
+            if (e.target.closest('[data-close]')) return closeMarks();
+            const s = e.target.closest('[data-set]');
+            if (!s || markFor == null) return;
+            const id = markFor;
+            closeMarks();
+            const err = await ND.setNextMark(id, s.dataset.set === 'auto' ? null : Number(s.dataset.set));
+            if (err) alert('Set next mark failed: ' + err);
+        });
+        document.addEventListener('pointerdown', (e) => {
+            if (markFor != null && !e.target.closest('#markpop, [data-mark]')) closeMarks();
+        });
         const list = $('tcflist');
         list.addEventListener('change', (e) => {
             const inp = e.target.closest('.tcfin');
@@ -219,6 +284,8 @@
             if (e.key === 'Enter' && e.target.classList.contains('tcfin')) e.target.blur();
         });
         list.addEventListener('click', (e) => {
+            const n = e.target.closest('[data-mark]');
+            if (n) return openMarks(n.dataset.mark, e.clientX, e.clientY);
             const s = e.target.closest('[data-sel]');
             if (s) return ND.select(s.dataset.sel, e.clientX, e.clientY);
             if (e.target.closest('.chart.net')) stepChart();

@@ -11,7 +11,7 @@
  *    navigation.racing.startTime from signalk-racer (start time seam).
  *  - Data model paths published: none yet (brief section 8, Greg's call).
  *  - REST endpoints (read only): /plugins/<id>/* and /signalk/v1/api/nemesis/*.
- *  - PUT handlers (writes): navigation.racing.nemesis.setNemesis, .setTcf, .setTcfs, .setStartTime
+ *  - PUT handlers (writes): navigation.racing.nemesis.setNemesis, .setTcf, .setTcfs, .setNextMark, .setStartTime
  *    and the others in PUT_PATHS.
  *  - Internal plugin state: TrackStore, OwnState, UserState, StartTime; track history
  *    journaled to <data dir>/journal so it survives a restart (lib/journal.js).
@@ -54,6 +54,7 @@ const {BackfillPlanner} = require('./lib/cyca-backfill');
 const {nameKey} = require('./lib/cyca-feed');
 const {CourseStore, resolveCourse, routeToMarks, routeList, waypointList} = require('./lib/course');
 const {Finishes} = require('./lib/finishes');
+const DERIVE = require('./public/derive.js');
 // Reports walked for finishes per snapshot (lib/finishes.js): the first walk of a long
 // history is spread over several polls.
 const FINISH_WALK_BUDGET = 20000;
@@ -70,6 +71,7 @@ const PUT_PATHS = {
     setCycaLink: 'navigation.racing.nemesis.setCycaLink',
     setCycaNoAis: 'navigation.racing.nemesis.setCycaNoAis',
     setCourse: 'navigation.racing.nemesis.setCourse',
+    setNextMark: 'navigation.racing.nemesis.setNextMark',
     clearHistory: 'navigation.racing.nemesis.clearHistory',
     clearTcfs: 'navigation.racing.nemesis.clearTcfs',
     unlinkAllCyca: 'navigation.racing.nemesis.unlinkAllCyca',
@@ -668,6 +670,25 @@ module.exports = function (app, deps = {}) {
                 return state.cycaState.unlinkAll().then(() => complete(200, 'OK'));
             })
         );
+        // value {id, mark: index into the course, name?} sets a boat's next mark by hand (id
+        // 'self' for ours) from its latest report until it rounds it; mark null: automatic.
+        // name, the mark's, guards against a course changed on another screen meanwhile.
+        app.registerPutHandler('vessels.self', PUT_PATHS.setNextMark, (ctx, path, value) =>
+            command(() => {
+                if (!value || typeof value.id !== 'string' || !(value.mark === null || Number.isInteger(value.mark)))
+                    return complete(400, 'value must be {id: string, mark: integer|null, name?: string}');
+                const s = state;
+                if (value.mark === null) return s.course.setNext(value.id, null).then(() => complete(200, 'OK'));
+                const m = resolveCourse(s.course.marks, s.waypoints.waypoints())[value.mark];
+                if (!m || !m.found) return complete(400, 'no such mark on the course');
+                if (typeof value.name === 'string' && value.name !== m.name)
+                    return complete(409, 'the course has changed');
+                const b = value.id === OWN_ID ? null : viewOf(s).get(value.id);
+                const latest = value.id === OWN_ID ? s.own.latest() : b && b.track.latest();
+                if (!latest) return complete(404, 'no reports from that boat');
+                return s.course.setNext(value.id, value.mark, latest.t).then(() => complete(200, 'OK'));
+            })
+        );
         // value {marks: [{name, waypointId?, lat?, lon?}]} replaces the course;
         // {routeId} replaces it with that route resource's points.
         app.registerPutHandler('vessels.self', PUT_PATHS.setCourse, (ctx, path, value) =>
@@ -1108,6 +1129,13 @@ module.exports = function (app, deps = {}) {
             snap.course.filter((m) => m.found),
             snap.start ? snap.start.t : null
         );
+        // Next marks set by hand: every one, for the webapp to walk the same; on while it holds.
+        const next = new Map();
+        for (const [id, n] of s.course.next) {
+            const k = DERIVE.foundIndex(snap.course, n.mark);
+            if (k !== null && n.t <= now) next.set(id, {k, t: n.t});
+        }
+        f.setNext(next);
         f.allow(opts.finishes ? Infinity : FINISH_WALK_BUDGET); // an export's own walks it all
         const ids = new Set([OWN_ID]);
         // CYCA's official time where it has one (the line is not at the finish mark), else ours.
@@ -1137,6 +1165,12 @@ module.exports = function (app, deps = {}) {
             }
         }
         f.keep(ids);
+        snap.nextMarks = {};
+        for (const id of next.keys()) {
+            const items = id === OWN_ID ? ownItems : upToNow(tracks.get(id) || []);
+            const r = items[items.length - 1];
+            snap.nextMarks[id] = {...s.course.next.get(id), on: !r || f.manualOf(r)};
+        }
     }
 
     /*

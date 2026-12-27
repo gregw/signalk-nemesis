@@ -296,7 +296,7 @@
             return k;
         }
         const last = ms.length - 1;
-        const state = new WeakMap(); // report -> {k, disT, disN, disR, ok, finished, finT, penult, sl} after pickSeries
+        const state = new WeakMap(); // report -> {k, disT, disN, disR, ok, finished, finT, penult, sl, man} after pickSeries
         /*
          * One step of the durable pick (decided 2026-12-06): report s after prev, whose state
          * is st. The held mark k is passed when the track from prev to s crosses its gate
@@ -336,7 +336,7 @@
                 // A seed from the plugin's walk of the whole track is as good as confirmed.
                 return {k, disT: null, disN: 0, ok: seeded, finished: false, finT: null, penult: k === last - 1, sl};
             }
-            let {k, disT, disN, disR, ok, finished, finT, penult} = st;
+            let {k, disT, disN, disR, ok, finished, finT, penult, man} = st;
             const slow = !(fin(s.sogMs) && s.sogMs >= PICK_MIN_SOG_MS);
             if (finished) k = last;
             else {
@@ -358,6 +358,7 @@
                     moved = true;
                 }
                 if (moved) {
+                    man = false; // rounded the mark set by hand: automatic from here
                     disT = null;
                     disN = 0;
                     ok = true;
@@ -369,11 +370,17 @@
                     ok = true;
                 } else if (r > k && nearAll(prev, s, k, r)) {
                     k = r;
+                    man = false;
                     disT = null;
                     disN = 0;
                     ok = true;
-                } else if (s.t - prev.t > LONG_GAP_MS && canReach(prev, s, k, r) && (r < k || sailedRound(r, s, sl))) {
+                } else if (
+                    s.t - prev.t > LONG_GAP_MS &&
+                    canReach(prev, s, k, r) &&
+                    (r < k ? !man : sailedRound(r, s, sl))
+                ) {
                     k = r;
+                    man = false;
                     disT = null;
                     disN = 0;
                     ok = true;
@@ -386,6 +393,7 @@
                     }
                     disN++;
                     const escape =
+                        !man &&
                         plausible(r, s.t) &&
                         (r < k || sailedRound(r, s, sl)) &&
                         (ok
@@ -409,15 +417,40 @@
                     finT = s.t + (v ? Math.min(600e3, (d / v) * 1000) : 0);
                 }
             }
-            return {k, disT, disN, disR, ok, finished, finT, penult, sl};
+            return {k, disT, disN, disR, ok, finished, finT, penult, sl, man};
+        }
+        /*
+         * A next mark set by hand (the Race tab, decided 2026-12-28), {k, t}: it holds from the
+         * first report at or after t (and the start), whatever the boat's own picks say, until
+         * the boat rounds it; then marks are automatic again. Whether s is that first report:
+         * the one before it is older, or s begins the track no more than LONG_GAP_MS after t
+         * (later, the boat may have rounded it since) and carries no mark of the plugin's.
+         */
+        function setHere(prev, s, set, seeded) {
+            if (!set || !Number.isInteger(set.k) || set.k < 0 || set.k > last) return false;
+            const from = Math.max(set.t, startT ?? -Infinity);
+            if (!(s.t >= from)) return false;
+            return prev ? prev.t < from : !seeded && s.t - from <= LONG_GAP_MS;
         }
         /*
          * step, then the plugin's own pick for the report (mk, on /tracks reports) where it has
          * one: it walked the whole track, and a window of it cannot tell how far the boat has
          * sailed. Without this a boat could jump ahead here and not there.
          */
-        function advance(st, prev, s, first, seeded) {
+        function advance(st, prev, s, first, seeded, set) {
             const n = step(st, prev, s, first, seeded);
+            if (setHere(prev, s, set, seeded))
+                return {
+                    ...n,
+                    k: set.k,
+                    disT: null,
+                    disN: 0,
+                    ok: true,
+                    finished: false,
+                    finT: null,
+                    penult: set.k >= last - 1,
+                    man: true
+                };
             const mk = s.mk;
             if (!Number.isInteger(mk) || mk < 0 || mk > last || mk === n.k) return n;
             return {
@@ -428,7 +461,8 @@
                 ok: true,
                 finished: false,
                 finT: null,
-                penult: n.penult || mk === last - 1
+                penult: n.penult || mk === last - 1,
+                man: false
             };
         }
         /*
@@ -475,6 +509,11 @@
                 const st = state.get(p);
                 return st ? st.k : null;
             },
+            /** Whether the mark held at report p was set by hand and is not rounded yet. */
+            manual(p) {
+                const st = state.get(p);
+                return !!(st && st.man);
+            },
             /** Whether the boat had finished at report p (pickSeries / pickAfter / setFinished). */
             finished(p) {
                 const st = state.get(p);
@@ -502,9 +541,9 @@
              * Picks along one boat's series (sorted by t), each report after the one before
              * (step). A report's own pick alone can flip to a mark far back along the course on
              * a wobbly COG (Disko Trooper, Cabbage Tree 2026: COG 131 among 40 to 68 picked the
-             * outbound North Head, its DTF 70 nm out).
+             * outbound North Head, its DTF 70 nm out). set: a next mark set by hand (setHere).
              */
-            pickSeries(series) {
+            pickSeries(series, set = null) {
                 let st = null;
                 let prev = null;
                 // The plugin's held mark for the first report (from its whole track), else
@@ -513,19 +552,30 @@
                 const seeded = Number.isInteger(mk) && mk >= 0 && mk <= last;
                 const first = seeded ? mk : series.length ? firstPick(series) : null;
                 for (const s of series) {
-                    st = advance(st, prev, s, first, seeded);
+                    st = advance(st, prev, s, first, seeded, set);
                     state.set(s, st);
                     prev = s;
                 }
             },
             /** The pick of a state derived from report prev (our dead-reckoned position). */
-            pickAfter(s, prev) {
-                state.set(s, advance(state.get(prev) || null, prev, s));
+            pickAfter(s, prev, set = null) {
+                state.set(s, advance(state.get(prev) || null, prev, s, undefined, false, set));
             },
             dist,
             brg: brgMark,
             gates
         };
+    }
+
+    /**
+     * A course list's mark i ([{found}], unfound marks among them) as an index into the
+     * course made of the found ones, or null when it is not found.
+     */
+    function foundIndex(list, i) {
+        if (!list || !list[i] || !list[i].found) return null;
+        let k = 0;
+        for (let j = 0; j < i; j++) if (list[j].found) k++;
+        return k;
     }
 
     /** Index of the latest item with item.t <= t in a sorted series, or -1. */
@@ -977,6 +1027,7 @@
         vmc,
         vmcInstant,
         makeCourse,
+        foundIndex,
         vmgAbs,
         ourVmgFor,
         vmgToward,

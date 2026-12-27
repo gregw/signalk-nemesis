@@ -91,13 +91,18 @@
             const course =
                 D && marks.length > 1 ? D.makeCourse(marks, {startT: snap.start ? snap.start.t : null}) : null;
             if (!course) return held;
-            const walk = (rows, conv) => {
+            const setOf = (id) => {
+                const n = (snap.nextMarks || {})[id];
+                const k = n ? D.foundIndex(snap.course, n.mark) : null;
+                return k == null ? null : {k, t: n.t};
+            };
+            const walk = (rows, conv, set) => {
                 const rs = rows.map(conv);
-                course.pickSeries(rs);
+                course.pickSeries(rs, set);
                 rows.forEach((row, i) => held.set(row, course.held(rs[i])));
             };
-            for (const rows of Object.values(boats)) walk(rows, report);
-            walk(own, ownSample);
+            for (const [id, rows] of Object.entries(boats)) walk(rows, report, setOf(id));
+            walk(own, ownSample, setOf('self'));
             return held;
         }
         const withMk = (row, p) => {

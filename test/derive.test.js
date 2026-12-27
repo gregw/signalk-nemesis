@@ -302,6 +302,62 @@ test('course: a later mark, nearer in a straight line, is not taken before the b
     assert.equal(w.held(win[11]), 2);
 });
 
+test('course: a next mark set by hand holds from its time until rounded, then marks are automatic', () => {
+    // North up a line of marks 60 nm apart, sailing 90 off it so nothing is rounded.
+    const m = (lat, name) => ({lat, lon: 151, name});
+    const marks = [m(-36, 'S'), m(-35, 'A'), m(-34, 'B'), m(-33, 'C')];
+    const mk = () => D.makeCourse(marks);
+    const rs = [];
+    for (let i = 0; i < 40; i++) rs.push(at(i * 600e3, -35.5 + i * 0.02, 151.01, 0, 7.2));
+    const held = (c) => rs.map((r) => c.held(r)).join('');
+    const auto = mk();
+    auto.pickSeries(rs);
+    assert.equal(auto.held(rs[0]), 1);
+    assert.equal(auto.held(rs[39]), 2, 'rounded A on the way');
+
+    // Set to C from report 5: before it nothing changes; it holds although every report's own
+    // pick is another mark for hours, and past A's gate.
+    const c = mk();
+    c.pickSeries(rs, {k: 3, t: rs[5].t});
+    assert.equal(held(c), '1'.repeat(5) + '3'.repeat(35));
+    assert.ok(!c.manual(rs[4]) && c.manual(rs[5]) && c.manual(rs[39]));
+
+    // Set back to S from report 5 (north of it, sailing away): kept too.
+    const b = mk();
+    b.pickSeries(rs, {k: 0, t: rs[5].t});
+    assert.equal(b.held(rs[39]), 0);
+
+    // Set to A: rounding it goes on to B, automatic again.
+    const a = mk();
+    a.pickSeries(rs, {k: 1, t: rs[5].t});
+    assert.equal(a.held(rs[39]), 2);
+    assert.ok(a.manual(rs[5]) && !a.manual(rs[39]), 'spent once rounded');
+
+    // A track that begins long after it was set: it may have been rounded, so not applied.
+    const l = mk();
+    l.pickSeries(rs, {k: 3, t: rs[0].t - 3600e3});
+    assert.equal(l.held(rs[0]), 1);
+    // The webapp: the plugin's marks (mk) win but at the report it is set from.
+    const w = mk();
+    const win = rs.map((r) => ({...r, mk: 1}));
+    w.pickSeries(win, {k: 3, t: win[38].t});
+    assert.deepEqual(
+        [37, 38].map((i) => w.held(win[i])),
+        [1, 3]
+    );
+    // One report at a time, as our live position.
+    const live = {...rs[39], t: rs[39].t + 1000};
+    a.pickAfter(live, rs[39], {k: 0, t: live.t});
+    assert.ok(a.held(live) === 0 && a.manual(live));
+
+    // Not found marks are skipped in the course: a list index is mapped.
+    const list = [{found: true}, {found: false}, {found: true}];
+    assert.deepEqual(
+        [0, 1, 2, 3].map((i) => D.foundIndex(list, i)),
+        [0, null, 1, null]
+    );
+});
+
 test('course gates: a wide pass of a mark keeps VMG and switches once; drifting back unpasses it', () => {
     // North to F, then on to N bearing a little left (like Fingal then North Head reversed):
     // the widest angle between the legs is about 200 degrees.

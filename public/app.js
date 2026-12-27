@@ -135,6 +135,7 @@ const ND = (() => {
     // started before the PUT can't flicker them back.
     const pendingNemesis = new Map();
     const pendingTcf = new Map();
+    const pendingMark = new Map(); // id -> {mark, t, on} set by hand, or null (Auto), until the PUT completes
     const tabs = {};
 
     /* ---------- prefs (per-viewer convenience only; the server holds real state) ---------- */
@@ -258,8 +259,12 @@ const ND = (() => {
             const filled = snap.cyca ? snap.cyca.filled : null;
             if (filled != null && M.filled != null && filled !== M.filled) M.tracksKey = '';
             M.filled = filled;
-            // The course or start changed: every report's mark (mk) is of the old one.
-            const marksKey = JSON.stringify([snap.course, snap.start]);
+            // The course, start or a mark set by hand changed: every report's mark (mk) is of the old one.
+            const marksKey = JSON.stringify([
+                snap.course,
+                snap.start,
+                Object.entries(snap.nextMarks || {}).map(([id, n]) => [id, n.mark, n.t])
+            ]);
             if (M.marksKey != null && marksKey !== M.marksKey) M.tracksKey = '';
             M.marksKey = marksKey;
             M.snap = applyPending(snap);
@@ -380,6 +385,11 @@ const ND = (() => {
             if (pendingTcf.has(b.id)) b.tcf = pendingTcf.get(b.id);
         }
         if (pendingTcf.has(OWN_ID)) snap.tcfUs = pendingTcf.get(OWN_ID);
+        for (const [id, n] of pendingMark) {
+            snap.nextMarks = {...snap.nextMarks};
+            if (n) snap.nextMarks[id] = n;
+            else delete snap.nextMarks[id];
+        }
         return snap;
     }
 
@@ -426,6 +436,41 @@ const ND = (() => {
         }
     }
 
+    /**
+     * Set a boat's next mark by hand (mark: index into the snapshot's course), or back to
+     * automatic (null). Resolves to an error message or null.
+     */
+    async function setNextMark(id, mark) {
+        const s = M.snap;
+        if (!s) return 'no data yet';
+        const latest = id === OWN_ID ? s.own : (s.boats.find((b) => b.id === id) || {}).latest;
+        const n = mark === null || !latest ? null : {mark, t: latest.t, on: true};
+        const before = s.nextMarks;
+        pendingMark.set(id, n);
+        applyPending(s);
+        render(true);
+        try {
+            const r = await put('setNextMark', mark === null ? {id, mark} : {id, mark, name: s.course[mark].name});
+            if (r && r.statusCode && r.statusCode !== 200) throw new Error(r.message || 'refused');
+            return null;
+        } catch (e) {
+            noteWriteError(e);
+            if (M.snap === s && pendingMark.get(id) === n) s.nextMarks = before;
+            return e.status === 401 || e.status === 403 ? 'login needed' : e.message;
+        } finally {
+            if (pendingMark.get(id) === n) pendingMark.delete(id);
+            render(true);
+            poll();
+        }
+    }
+
+    /** A boat's next mark set by hand, as the course's walk takes it ({k, t}), or null. */
+    function markSetOf(s, id) {
+        const n = s && s.nextMarks && s.nextMarks[id];
+        const k = n ? DERIVE.foundIndex(s.course, n.mark) : null;
+        return k == null ? null : {k, t: n.t};
+    }
+
     /** iso: RFC 3339 start time override, or null to clear it. Resolves to an error message or null. */
     async function setStart(iso) {
         try {
@@ -462,13 +507,13 @@ const ND = (() => {
         // Each series' marks of the course, with single report spikes filtered (derive.js).
         const crs = courseOf(s);
         if (crs) {
-            crs.pickSeries(M.us);
-            for (const series of M.boats.values()) crs.pickSeries(series);
+            crs.pickSeries(M.us, markSetOf(s, OWN_ID));
+            for (const [id, series] of M.boats) crs.pickSeries(series, markSetOf(s, id));
             // The plugin's finish times hold however long ago they were (lib/finishes.js).
             if (s) {
                 // Our live state from the snapshot follows on from our series.
                 const k = s.own ? DERIVE.indexAtOrBefore(M.us, s.own.t) : -1;
-                if (k >= 0) crs.pickAfter(s.own, M.us[k]);
+                if (k >= 0) crs.pickAfter(s.own, M.us[k], markSetOf(s, OWN_ID));
                 if (s.own) crs.setFinished([s.own], s.ownFinishT);
                 crs.setFinished(M.us, s.ownFinishT);
                 for (const b of s.boats)
@@ -979,7 +1024,7 @@ const ND = (() => {
             t &&
             t.closest &&
             t.closest(
-                '[data-hit], #tip, #map, #polar, #tabbar, .topbar, #timepop, [data-sort], [data-chart], .hbtns, #viewpop'
+                '[data-hit], #tip, #markpop, #map, #polar, #tabbar, .topbar, #timepop, [data-sort], [data-chart], .hbtns, #viewpop'
             )
         )
             return;
@@ -1210,6 +1255,7 @@ const ND = (() => {
         clearSel,
         toggleNemesis,
         setTcf,
+        setNextMark,
         setStart,
         sortSpec,
         sortHooks,

@@ -749,7 +749,7 @@ test('TCF: tapping a Net chart hides TCF, DTF and Expected/Actual for wider char
     await page.locator('#tcflist .brow:not(.us)').nth(2).waitFor();
     assert.deepEqual(await size(), c, 'kept across a reload');
     // A tap on the name still selects rather than stepping.
-    await page.locator('#tcflist .brow:not(.us) .tid').first().click();
+    await page.locator('#tcflist .brow:not(.us) .bn').first().click();
     await page.locator('#tip').waitFor({state: 'visible'});
     await page.locator('#tipClose').click();
     assert.deepEqual(await size(), c);
@@ -888,6 +888,91 @@ test('popup: our VMC is instant, theirs says avg beside us at their report; rang
         await page.evaluate(() => ND.setPrefs({show: 'all'})).catch(() => {});
         await page.waitForTimeout(500);
         await ctx.close();
+    }
+});
+
+test('Race: tap a next mark to set it by hand, marked as set, back to Auto; shared by the server', async () => {
+    const saved = (await snapshot()).course.map(({name, waypointId, lat, lon}) =>
+        waypointId ? {name, waypointId} : {name, lat, lon}
+    );
+    const tr = (await srv.app.call('GET', '/signalk/v1/api/nemesis/tracks', {query: {periodS: '3600'}})).body;
+    const A = tr.own[0];
+    const marks = ['One', 'Two', 'Three', 'Four'].map((name, i) => ({name, lat: A.lat + 2 + i, lon: A.lon}));
+    assert.equal((await srv.app.put(PUT_PATHS.setCourse, {marks})).status, 200);
+    const {ctx, page, errors} = await open(PHONE);
+    try {
+        await tab(page, 'tcf');
+        await page.waitForFunction(() => ND.view.course && ND.view.course.marks.length === 4);
+        const id = await page.locator('#tcflist .brow:not(.us):not(.gone)').first().getAttribute('data-id');
+        const btn = page.locator(`#tcflist [data-mark="${id}"]`);
+        const pop = page.locator('#markpop');
+        const auto = await btn.textContent();
+        assert.match(auto, /^→ (One|Two|Three|Four)$/);
+        assert.ok((await btn.boundingBox()).height >= 28, 'tall enough to tap');
+        await btn.tap();
+        await pop.waitFor({state: 'visible'});
+        assert.equal(await page.locator('#tip').isVisible(), false, 'not the details popup');
+        assert.deepEqual(await pop.locator('[data-set]').allTextContents(), [
+            `Auto (${auto.slice(2)})`,
+            '1. One',
+            '2. Two',
+            '3. Three',
+            '4. Four'
+        ]);
+        const box = await pop.boundingBox();
+        assert.ok(box.x >= 0 && box.x + box.width <= 390 && box.y >= 0 && box.y + box.height <= 844);
+        await shot(page, 'phone-race-next-mark-pop');
+        // It stays open over polls; a tap elsewhere closes it and changes nothing.
+        await page.waitForTimeout(POLL * 4);
+        assert.equal(await pop.isVisible(), true);
+        await page.locator('#tcfhead').tap({position: {x: 3, y: 3}});
+        await pop.waitFor({state: 'hidden'});
+        assert.equal(await btn.textContent(), auto);
+
+        const dtf = () =>
+            page.evaluate((id) => DERIVE.dtg(ND.view.all.find((b) => b.id === id).cur, ND.view.course), id);
+        const before = await dtf();
+        await btn.tap();
+        await pop.locator('[data-set="3"]').tap();
+        await pop.waitFor({state: 'hidden'});
+        await page.waitForFunction((id) => ND.model.snap.nextMarks[id]?.mark === 3, id);
+        await page.waitForTimeout(POLL * 4); // held over the refetch
+        assert.equal(await btn.textContent(), 'set → Four');
+        assert.ok(Math.abs((await dtf()) - before) > 1852, 'DTF follows');
+        assert.equal((await snapshot()).nextMarks[id].on, true, 'on the server');
+        await noPageScroll(page);
+        await shot(page, 'phone-race-next-mark-set');
+        // Another screen shows it too.
+        const two = await open(TABLET);
+        await tab(two.page, 'tcf');
+        assert.equal(await two.page.locator(`#tcflist [data-mark="${id}"]`).textContent(), 'set → Four');
+        await two.ctx.close();
+
+        await btn.tap();
+        assert.equal(await pop.locator('.on').textContent(), '4. Four');
+        await pop.locator('[data-set="auto"]').tap();
+        await page.waitForFunction(
+            ([id, t]) => document.querySelector(`#tcflist [data-mark="${id}"]`).textContent === t,
+            [id, auto]
+        );
+        await page.waitForTimeout(POLL * 4);
+        assert.equal(await btn.textContent(), auto);
+        assert.deepEqual((await snapshot()).nextMarks, {});
+
+        // Refused: put back, with the reason.
+        const said = page.waitForEvent('dialog').then(async (d) => (await d.accept(), d.message()));
+        await page.evaluate((id) => {
+            ND.view.snap.course[1].name = 'Old name';
+            document.querySelector(`#tcflist [data-mark="${id}"]`).click();
+            document.querySelector('#markpop [data-set="1"]').click();
+        }, id);
+        assert.match(await said, /Set next mark failed/);
+        await page.waitForTimeout(POLL * 4);
+        assert.equal(await btn.textContent(), auto);
+        assert.deepEqual(errors, []);
+    } finally {
+        await ctx.close();
+        assert.equal((await srv.app.put(PUT_PATHS.setCourse, {marks: saved})).status, 200);
     }
 });
 

@@ -53,6 +53,58 @@ const RESOURCES = {
     }
 };
 
+test('next mark set by hand: checked, in the snapshot and tracks, kept over a restart, cleared with the course', async (t) => {
+    const dataDir = tmpdir();
+    const {app, plugin} = await replayTo(1, {
+        dataDir,
+        resources: JSON.parse(JSON.stringify(RESOURCES)),
+        config: {waypointNames: ['Tollgate', 'Missing', 'NorthHead', 'Jervis']}
+    });
+    t.after(() => plugin.stop());
+    await sleep(50);
+    const snapshot = async (a = app) => (await a.call('GET', API + '/snapshot')).body;
+    const put = async (v) => (await app.put(PUT_PATHS.setNextMark, v)).status;
+    let s = await snapshot();
+    assert.deepEqual(s.nextMarks, {});
+    const b = s.boats.find((x) => x.latest);
+    assert.equal(await put({id: b.id}), 400);
+    assert.equal(await put({id: b.id, mark: 9}), 400);
+    assert.equal(await put({id: b.id, mark: 1}), 400, 'a mark not found');
+    assert.equal(await put({id: 'nobody', mark: 0}), 404);
+    assert.equal(await put({id: b.id, mark: 2, name: 'Jervis'}), 409, 'the course changed meanwhile');
+
+    // Index 2 of the course is index 1 of the marks found.
+    const markOf = async () => {
+        const r = (await app.call('GET', API + '/tracks', {query: {periodS: '7200'}})).body;
+        return r.boats[b.id].at(-1).mk;
+    };
+    for (const [mark, name, k] of [
+        [3, 'Jervis', 2],
+        [2, 'NorthHead', 1],
+        [0, 'Tollgate', 0]
+    ]) {
+        assert.equal(await put({id: b.id, mark, name}), 200);
+        s = await snapshot();
+        assert.deepEqual(s.nextMarks[b.id], {mark, t: b.latest.t, on: true});
+        assert.equal(await markOf(), k, name);
+    }
+    assert.equal(await put({id: 'self', mark: 0}), 200, 'ours too');
+    plugin.stop();
+
+    const saved = JSON.parse(fs.readFileSync(path.join(dataDir, 'course.json'), 'utf8'));
+    assert.deepEqual(Object.keys(saved.next).sort(), [b.id, 'self'].sort());
+    const {CourseStore} = require('../lib/course');
+    const c = new CourseStore(dataDir, []);
+    assert.equal(c.next.get(b.id).mark, 0, 'kept over a restart');
+    await c.set(c.marks);
+    assert.equal(c.next.size, 2, 'the same course keeps them');
+    await c.setNext('self', null);
+    assert.equal(c.next.size, 1);
+    await c.set(c.marks.slice(0, 2));
+    assert.equal(c.next.size, 0, 'another course clears them');
+    assert.throws(() => c.setNext('x', 7, 1), RangeError);
+});
+
 test('course: seeded from config, set by PUT, a route imported, in the snapshot, kept across a restart', async (t) => {
     const dataDir = tmpdir();
     const {app, plugin} = await replayTo(1, {

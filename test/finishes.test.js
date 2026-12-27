@@ -86,6 +86,24 @@ test('walked incrementally within a budget; a report inserted among them walks a
     assert.equal(f.update('b', []), t);
 });
 
+test('a next mark set by hand: walked again, undoes a finish found before it, and Auto finds it again', () => {
+    const f = new Finishes(tmpdir());
+    f.setCourse(COURSE);
+    const rs = track();
+    const t = f.update('b', rs);
+    assert.ok(t != null);
+    f.setNext(new Map([['b', {k: 1, t: rs[4].t}]]));
+    assert.equal(f.manualOf(rs[4]), false, 'walked, not yet with it');
+    assert.equal(f.update('b', rs), null, 'not finished after all');
+    assert.equal(f.markOf(rs[4]), 1);
+    assert.equal(f.manualOf(rs[4]), true);
+    f.setNext(new Map());
+    assert.equal(f.update('b', rs), t);
+    // One set before the finish leaves the finish alone.
+    f.setNext(new Map([['b', {k: 2, t: rs[2].t}]]));
+    assert.equal(f.update('b', rs), t);
+});
+
 test('the held mark of each walked report, for /tracks; the race start', () => {
     const f = new Finishes(tmpdir());
     const rs = track();
