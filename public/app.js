@@ -1011,6 +1011,11 @@ const ND = (() => {
                 '</tr>'
             );
         };
+        // Theirs less our COG then, the short way round: + = to the right of ours (Greg, 2026-12-28).
+        const turn =
+            u && Number.isFinite(s.cogRad) && Number.isFinite(u.cogRad)
+                ? ` &Delta; ${DRAW.signed((GEO.normPi(s.cogRad - u.cogRad) * 180) / Math.PI, 0)}&deg;`
+                : '';
         const wide = (key, label, text) =>
             `<tr data-row="${key}"><th>${label}</th><td class="tipw" colspan="3">${text}</td></tr>`;
         return (
@@ -1027,7 +1032,7 @@ const ND = (() => {
                       v,
                       u && DERIVE.ourVmgFor(b.series, i, ctx)
                   )) +
-            wide('cog', 'COG', `${pad3(UNITS.deg(s.cogRad))}&deg;`) +
+            wide('cog', 'COG', `${pad3(UNITS.deg(s.cogRad))}&deg;${turn}`) +
             (u
                 ? wide(
                       'range',

@@ -869,6 +869,11 @@ test('popup: a small table of speeds, less ours and TCF corrected, COG, range an
                     })(),
                     dtg: UNITS.fmt(UNITS.nm(DERIVE.dtg(b.cur, v.frame === 'waypoint' ? v.wp : v.course || v.wp)), 1),
                     dtgName: v.frame !== 'waypoint' && v.course ? 'DTF' : 'DTG',
+                    // Theirs less ours, the short way round.
+                    turn: (() => {
+                        const x = Math.round(((((b.cur.cogRad - u.cogRad) * 180) / Math.PI + 540) % 360) - 180);
+                        return `${x > 0 ? '+' : x < 0 ? '\u2212' : ''}${Math.abs(x)}°`;
+                    })(),
                     wantI: ['VMC', kn(I), d(I - oi), d(I * k - oi)],
                     range: UNITS.fmt(UNITS.nm(GEO.distance(u, b.cur)), 1)
                 };
@@ -898,12 +903,37 @@ test('popup: a small table of speeds, less ours and TCF corrected, COG, range an
             assert.deepEqual(p.head, ['kn', 'Δ', 'Δ TCF']);
             assert.deepEqual(p.rows.sog, p.wantSog, up);
             assert.deepEqual(p.rows.vmg, [label, ...p.wantV], up);
-            assert.match(p.rows.cog[1], /^\d{3}°$/);
+            assert.match(p.rows.cog[1], /^\d{3}° Δ [+\u2212]?\d{1,3}°$/);
+            assert.equal(p.rows.cog[1].split(' Δ ')[1], p.turn, up);
             assert.match(p.rows.range[1], new RegExp(`^${p.range}nm @ \\d{3}°$`));
             assert.match(p.text, /\d\d:\d\d \(.+ ago\)/);
             assert.doesNotMatch(p.text, /next|us at/, 'nothing more');
         }
         await page.evaluate(() => ND.setPrefs({vecTcf: true}));
+        // The difference in COG across north, both ways; none when either COG is unknown.
+        const cogs = await page.evaluate((id) => {
+            const b = ND.view.all.find((x) => x.id === id);
+            const ours = ND.view.usSeries;
+            const was = [b.cur.cogRad, ours.map((x) => x.cogRad)];
+            const R = Math.PI / 180;
+            const out = [
+                [10, 350],
+                [350, 10],
+                [90, 90],
+                [90, null],
+                [null, 90]
+            ].map(([t, o]) => {
+                b.cur.cogRad = t == null ? null : t * R;
+                for (const x of ours) x.cogRad = o == null ? null : o * R;
+                ND.select(id);
+                return document.querySelector('#tip tr[data-row="cog"] td').textContent;
+            });
+            b.cur.cogRad = was[0];
+            ours.forEach((x, j) => (x.cogRad = was[1][j]));
+            ND.select(id);
+            return out;
+        }, id);
+        assert.deepEqual(cogs, ['010° Δ +20°', '350° Δ \u221220°', '090° Δ 0°', '090°', '---°']);
         // Each row on one line, inside the screen.
         const heights = await page.evaluate(() =>
             [...document.querySelectorAll('#tip tr[data-row]')].map((r) => r.offsetHeight)
