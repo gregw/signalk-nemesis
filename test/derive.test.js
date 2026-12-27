@@ -233,6 +233,75 @@ test('course: a seed from the plugin, the race start, a slow report and a roundi
     assert.deepEqual(picks(D.makeCourse([J, T, J, N]), [a2, b2]), [1, 1], 'far from Tollgate');
 });
 
+test('course: a later mark, nearer in a straight line, is not taken before the boat can have rounded the rest', () => {
+    // Sydney Hobart 2026: down the coast, Iron Pot and Hobart are nearer than Tasman Island.
+    const marks = [
+        {lat: -33.85, lon: 151.26, name: 'Start'},
+        {lat: -37.267, lon: 150.103, name: 'Green Cape'},
+        {lat: -43.249, lon: 148.005, name: 'Tasman Is'},
+        {lat: -43.243, lon: 147.799, name: 'Raoul'},
+        {lat: -43.062, lon: 147.411, name: 'Iron Pot'},
+        {lat: -42.888, lon: 147.34, name: 'Hobart'}
+    ];
+    // Tracker fixes every 10 min at 12 kn: to Green Cape, 150 nm on, then 3 h steering 250.
+    const rs = [];
+    let p = marks[0];
+    const go = (cog, n) => {
+        for (let i = 0; i < n; i++) {
+            rs.push(at(rs.length * 600e3, p.lat, p.lon, cog / DEG, 12));
+            p = geo.destination(p, cog, 600 * 12 * KN);
+        }
+    };
+    go(geo.bearing(marks[0], marks[1]), Math.ceil(geo.distance(marks[0], marks[1]) / (2 * NM)) + 1);
+    go(geo.bearing(p, marks[2]), 75);
+    const turn = rs.length;
+    go(250 * DEG, 18);
+    const lastR = rs.at(-1);
+    const c = D.makeCourse(marks, {startT: 0});
+    assert.ok(c.mark(lastR) > 2, 'on its own the report picks a mark past Tasman');
+    c.pickSeries(rs);
+    assert.equal(c.held(rs[turn - 1]), 2);
+    assert.equal(c.held(lastR), 2, 'still sailing for Tasman');
+
+    // The same after a 5 h gap at the end (out of range): it cannot have got there either.
+    const q = geo.destination(p, 250 * DEG, 5 * 12 * NM);
+    const late = at(lastR.t + 5 * 3600e3, q.lat, q.lon, 250, 12);
+    const g = D.makeCourse(marks, {startT: 0});
+    g.pickSeries([...rs, late]);
+    assert.equal(g.held(late), 2, 'after a gap');
+
+    // Rounding them for real moves on through each.
+    const r = D.makeCourse(marks, {startT: 0});
+    const all = rs.slice(0, turn);
+    p = all.at(-1);
+    const legTo = (m) => {
+        const cog = geo.bearing(p, m);
+        const n = Math.ceil(geo.distance(p, m) / (2 * NM));
+        for (let i = 1; i <= n; i++) {
+            const x = geo.destination(p, cog, i * 2 * NM);
+            all.push(at(all.length * 600e3, x.lat, x.lon, cog / DEG, 12));
+        }
+        p = all.at(-1);
+    };
+    legTo(geo.destination(marks[2], 170 * DEG, NM));
+    legTo(geo.destination(marks[3], 180 * DEG, NM));
+    legTo(marks[4]);
+    legTo(marks[5]);
+    r.pickSeries(all);
+    assert.equal(r.held(all.at(-1)), 5, all.map((x) => r.held(x)).join(''));
+
+    // The webapp has only a window, and cannot know how far the boat has sailed: it follows
+    // the plugin's mark on every report, not only the first.
+    const win = rs.slice(-15).map((x) => ({...x, t: x.t + 1000 * 3600e3, mk: 2}));
+    const w = D.makeCourse(marks, {startT: 0});
+    w.pickSeries(win);
+    assert.deepEqual([...new Set(win.map((x) => w.held(x)))], [2]);
+    win[10].mk = 3;
+    w.pickSeries(win);
+    assert.equal(w.held(win[10]), 3);
+    assert.equal(w.held(win[11]), 2);
+});
+
 test('course gates: a wide pass of a mark keeps VMG and switches once; drifting back unpasses it', () => {
     // North to F, then on to N bearing a little left (like Fingal then North Head reversed):
     // the widest angle between the legs is about 200 degrees.

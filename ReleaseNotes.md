@@ -1,4 +1,7 @@
 ## Unreleased
+ + Course: a boat's next mark no longer jumps to a later mark that is nearer in a straight
+   line (Hobart from up the coast, before Tasman Island): a later mark is taken only once the
+   boat has sailed far enough to have rounded the ones before it. Needs the race start.
  + Our own popup's VMC is of this moment, from the SOG and COG beside it, so it can no longer
    be higher than our SOG. With Show = Nemeses it could be an average over many minutes.
  + Another boat's popup says 'avg VMC' when it is averaged since its previous report, and has

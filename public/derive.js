@@ -75,6 +75,13 @@
     // Below this SOG a report's COG says nothing: it does not change the held mark.
     const PICK_MIN_SOG_MS = 0.5;
     const REACH_SLACK_M = 1852;
+    // A later mark is taken on a boat's own pick only once it has sailed this share of the way
+    // round every mark before it and on to where it is (decided 2026-12-28): the marks round
+    // Tasman Island are nearer in a straight line from up the coast than the island itself
+    // (Hobart 2026: four boats on Hobart, 156 to 218 nm short of Tasman).
+    const SAILED_SHARE = 0.9;
+    // Over a long gap the distance sailed unseen: up to this much faster than its known SOG.
+    const GAP_SOG_FACTOR = 1.5;
     const ESCAPE_MS = 5 * 60e3; // while the held mark is only the first report's pick
     // Once a later report has agreed with the held mark, disagreeing must last this long,
     // over this many reports (a tracker boat's 20 minute tack is two or three fixes).
@@ -135,6 +142,22 @@
             t <= startT ||
             r === 0 ||
             cum[r - 1] <= (REACH_RATE_MS * (t - startT)) / 1000 + REACH_SLACK_M;
+        /*
+         * Whether a boat at p that has sailed at most sl (m, an upper bound) since the start
+         * could have rounded every mark before r. sl is Infinity with no start known.
+         */
+        const sailedRound = (r, p, sl) =>
+            r === 0 || SAILED_SHARE * (cum[r - 1] + G.distance(ms[r - 1], p)) <= sl + REACH_SLACK_M;
+        /** The most a boat first seen at p can have sailed since the start. */
+        const sailedAtFirst = (p) => (startT === null ? Infinity : (REACH_RATE_MS * Math.max(0, p.t - startT)) / 1000);
+        /** The most it can have sailed from prev to s: the track, or over a long gap by its speed. */
+        function sailedMost(prev, s) {
+            const d = G.distance(prev, s);
+            const dt = s.t - prev.t;
+            if (dt <= LONG_GAP_MS) return d;
+            const known = [prev.sogMs, s.sogMs, d / (dt / 1000)].filter(fin);
+            return Math.max(d, (Math.min(REACH_RATE_MS, GAP_SOG_FACTOR * Math.max(...known)) * dt) / 1000);
+        }
         const after = new Array(ms.length).fill(0); // distance from mark k to the last mark
         for (let k = ms.length - 2; k >= 0; k--) after[k] = after[k + 1] + G.distance(ms[k], ms[k + 1]);
         // Heading of the leg ending at mark k; the first leg has none. A repeated mark
@@ -273,7 +296,7 @@
             return k;
         }
         const last = ms.length - 1;
-        const state = new WeakMap(); // report -> {k, disT, disN, disR, ok, finished, finT, penult} after pickSeries
+        const state = new WeakMap(); // report -> {k, disT, disN, disR, ok, finished, finT, penult, sl} after pickSeries
         /*
          * One step of the durable pick (decided 2026-12-06): report s after prev, whose state
          * is st. The held mark k is passed when the track from prev to s crosses its gate
@@ -284,7 +307,9 @@
          * gap over LONG_GAP_MS that could have taken the boat round to r, or after its own
          * picks have agreed on r long enough (ESCAPE_MS while k is a first pick no later
          * report has agreed with; ESCAPE_CONFIRMED_MS over ESCAPE_CONFIRMED_N reports
-         * after). Before the start, the first mark. The finish is never left once crossed,
+         * after). A later r is only ever taken off a boat's own pick if it can have sailed far
+         * enough to have rounded the marks before it (sailedRound; sl, the most it can have
+         * sailed since the start, is carried along). Before the start, the first mark. The finish is never left once crossed,
          * or reached within FINISH_M (a tracker stops short), after holding the mark before.
          */
         /** Whether every mark from k to r - 1 is within ROUND_M of the track from prev to s. */
@@ -303,12 +328,13 @@
         }
         function step(st, prev, s, first, seeded = false) {
             const r = pastGates(s, rawMark(s));
+            const sl = st && prev && prev.t >= (startT ?? -Infinity) ? st.sl + sailedMost(prev, s) : sailedAtFirst(s);
             if (startT !== null && s.t < startT)
-                return {k: 0, disT: null, disN: 0, ok: true, finished: false, finT: null, penult: last === 1};
+                return {k: 0, disT: null, disN: 0, ok: true, finished: false, finT: null, penult: last === 1, sl};
             if (!st) {
-                const k = first ?? (plausible(r, s.t) ? r : 0);
+                const k = first ?? (plausible(r, s.t) && sailedRound(r, s, sl) ? r : 0);
                 // A seed from the plugin's walk of the whole track is as good as confirmed.
-                return {k, disT: null, disN: 0, ok: seeded, finished: false, finT: null, penult: k === last - 1};
+                return {k, disT: null, disN: 0, ok: seeded, finished: false, finT: null, penult: k === last - 1, sl};
             }
             let {k, disT, disN, disR, ok, finished, finT, penult} = st;
             const slow = !(fin(s.sogMs) && s.sogMs >= PICK_MIN_SOG_MS);
@@ -346,7 +372,7 @@
                     disT = null;
                     disN = 0;
                     ok = true;
-                } else if (s.t - prev.t > LONG_GAP_MS && canReach(prev, s, k, r)) {
+                } else if (s.t - prev.t > LONG_GAP_MS && canReach(prev, s, k, r) && (r < k || sailedRound(r, s, sl))) {
                     k = r;
                     disT = null;
                     disN = 0;
@@ -361,6 +387,7 @@
                     disN++;
                     const escape =
                         plausible(r, s.t) &&
+                        (r < k || sailedRound(r, s, sl)) &&
                         (ok
                             ? s.t - disT >= ESCAPE_CONFIRMED_MS && disN >= ESCAPE_CONFIRMED_N
                             : s.t - disT >= ESCAPE_MS);
@@ -382,7 +409,27 @@
                     finT = s.t + (v ? Math.min(600e3, (d / v) * 1000) : 0);
                 }
             }
-            return {k, disT, disN, disR, ok, finished, finT, penult};
+            return {k, disT, disN, disR, ok, finished, finT, penult, sl};
+        }
+        /*
+         * step, then the plugin's own pick for the report (mk, on /tracks reports) where it has
+         * one: it walked the whole track, and a window of it cannot tell how far the boat has
+         * sailed. Without this a boat could jump ahead here and not there.
+         */
+        function advance(st, prev, s, first, seeded) {
+            const n = step(st, prev, s, first, seeded);
+            const mk = s.mk;
+            if (!Number.isInteger(mk) || mk < 0 || mk > last || mk === n.k) return n;
+            return {
+                ...n,
+                k: mk,
+                disT: null,
+                disN: 0,
+                ok: true,
+                finished: false,
+                finT: null,
+                penult: n.penult || mk === last - 1
+            };
         }
         /*
          * The own pick r as step uses it, or past it while p is beyond its gate
@@ -406,6 +453,7 @@
             let best = null;
             for (let i = 0; i < series.length && i < FIRST_N && series[i].t - series[0].t <= FIRST_MS; i++) {
                 const r = pastGates(series[i], rawMark(series[i]));
+                if (!sailedRound(r, series[i], sailedAtFirst(series[i]))) continue;
                 if (!plausible(r, series[i].t) || !(series[i].sogMs >= PICK_MIN_SOG_MS)) continue;
                 n.set(r, (n.get(r) || 0) + 1);
                 if (best === null || n.get(r) > n.get(best)) best = r;
@@ -465,14 +513,14 @@
                 const seeded = Number.isInteger(mk) && mk >= 0 && mk <= last;
                 const first = seeded ? mk : series.length ? firstPick(series) : null;
                 for (const s of series) {
-                    st = step(st, prev, s, first, seeded);
+                    st = advance(st, prev, s, first, seeded);
                     state.set(s, st);
                     prev = s;
                 }
             },
             /** The pick of a state derived from report prev (our dead-reckoned position). */
             pickAfter(s, prev) {
-                state.set(s, step(state.get(prev) || null, prev, s));
+                state.set(s, advance(state.get(prev) || null, prev, s));
             },
             dist,
             brg: brgMark,

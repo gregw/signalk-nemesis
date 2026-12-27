@@ -120,6 +120,7 @@ const ND = (() => {
         tracksKey: '', // which window the held tracks describe
         tracksAt: 0, // wall time of the last full tracks fetch
         filled: null, // the plugin's backfill count at the last snapshot
+        marksKey: null, // the course and start the held tracks' marks (mk) are of
         viewT: null // null = live; else the time being looked at (epoch ms)
     };
 
@@ -257,6 +258,10 @@ const ND = (() => {
             const filled = snap.cyca ? snap.cyca.filled : null;
             if (filled != null && M.filled != null && filled !== M.filled) M.tracksKey = '';
             M.filled = filled;
+            // The course or start changed: every report's mark (mk) is of the old one.
+            const marksKey = JSON.stringify([snap.course, snap.start]);
+            if (M.marksKey != null && marksKey !== M.marksKey) M.tracksKey = '';
+            M.marksKey = marksKey;
             M.snap = applyPending(snap);
             M.fetchedAt = Date.now();
             syncUpOptions();

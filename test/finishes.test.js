@@ -90,7 +90,7 @@ test('the held mark of each walked report, for /tracks; the race start', () => {
     const f = new Finishes(tmpdir());
     const rs = track();
     assert.equal(f.markOf(rs[0]), null, 'no course');
-    f.setCourse(COURSE, -60e3);
+    f.setCourse(COURSE, -10 * 3600e3);
     f.update('b', rs);
     assert.deepEqual(
         rs.map((r) => f.markOf(r)),
