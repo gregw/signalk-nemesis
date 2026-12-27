@@ -891,9 +891,8 @@ test('popup: a small table of speeds, less ours and TCF corrected, COG, range an
             await page.waitForFunction((up) => ND.view.frame === up, up);
             const p = await read(id);
             const inst = up === 'cog' ? [] : ['vmc']; // VMG is of the moment already
-            assert.deepEqual(Object.keys(p.rows), ['sog', ...inst, 'vmg', 'cog', 'range', 'lead', 'gain', 'dtg'], up);
-            assert.deepEqual(p.rows.lead, ['Lead', `${p.lead}nm`], up);
-            assert.deepEqual(p.rows.gain, ['Δ Lead', p.gain], up);
+            assert.deepEqual(Object.keys(p.rows), ['sog', ...inst, 'vmg', 'cog', 'range', 'lead', 'dtg'], up);
+            assert.deepEqual(p.rows.lead, ['Lead', `${p.lead}nm Δ ${p.gain}`], up);
             assert.deepEqual(p.rows.dtg, [p.dtgName, `${p.dtg}nm`], up);
             if (inst.length) assert.deepEqual(p.rows.vmc, p.wantI, up);
             assert.deepEqual(p.head, ['kn', 'Δ', 'Δ TCF']);

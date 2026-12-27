@@ -1035,10 +1035,16 @@ const ND = (() => {
                       `${UNITS.fmt(UNITS.nm(GEO.distance(u, s)), 1)}nm @ ${pad3(UNITS.deg(GEO.bearing(u, s)))}&deg;`
                   )
                 : '') +
-            (lead == null ? '' : wide('lead', 'Lead', `${DRAW.signed(UNITS.nm(lead), 1)}nm`)) +
-            (gain == null
+            (lead == null
                 ? ''
-                : wide('gain', '&Delta; Lead', `${DRAW.signed(UNITS.nm(gain.d), 1)}nm in ${UNITS.fmtAge(gain.ms)}`)) +
+                : wide(
+                      'lead',
+                      'Lead',
+                      `${DRAW.signed(UNITS.nm(lead), 1)}nm` +
+                          (gain == null
+                              ? ''
+                              : ` &Delta; ${DRAW.signed(UNITS.nm(gain.d), 1)}nm in ${UNITS.fmtAge(gain.ms)}`)
+                  )) +
             (dtg == null ? '' : wide('dtg', to.isCourse ? 'DTF' : 'DTG', `${UNITS.fmt(UNITS.nm(dtg), 1)}nm`)) +
             '</table>' +
             `<div class="tipt">${new Date(s.t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hour12: false})} ` +
