@@ -377,7 +377,7 @@
                 } else if (
                     s.t - prev.t > LONG_GAP_MS &&
                     canReach(prev, s, k, r) &&
-                    (r < k ? !man : sailedRound(r, s, sl))
+                    (r < k ? !man && !isPast(r, s) : sailedRound(r, s, sl))
                 ) {
                     k = r;
                     man = false;
@@ -395,7 +395,7 @@
                     const escape =
                         !man &&
                         plausible(r, s.t) &&
-                        (r < k || sailedRound(r, s, sl)) &&
+                        (r < k ? !isPast(r, s) : sailedRound(r, s, sl)) &&
                         (ok
                             ? s.t - disT >= ESCAPE_CONFIRMED_MS && disN >= ESCAPE_CONFIRMED_N
                             : s.t - disT >= ESCAPE_MS);
@@ -418,6 +418,18 @@
                 }
             }
             return {k, disT, disN, disR, ok, finished, finT, penult, sl, man};
+        }
+        /*
+         * Whether p is past mark r: on the far side of its gate's outer half, or of its whole
+         * line. A boat is not put back on such a mark by its own picks, only by crossing the
+         * gate back: well offshore, steering in, Green Cape was the nearest mark ahead again
+         * hours after its line was crossed (Min River, Hobart 2026, VMC -4.6 kn).
+         */
+        function isPast(r, p) {
+            const g = gates[r];
+            if (!g || g.before === 0) return false;
+            const q = gateXY(g, p);
+            return (g.full || q.a >= 0) && q.c * g.before < 0;
         }
         /*
          * A next mark set by hand (the Race tab, decided 2026-12-28), {k, t}: it holds from the

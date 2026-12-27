@@ -302,6 +302,34 @@ test('course: a later mark, nearer in a straight line, is not taken before the b
     assert.equal(w.held(win[11]), 2);
 });
 
+test('course: a mark whose line is crossed far offshore is not next again when steering in', () => {
+    // Min River, Sydney Hobart 2026: 120 nm off Green Cape, past its line, then steering 200
+    // to 250, Green Cape was the nearest mark ahead again and the VMC negative.
+    const marks = [
+        {lat: -33.85, lon: 151.26, name: 'Start'},
+        {lat: -37.267, lon: 150.103, name: 'Green Cape'},
+        {lat: -43.249, lon: 148.005, name: 'Tasman Is'},
+        {lat: -42.888, lon: 147.34, name: 'Hobart'}
+    ];
+    const rs = [];
+    let p = marks[0];
+    const go = (cog, n) => {
+        for (let i = 0; i < n; i++) {
+            rs.push(at(rs.length * 600e3, p.lat, p.lon, cog, 7));
+            p = geo.destination(p, cog * DEG, 600 * 7 * KN);
+        }
+    };
+    go(165, 215); // offshore, to about 38 S
+    const c = D.makeCourse(marks, {startT: 0});
+    c.pickSeries(rs);
+    assert.equal(c.held(rs.at(-1)), 2, 'past the line: Tasman');
+    const n = rs.length;
+    go(250, 24);
+    const c2 = D.makeCourse(marks, {startT: 0});
+    c2.pickSeries(rs);
+    assert.deepEqual([...new Set(rs.slice(n).map((r) => c2.held(r)))], [2], 'still Tasman');
+});
+
 test('course: a next mark set by hand holds from its time until rounded, then marks are automatic', () => {
     // North up a line of marks 60 nm apart, sailing 90 off it so nothing is rounded.
     const m = (lat, name) => ({lat, lon: 151, name});

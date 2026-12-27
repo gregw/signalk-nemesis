@@ -1,4 +1,8 @@
 ## Unreleased
+ + Course: a boat well offshore that has passed a mark's line is no longer put back on that
+   mark when it steers in, which gave it a negative VMC (Green Cape in the Hobart).
+ + Course: a boat's newest report has its next mark and distance sailed also when the same
+   report arrives twice (a loaded track, then the live feed).
  + Chart: the Instant ring compares a boat's latest report with our latest speed, even when
    ours is newer, rather than with ours at the time of its report. The Average disc and the
    popup's numbers still compare like with like in time.
