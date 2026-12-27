@@ -889,7 +889,7 @@ const ND = (() => {
                 `VMC ${UNITS.fmt(UNITS.kn(ourVmc), 1)}kn</span><br>` +
                 `&Delta;SOG ${DRAW.signed(UNITS.kn(s.sogMs - u.sogMs), 1)}kn<br>` +
                 perfLine(view, b, i) +
-                `<span class="tiprng">from us ${UNITS.fmt(UNITS.nm(range), 1)}nm @ ${pad3(UNITS.deg(brg))}&deg;</span><br>`;
+                `<span class="tiprng">${UNITS.fmt(UNITS.nm(range), 1)}nm @ ${pad3(UNITS.deg(brg))}&deg; from us</span><br>`;
         }
         const el = tip();
         el.innerHTML =

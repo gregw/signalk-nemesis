@@ -851,7 +851,7 @@ test('popup: our VMC is instant, theirs says avg beside us at their report; rang
         const at = them.lines.find((l) => l.startsWith('us at '));
         assert.ok(at && at.endsWith(`SOG ${them.usSog}kn VMC ${them.usVmc}kn`), all);
         assert.ok(
-            them.lines.some((l) => new RegExp(`^from us ${them.range}nm @ \\d{3}°$`).test(l)),
+            them.lines.some((l) => new RegExp(`^${them.range}nm @ \\d{3}° from us$`).test(l)),
             all
         );
         assert.ok(
