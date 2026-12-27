@@ -874,6 +874,34 @@
         return d.e * Math.sin(dirRad) + d.n * Math.cos(dirRad);
     }
 
+    /**
+     * How a boat's lead changed over the spanMs up to its report i: {d, ms}, d (m) + = it
+     * gained on us, ms the time it is over. leadAt(r) is the lead at a report (m, or null).
+     * The lead at the start is interpolated between the reports either side of it; with no
+     * usable pair (a track starting later, a gap over maxGapMs), it is that of the first
+     * report after, and ms is shorter. Null with no lead now or at any earlier report.
+     */
+    function leadChange(reports, i, leadAt, spanMs, maxGapMs) {
+        const s = reports[i];
+        const now = s ? leadAt(s) : null;
+        if (!fin(now) || !(spanMs > 0)) return null;
+        const from = s.t - spanMs;
+        let k = i;
+        while (k > 0 && reports[k - 1].t >= from) k--;
+        const a = reports[k - 1];
+        const b = reports[k];
+        if (a && b.t > from && b.t - a.t <= maxGapMs) {
+            const la = leadAt(a);
+            const lb = leadAt(b);
+            if (fin(la) && fin(lb)) return {d: now - (la + ((lb - la) * (from - a.t)) / (b.t - a.t)), ms: spanMs};
+        }
+        for (; k < i; k++) {
+            const l = leadAt(reports[k]);
+            if (fin(l)) return {d: now - l, ms: s.t - reports[k].t};
+        }
+        return null;
+    }
+
     /** A velocity rotated so Up is +y: {x, y} in m/s (section 3.7). Relative subtracts ours. */
     function vectorPoint(s, u, mode, upRad) {
         if (!s || !fin(s.sogMs) || !fin(s.cogRad)) return null;
@@ -1068,6 +1096,7 @@
         relPerfAvg,
         ownVmgAbs,
         leadAlong,
+        leadChange,
         lead,
         vectorPoint,
         vmcOver,

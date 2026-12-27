@@ -643,6 +643,29 @@ test('lead toward Up: + = they are ahead, in every frame', () => {
     near(D.lead(u, ahead, 'waypoint', WP) / NM, -1, 0.01, 'behind is negative');
 });
 
+test('lead change over a span: + = they gained, interpolated at its start', () => {
+    const M = 60e3;
+    const reps = [0, 10, 20, 30].map((m) => ({t: m * M, l: m * m}));
+    const leadAt = (r) => r.l;
+    assert.deepEqual(D.leadChange(reps, 3, leadAt, 20 * M, 15 * M), {d: 800, ms: 20 * M}, 'a report at the start');
+    // At 5 min, half way between 0 and 100.
+    assert.deepEqual(D.leadChange(reps, 3, leadAt, 25 * M, 15 * M), {d: 850, ms: 25 * M}, 'between two');
+    assert.deepEqual(D.leadChange(reps, 2, leadAt, 10 * M, 15 * M), {d: 300, ms: 10 * M}, 'up to an older report');
+    assert.deepEqual(D.leadChange(reps, 3, leadAt, 60 * M, 15 * M), {d: 900, ms: 30 * M}, 'a shorter track');
+    assert.deepEqual(D.leadChange(reps, 3, leadAt, 25 * M, 5 * M), {d: 800, ms: 20 * M}, 'not across a gap');
+    const none = (r) => (r.t === 0 ? null : r.l);
+    assert.deepEqual(D.leadChange(reps, 3, none, 25 * M, 15 * M), {d: 800, ms: 20 * M}, 'no lead before');
+    assert.equal(D.leadChange(reps, 0, leadAt, 20 * M, 15 * M), null, 'one report');
+    assert.equal(
+        D.leadChange(reps, 3, () => null, 20 * M, 15 * M),
+        null,
+        'no lead'
+    );
+    assert.equal(D.leadChange(reps, -1, leadAt, 20 * M, 15 * M), null, 'no report');
+    const lost = reps.map((r) => ({t: r.t, l: -r.l}));
+    assert.equal(D.leadChange(lost, 3, leadAt, 20 * M, 15 * M).d, -800, 'they lost');
+});
+
 test('lead along a fixed direction: + = ahead along it', () => {
     const u = at(0, 0, 0, 90);
     const there = at(0, north(1), 0.01);

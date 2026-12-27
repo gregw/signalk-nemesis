@@ -849,6 +849,24 @@ test('popup: a small table of speeds, less ours and TCF corrected, COG, range an
                             ? DERIVE.dtg(u, v.course || v.wp) - DERIVE.dtg(b.cur, v.course || v.wp)
                             : DERIVE.lead(b.cur, u, v.frame, v.wp)
                     ),
+                    // The change since the period began, from the reports either side of then.
+                    gain: (() => {
+                        const at = (r) => {
+                            const o = v.usAt(r.t);
+                            if (!o) return null;
+                            if (v.frame === 'cog') return DERIVE.leadAlong(r, o, DERIVE.frameDir('cog', u));
+                            const to = v.frame === 'north' ? v.course || v.wp : v.wp;
+                            return DERIVE.dtg(o, to) - DERIVE.dtg(r, to);
+                        };
+                        const from = b.cur.t - v.periodMs;
+                        const n = b.series.findIndex((r) => r.t >= from);
+                        const [p, q] = [b.series[n - 1], b.series[n]];
+                        const usable = p && q.t - p.t <= v.staleMs && at(p) != null && at(q) != null;
+                        const f = usable ? (from - p.t) / (q.t - p.t) : 1;
+                        const was = usable ? at(p) + (at(q) - at(p)) * f : at(q);
+                        const ms = usable ? v.periodMs : b.cur.t - q.t;
+                        return `${d2(at(b.cur) - was)}nm in ${UNITS.fmtAge(ms)}`;
+                    })(),
                     dtg: UNITS.fmt(UNITS.nm(DERIVE.dtg(b.cur, v.frame === 'waypoint' ? v.wp : v.course || v.wp)), 1),
                     dtgName: v.frame !== 'waypoint' && v.course ? 'DTF' : 'DTG',
                     wantI: ['VMC', kn(I), d(I - oi), d(I * k - oi)],
@@ -873,8 +891,9 @@ test('popup: a small table of speeds, less ours and TCF corrected, COG, range an
             await page.waitForFunction((up) => ND.view.frame === up, up);
             const p = await read(id);
             const inst = up === 'cog' ? [] : ['vmc']; // VMG is of the moment already
-            assert.deepEqual(Object.keys(p.rows), ['sog', ...inst, 'vmg', 'cog', 'range', 'lead', 'dtg'], up);
+            assert.deepEqual(Object.keys(p.rows), ['sog', ...inst, 'vmg', 'cog', 'range', 'lead', 'gain', 'dtg'], up);
             assert.deepEqual(p.rows.lead, ['Lead', `${p.lead}nm`], up);
+            assert.deepEqual(p.rows.gain, ['Δ Lead', p.gain], up);
             assert.deepEqual(p.rows.dtg, [p.dtgName, `${p.dtg}nm`], up);
             if (inst.length) assert.deepEqual(p.rows.vmc, p.wantI, up);
             assert.deepEqual(p.head, ['kn', 'Δ', 'Δ TCF']);

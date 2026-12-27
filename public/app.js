@@ -990,6 +990,15 @@ const ND = (() => {
         // none there, the difference in that distance to go (Greg, 2026-12-28).
         const to = view.frame === 'waypoint' || view.frame === 'course' || !view.course ? view.wp : view.course;
         const lead = !u ? null : north ? DERIVE.lead(s, u, 'waypoint', to) : DERIVE.lead(s, u, view.frame, view.wp);
+        // Its change over the period up to this report (Greg, 2026-12-28). With Up a direction,
+        // both leads are along that direction as at this report: our turning is not a gain.
+        const dir = DERIVE.frameDir(view.frame, u);
+        const leadAt = (r) => {
+            const o = view.usAt(r.t);
+            if (north) return DERIVE.lead(r, o, 'waypoint', to);
+            return toward ? DERIVE.lead(r, o, view.frame, view.wp) : DERIVE.leadAlong(r, o, dir);
+        };
+        const gain = lead == null ? null : DERIVE.leadChange(b.series, i, leadAt, view.periodMs, view.staleMs);
         const dtg = DERIVE.dtg(s, to);
         const us = view.all.find((x) => x.isUs);
         const ratio = us && us.tcf > 0 && b.tcf > 0 ? us.tcf / b.tcf : 1;
@@ -1027,6 +1036,9 @@ const ND = (() => {
                   )
                 : '') +
             (lead == null ? '' : wide('lead', 'Lead', `${DRAW.signed(UNITS.nm(lead), 1)}nm`)) +
+            (gain == null
+                ? ''
+                : wide('gain', '&Delta; Lead', `${DRAW.signed(UNITS.nm(gain.d), 1)}nm in ${UNITS.fmtAge(gain.ms)}`)) +
             (dtg == null ? '' : wide('dtg', to.isCourse ? 'DTF' : 'DTG', `${UNITS.fmt(UNITS.nm(dtg), 1)}nm`)) +
             '</table>' +
             `<div class="tipt">${new Date(s.t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hour12: false})} ` +

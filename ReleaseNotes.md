@@ -1,7 +1,7 @@
 ## Unreleased
  + Popup: a small table: SOG and VMC (VMG with Up a direction), each with the difference from
    us at the time of the boat's report, as sailed and TCF corrected; then COG, range and
-   bearing from us, lead toward Up (+ when it is ahead), DTF or DTG, and the report's time. Another boat has two VMC rows: at its
+   bearing from us, lead toward Up (+ when it is ahead), its change over the period (+ when it gained on us), DTF or DTG, and the report's time. Another boat has two VMC rows: at its
    report, and avg, averaged since its previous one. The next mark and the period's average are gone.
  + CYCA: a tracker slot not published yet is asked for again within minutes, and slots missed
    (published late, the network or the server down, up to 6 hours) are filled in for the
