@@ -1,8 +1,8 @@
 ## Unreleased
  + Popup: a small table: SOG and VMC (VMG with Up a direction), each with the difference from
    us at the time of the boat's report, as sailed and TCF corrected; then COG, range and
-   bearing from us, and the time of the report. Another boat's VMC says avg when it is
-   averaged since its previous report. DTG or DTF, next mark and the period's average are gone.
+   bearing from us, and the time of the report. Another boat has two VMC rows: at its
+   report, and avg, averaged since its previous one. DTG or DTF, next mark and the period's average are gone.
  + CYCA: a tracker slot not published yet is asked for again within minutes, and slots missed
    (published late, the network or the server down, up to 6 hours) are filled in for the
    whole fleet.

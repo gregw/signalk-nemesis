@@ -829,6 +829,8 @@ test('popup: a small table of speeds, less ours and TCF corrected, COG, range an
                 const V = DERIVE.vmgAbs(b.series, i, ctx);
                 const o = DERIVE.ourVmgFor(b.series, i, ctx);
                 const k = us.tcf / b.tcf;
+                const I = DERIVE.vmcInstant(b.cur, ctx.wp);
+                const oi = DERIVE.vmcInstant(u, ctx.wp);
                 const rows = {};
                 for (const tr of document.querySelectorAll('#tip tr[data-row]'))
                     rows[tr.dataset.row] = [...tr.children].map((c) => c.textContent);
@@ -841,6 +843,7 @@ test('popup: a small table of speeds, less ours and TCF corrected, COG, range an
                     instantKn: kn(DERIVE.vmcInstant(b.cur, v.wp)),
                     wantSog: ['SOG', kn(b.cur.sogMs), d(b.cur.sogMs - u.sogMs), d(b.cur.sogMs * k - u.sogMs)],
                     wantV: [kn(V), d(V - o), d(V * k - o)],
+                    wantI: ['VMC', kn(I), d(I - oi), d(I * k - oi)],
                     range: UNITS.fmt(UNITS.nm(GEO.distance(u, b.cur)), 1)
                 };
             }, id);
@@ -860,7 +863,9 @@ test('popup: a small table of speeds, less ours and TCF corrected, COG, range an
             await page.evaluate((up) => ND.setPrefs({up, vecTcf: up === 'cog'}), up);
             await page.waitForFunction((up) => ND.view.frame === up, up);
             const p = await read(id);
-            assert.deepEqual(Object.keys(p.rows), ['sog', 'vmg', 'cog', 'range'], up);
+            const inst = up === 'cog' ? [] : ['vmc']; // VMG is of the moment already
+            assert.deepEqual(Object.keys(p.rows), ['sog', ...inst, 'vmg', 'cog', 'range'], up);
+            if (inst.length) assert.deepEqual(p.rows.vmc, p.wantI, up);
             assert.deepEqual(p.head, ['kn', 'Δ', 'Δ TCF']);
             assert.deepEqual(p.rows.sog, p.wantSog, up);
             assert.deepEqual(p.rows.vmg, [label, ...p.wantV], up);

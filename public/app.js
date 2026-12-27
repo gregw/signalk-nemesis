@@ -975,7 +975,7 @@ const ND = (() => {
      * speed is toward Up as Up measures: VMC toward a point, VMG along a direction; with North
      * up, the VMC along the course when there is one, else toward the Waypoint. Theirs is
      * averaged since their previous report, as on Boats, so it can pass their SOG and says
-     * avg; ours is of this moment. No row when there is nothing to measure toward.
+     * avg, under a row for their VMC at the report itself; ours is of this moment. No row when there is nothing to measure toward.
      */
     function tipTable(view, b, i, u) {
         const s = b.series[i] || b.cur;
@@ -1002,6 +1002,8 @@ const ND = (() => {
             '<table class="tiptab">' +
             `<tr class="tiph"><th></th><td>kn</td>${u ? '<td>&Delta;</td><td>&Delta; TCF</td>' : ''}</tr>` +
             speed('sog', 'SOG', s.sogMs, u && u.sogMs) +
+            // Theirs of the moment of the report too, against ours then (Greg, 2026-12-28).
+            (averaged ? speed('vmc', 'VMC', DERIVE.vmcInstant(s, wp), u && DERIVE.vmcInstant(u, wp)) : '') +
             (v == null
                 ? ''
                 : speed(
