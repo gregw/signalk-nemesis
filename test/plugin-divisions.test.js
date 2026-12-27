@@ -58,8 +58,10 @@ test('divisions: listed in the snapshot and on each boat, kept over a restart', 
     assert.equal((await app.put(PUT_PATHS.setCycaRace, {raceId: recordedId('tollgate')})).status, 200);
     const s = await until(async () => {
         const x = await snap();
-        return x.divisions && x;
-    }, 'divisions');
+        // And the race's first poll, a separate fetch: the linked boat's CYCA name comes with it.
+        const linked = x.boats.find((b) => b.id === '503098600');
+        return x.divisions && linked && linked.cycaId && x.boats.some((b) => b.id === 'cyca:19079') && x;
+    }, 'divisions and the fleet');
     assert.deepEqual(s.divisions, {category: 'IRC', list: ['1', '2']});
     const results = handicapRoute('/races/198/categories/1148/results/at/live');
     const divOf = (name) => results.find((r) => r.nameRace === name).divisionName;
