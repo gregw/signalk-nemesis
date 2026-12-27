@@ -1085,7 +1085,7 @@ test('Chart: a relative performance halo per other boat, as sailed or TCF correc
         await page.uncheck('#relPerfAvgChk');
         await page.locator('#mapLine').tap();
         await page.locator('#mapcontent circle.perfnow').nth(5).waitFor({state: 'attached'});
-        // Each ring: DERIVE.relPerf at the boat's newest report, green when +, red when -.
+        // Each ring: DERIVE.relPerfNow, the boat's newest report against our latest, green when +, red when -.
         const halos = () =>
             page.evaluate(() => {
                 const v = ND.view;
@@ -1094,7 +1094,14 @@ test('Chart: a relative performance halo per other boat, as sailed or TCF correc
                     const b = v.all.find((x) => x.id === c.dataset.id);
                     const k = b.series.length - 1;
                     const tcf = ND.prefs.vecTcf;
-                    const want = DERIVE.relPerf(b.series, k, v.ctx, tcf ? us.tcf / b.tcf : 1);
+                    const want = DERIVE.relPerfNow(
+                        b.series,
+                        k,
+                        v.usSeries,
+                        v.usSeries.lastIndexOf(us.cur),
+                        v.ctx,
+                        tcf ? us.tcf / b.tcf : 1
+                    );
                     return {
                         id: b.id,
                         us: !!b.isUs,
@@ -1169,14 +1176,14 @@ test('Chart: a relative performance halo per other boat, as sailed or TCF correc
             await page.waitForTimeout(POLL);
             await check(up);
         }
-        // North up: plain corrected SOG against ours.
+        // North up: plain corrected SOG against our latest.
         await page.selectOption('#upSel', 'north');
         await page.waitForTimeout(POLL);
         const north = await page.evaluate((id) => {
             const v = ND.view;
             const b = v.all.find((x) => x.id === id);
             const s = b.series[b.series.length - 1];
-            const u = DERIVE.stateAt(v.ctx.us, s.t, v.ctx.usGapMs);
+            const u = v.all.find((x) => x.isUs).cur; // our latest, not ours at their report
             const c = document.querySelector(`#mapcontent circle.perfnow[data-id="${CSS.escape(id)}"]`);
             return {dv: Number(c.dataset.dv), want: (s.sogMs * v.all.find((x) => x.isUs).tcf) / 1.25 - u.sogMs};
         }, id);
@@ -1218,7 +1225,7 @@ test('Chart: relative performance averaged over the period as a borderless disc,
     try {
         await tab(page, 'geo');
         await page.locator('#mapcontent circle.perf').nth(5).waitFor({state: 'attached'});
-        // Each disc: DERIVE.relPerfAvg over the period, no border; each ring DERIVE.relPerf,
+        // Each disc: DERIVE.relPerfAvg over the period, no border; each ring DERIVE.relPerfNow,
         // no fill, sized as a disc of its value would be; a ring left out only when it would
         // sit on the disc's edge in the disc's colour.
         const read = () =>
@@ -1246,7 +1253,14 @@ test('Chart: relative performance averaged over the period as a borderless disc,
                     out.push({
                         id: b.id,
                         avg: DERIVE.relPerfAvg(b.series, k, v.ctx, ratio, v.periodMs),
-                        now: DERIVE.relPerf(b.series, k, v.ctx, ratio),
+                        now: DERIVE.relPerfNow(
+                            b.series,
+                            k,
+                            v.usSeries,
+                            v.usSeries.lastIndexOf(v.all.find((x) => x.isUs).cur),
+                            v.ctx,
+                            ratio
+                        ),
                         disc: attrs(c),
                         ring: attrs(ring)
                     });

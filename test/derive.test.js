@@ -546,6 +546,30 @@ test('relative performance: TCF corrected, SOG with North up, VMG toward Up othe
     assert.equal(D.relPerf(s, 0, ctxOf('north', us), NaN), null, 'no ratio');
 });
 
+test('relative performance now: their latest report against our latest state, however much newer', () => {
+    // North up: 8 kn 20 min ago against our 6 kn then and 9 kn now.
+    const s = [at(0, 0, 0, 60, 8)];
+    const us = [at(0, 0, 0.01, 0, 6), at(1200e3, north(2), 0.01, 90, 9)];
+    near(D.relPerf(s, 0, ctxOf('north', us), 1) / KN, 2, 1e-9, 'then');
+    near(D.relPerfNow(s, 0, us, 1, ctxOf('north', us), 1) / KN, -1, 1e-9, 'now');
+    near(D.relPerfNow(s, 0, us, 1, ctxOf('north', us), 0.5) / KN, -5, 1e-9, 'corrected');
+    // COG up: both along our COG now (90): 8 cos 30 less our 9.
+    near(D.relPerfNow(s, 0, us, 1, ctxOf('cog', us), 1) / KN, 8 * Math.cos(30 * DEG) - 9, 1e-9, 'cog');
+    // Waypoint: their 6 kn VMC since their previous report against ours in our last minutes.
+    const r = [at(0, 0, 0), at(1800e3, north(3), 0)];
+    const us2 = [at(1800e3, north(2), 0), at(3000e3, north(3), 0), at(3600e3, north(4.5), 0)];
+    near(D.relPerfNow(r, 1, us2, 2, ctxOf('waypoint', us2), 1) / KN, 6 - 9, 0.02, 'waypoint');
+    // Upwind: the wind we have now.
+    const w = [
+        {...us[0], twdRad: 0},
+        {...us[1], cogRad: 0, twdRad: 60 * DEG}
+    ];
+    near(D.relPerfNow(s, 0, w, 1, ctxOf('upwind', w), 1) / KN, 8 - 9 * Math.cos(60 * DEG), 1e-9, 'upwind');
+    assert.equal(D.relPerfNow(s, 0, us, -1, ctxOf('north', us), 1), null, 'no state of ours');
+    assert.equal(D.relPerfNow(s, 0, us, 1, ctxOf('upwind', us), 1), null, 'no wind');
+    assert.equal(D.relPerfNow(s, 0, us, 1, ctxOf('north', us), NaN), null, 'no ratio');
+});
+
 test('relative performance averaged over the period: time weighted, gaps left out (worked values)', () => {
     // North up, we sail 6 kn throughout; they sail 7, 7, 8, 9 kn at 0, 60, 120, 180 s.
     const us = [0, 60e3, 120e3, 180e3].map((t) => at(t, 0, 0.01, 0, 6));

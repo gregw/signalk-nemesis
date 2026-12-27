@@ -463,8 +463,8 @@
      * (decided 2026-12-21, View, Relative performance:)
      *  - Average: a disc with no border for DERIVE.relPerfAvg over the period (the tails'
      *    length).
-     *  - Instant: a ring with no fill for DERIVE.relPerf at the newest report, on the same
-     *    scale: outside the disc when doing better now than on average, inside when worse,
+     *  - Instant: a ring with no fill for DERIVE.relPerfNow, the newest report against our
+     *    latest state, even when that is much newer (decided 2026-12-28), on the same scale: outside the disc when doing better now than on average, inside when worse,
      *    and left out when the two are the same (same colour, radii within DRAW.PERF_SAME_PX).
      * The circles are drawn by DRAW.perfHalo, which also draws the wiki's examples.
      * The ring carries the dashes for a boat with no TCF; a disc alone has no edge to dash.
@@ -473,7 +473,9 @@
         const k = b.series.length - 1;
         if (b.isUs || k < 0 || b.series[k].t !== q.t) return '';
         const ratio = ND.prefs.vecTcf ? vecRatio(b, view) : 1;
-        const now = ND.prefs.relPerf ? DERIVE.relPerf(b.series, k, view.ctx, ratio) : null;
+        const us = view.all.find((x) => x.isUs);
+        const j = us && us.cur ? view.usSeries.lastIndexOf(us.cur) : -1;
+        const now = ND.prefs.relPerf ? DERIVE.relPerfNow(b.series, k, view.usSeries, j, view.ctx, ratio) : null;
         const avg = ND.prefs.relPerfAvg ? DERIVE.relPerfAvg(b.series, k, view.ctx, ratio, view.periodMs) : null;
         const dashed = ND.prefs.vecTcf && b.tcf === 1;
         return DRAW.perfHalo(q.px, q.py, len, avg, now, {id: b.id, dashed});

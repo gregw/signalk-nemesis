@@ -760,6 +760,26 @@
     }
 
     /**
+     * As relPerf, but against our state now (index j of our series us), however much newer
+     * than their report i: the Chart's Instant ring (decided 2026-12-28), how the boat as last
+     * heard is doing against us as we are. Along a direction (COG, wind) both use ours now.
+     */
+    function relPerfNow(reports, i, us, j, ctx, ratio) {
+        const s = reports[i];
+        const u = us[j];
+        if (!s || !u || !fin(ratio)) return null;
+        if (ctx.frame === 'north') return fin(s.sogMs) && fin(u.sogMs) ? s.sogMs * ratio - u.sogMs : null;
+        let v;
+        if (toward(ctx.frame)) v = vmgAbs(reports, i, ctx);
+        else {
+            const dir = frameDir(ctx.frame, u);
+            v = dir == null || !fin(s.sogMs) || !fin(s.cogRad) ? null : s.sogMs * Math.cos(s.cogRad - dir);
+        }
+        const o = v == null ? null : ownVmgAbs(us, j, ctx);
+        return o == null ? null : v * ratio - o;
+    }
+
+    /**
      * Relative performance averaged over spanMs up to report i (decided 2026-12-21, the
      * Chart's average halo): relPerf at each report, weighted by the time since the boat's
      * previous report (clipped to the span), as each report's value covers the interval
@@ -1032,6 +1052,7 @@
         ourVmgFor,
         vmgToward,
         relPerf,
+        relPerfNow,
         relPerfAvg,
         ownVmgAbs,
         leadAlong,
