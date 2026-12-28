@@ -192,8 +192,11 @@ test('sign convention: Boats lead chart agrees with TCF Actual (+ = they are ahe
             },
             [id, up]
         );
-        assert.match(tip, /^Lead TCF[+\u2212]?[\d.]+nm$/, up);
-        assert.ok(Math.abs(num(tip.replace(/^Lead TCF|nm$/g, '')) - num(chip)) <= 0.6, `${up}: ${tip}, Net ${chip}`);
+        assert.match(tip, /^Lead TCF[+\u2212]?[\d.]+nm Δ [+\u2212]?[\d.]+nm\/\d+m$/, up);
+        assert.ok(
+            Math.abs(num(tip.replace(/^Lead TCF|nm Δ.*$/g, '')) - num(chip)) <= 0.6,
+            `${up}: ${tip}, Net ${chip}`
+        );
     }
     await page.evaluate(() => ND.select(ND.view.all.find((b) => b.isUs).id, 5, 5));
     assert.equal(await page.locator('#tip tr[data-row="net"]').count(), 0);
@@ -1028,7 +1031,10 @@ test('popup: a small table of speeds, less ours and TCF corrected, COG, range an
                     ),
                     net: (() => {
                         const n = v.course ? ND.raceRow(v, b, b.cur).net : null;
-                        return n == null ? null : `${d2(n)}nm`;
+                        if (n == null) return null;
+                        const at = (r) => ND.raceRow(v, b, r).net;
+                        const g = DERIVE.leadChange(b.series, i, at, v.periodMs, v.staleMs);
+                        return `${d2(n)}nm` + (g ? ` Δ ${d2(g.d)}nm/${UNITS.fmtAge(g.ms)}` : '');
                     })(),
                     // The change since the period began, from the reports either side of then.
                     gain: (() => {

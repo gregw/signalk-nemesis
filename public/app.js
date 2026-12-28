@@ -1044,7 +1044,9 @@ const ND = (() => {
         };
         const gain = lead == null ? null : DERIVE.leadChange(b.series, i, leadAt, view.periodMs, view.staleMs);
         // The lead corrected for TCF: the Race tab's Net, whatever Up is (Greg, 2026-12-28).
-        const net = u && view.course ? raceRow(view, b, s).net : null;
+        const netAt = (r) => raceRow(view, b, r).net;
+        const net = u && view.course ? netAt(s) : null;
+        const netGain = net == null ? null : DERIVE.leadChange(b.series, i, netAt, view.periodMs, view.staleMs);
         const dtg = DERIVE.dtg(s, to);
         const us = view.all.find((x) => x.isUs);
         const ratio = us && us.tcf > 0 && b.tcf > 0 ? us.tcf / b.tcf : 1;
@@ -1062,6 +1064,10 @@ const ND = (() => {
             u && Number.isFinite(s.cogRad) && Number.isFinite(u.cogRad)
                 ? ` &Delta; ${DRAW.signed((GEO.normPi(s.cogRad - u.cogRad) * 180) / Math.PI, 0)}&deg;`
                 : '';
+        // A lead and its change over the period: +41.0nm Δ +2.3nm/60m.
+        const leadText = (m, g) =>
+            `${DRAW.signed(UNITS.nm(m), 1)}nm` +
+            (g == null ? '' : ` &Delta; ${DRAW.signed(UNITS.nm(g.d), 1)}nm/${UNITS.fmtAge(g.ms)}`);
         const wide = (key, label, text) =>
             `<tr data-row="${key}"><th>${label}</th><td class="tipw" colspan="3">${text}</td></tr>`;
         return (
@@ -1086,17 +1092,8 @@ const ND = (() => {
                       `${UNITS.fmt(UNITS.nm(GEO.distance(u, s)), 1)}nm @ ${pad3(UNITS.deg(GEO.bearing(u, s)))}&deg;`
                   )
                 : '') +
-            (lead == null
-                ? ''
-                : wide(
-                      'lead',
-                      'Lead',
-                      `${DRAW.signed(UNITS.nm(lead), 1)}nm` +
-                          (gain == null
-                              ? ''
-                              : ` &Delta; ${DRAW.signed(UNITS.nm(gain.d), 1)}nm/${UNITS.fmtAge(gain.ms)}`)
-                  )) +
-            (net == null ? '' : wide('net', 'Lead TCF', `${DRAW.signed(UNITS.nm(net), 1)}nm`)) +
+            (lead == null ? '' : wide('lead', 'Lead', leadText(lead, gain))) +
+            (net == null ? '' : wide('net', 'Lead TCF', leadText(net, netGain))) +
             (dtg == null ? '' : wide('dtg', to.isCourse ? 'DTF' : 'DTG', `${UNITS.fmt(UNITS.nm(dtg), 1)}nm`)) +
             '</table>' +
             `<div class="tipt">${new Date(s.t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hour12: false})} ` +
