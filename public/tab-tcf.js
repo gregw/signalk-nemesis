@@ -283,9 +283,16 @@
         list.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' && e.target.classList.contains('tcfin')) e.target.blur();
         });
+        let downY = null;
+        list.addEventListener('pointerdown', (e) => (downY = e.clientY));
         list.addEventListener('click', (e) => {
             const n = e.target.closest('[data-mark]');
-            if (n) return openMarks(n.dataset.mark, e.clientX, e.clientY);
+            // Chrome snaps a touch on the name to the next mark button under it, moving the click's
+            // point too; pointerdown has the point touched: above the button it is the name
+            // (Greg, 2026-12-28). detail 0: a key, not a touch.
+            const onName = n && e.detail > 0 && downY != null && downY < n.getBoundingClientRect().top;
+            if (n && !onName) return openMarks(n.dataset.mark, e.clientX, e.clientY);
+            if (onName) closeMarks();
             const s = e.target.closest('[data-sel]');
             if (s) return ND.select(s.dataset.sel, e.clientX, e.clientY);
             if (e.target.closest('.chart.net')) stepChart();

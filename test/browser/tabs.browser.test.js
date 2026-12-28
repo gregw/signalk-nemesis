@@ -1057,6 +1057,44 @@ test('popup: a small table of speeds, less ours and TCF corrected, COG, range an
     }
 });
 
+test('Race on a phone: a tap anywhere on the name selects the boat, on the next mark opens its picker', async () => {
+    const saved = (await snapshot()).course.map(({name, waypointId, lat, lon}) =>
+        waypointId ? {name, waypointId} : {name, lat, lon}
+    );
+    const A = (await srv.app.call('GET', '/signalk/v1/api/nemesis/tracks', {query: {periodS: '3600'}})).body.own[0];
+    const marks = ['One', 'Two'].map((name, i) => ({name, lat: A.lat + 2 + i, lon: A.lon}));
+    assert.equal((await srv.app.put(PUT_PATHS.setCourse, {marks})).status, 200);
+    const {ctx, page, errors} = await open(PHONE);
+    try {
+        await tab(page, 'tcf');
+        await page.waitForFunction(() => ND.view.course && document.querySelector('#tcflist [data-mark]'));
+        // The name's and the button's place now: rows can move at a poll.
+        const place = () =>
+            page.evaluate(() => {
+                const n = document.querySelectorAll('#tcflist button[data-mark]')[1];
+                const name = n.closest('[data-sel]').querySelector('.bn').getBoundingClientRect();
+                const b = n.getBoundingClientRect();
+                return {id: n.dataset.mark, x: name.left + 12, top: name.top, h: b.top - name.top, mark: b.top + 14};
+            });
+        const pick = page.locator('#markpop');
+        for (const f of [0.1, 0.5, 0.7, 0.95]) {
+            const p = await place();
+            await page.touchscreen.tap(p.x, p.top + p.h * f);
+            await page.waitForFunction((id) => ND.view.sel === id, p.id);
+            assert.equal(await pick.isVisible(), false, `no picker at ${f} of the name`);
+            await page.evaluate(() => ND.clearSel());
+        }
+        const p = await place();
+        await page.touchscreen.tap(p.x, p.mark);
+        await pick.waitFor({state: 'visible'});
+        assert.equal(await page.evaluate(() => ND.view.sel), null, 'the button does not select');
+        assert.deepEqual(errors, []);
+    } finally {
+        await srv.app.put(PUT_PATHS.setCourse, {marks: saved});
+        await ctx.close();
+    }
+});
+
 test('Race: tap a next mark to set it by hand, marked as set, back to Auto; shared by the server', async () => {
     const saved = (await snapshot()).course.map(({name, waypointId, lat, lon}) =>
         waypointId ? {name, waypointId} : {name, lat, lon}
