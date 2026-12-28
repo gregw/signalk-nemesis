@@ -652,6 +652,16 @@
     }
 
     /**
+     * Bearing to waypoint (rad true): from this position to the waypoint, or to its next mark
+     * of the course, the one its VMC is toward; null when not known or finished.
+     */
+    function btw(p, wp) {
+        const T = target(wp);
+        if (!p || !T || (T.finished && T.finished(p))) return null;
+        return T.brg(p, T.mark(p));
+    }
+
+    /**
      * VMC (m/s, + closing) between two positions of one boat, toward cur's mark (or mark h)
      * for both, or null if the gap is not in (0, maxGapMs].
      */
@@ -1084,6 +1094,7 @@
         frameDir,
         upDir,
         dtg,
+        btw,
         vmc,
         vmcInstant,
         makeCourse,

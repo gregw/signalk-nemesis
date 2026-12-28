@@ -81,6 +81,10 @@ test('course: each report picks its closest mark with positive VMC; DTF along th
     const reach = at(0, 0.5, 0.1, 90, 6); // rounded A, heading east: A is behind
     assert.equal(c.mark(reach), 1);
     near(D.dtg(reach, c), geo.distance(reach, B) + BC, 1e-6, 'DTF from after A');
+    near(D.btw(beat, c), geo.bearing(beat, A), 1e-9, 'BTW to its next mark, A');
+    near(D.btw(reach, c), geo.bearing(reach, B), 1e-9, 'BTW to its next mark, B');
+    near(D.btw({lat: 0, lon: 0}, {lat: 0, lon: 1}), Math.PI / 2, 1e-9, 'BTW to a waypoint due east');
+    assert.equal(D.btw(beat, null), null, 'nothing to measure toward');
     assert.equal(c.mark({t: 0, lat: 0.45, lon: 0, cogRad: null, sogMs: null}), 0, 'no COG: the closest mark');
     assert.equal(D.makeCourse([]), null);
 
@@ -491,6 +495,7 @@ test('course: the finish is never left once reached from the leg before it', () 
     assert.ok(sa > 0 && sb < 0, 'either side of the line');
     near(c.finishT(rs[5]), rs[2].t + (5 * 60e3 * sa) / (sa - sb), 1, 'finish time');
     assert.equal(D.dtg(rs[5], c), 0, 'nothing left to sail');
+    assert.equal(D.btw(rs[5], c), null, 'no bearing to a mark once finished');
 
     // A tracker stops at the line: within half a mile, sailing for it, is finished.
     const c2 = D.makeCourse([S, A, F]);

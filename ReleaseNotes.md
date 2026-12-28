@@ -23,6 +23,7 @@
  + Popup: the boat's design after its name, for boats in the picked CYCA race, from the race
    site's Yachts page.
  + Popup: text 20% larger.
+ + Popup: BTW under COG, the boat's own bearing to its next mark (or the Waypoint).
  + Popup: the boat's TCF.
  + Popup: a TCF box at the top, at first as the TCF box in the Chart's View (on Vectors, its
    own). Ticked, the differences in speed are TCF corrected, and Lead is Lead TCF: the lead

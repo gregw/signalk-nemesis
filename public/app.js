@@ -1085,7 +1085,7 @@ const ND = (() => {
 
     /*
      * The popup's numbers, kept to a small table (Greg, 2026-12-28): the speeds of report i of
-     * boat b, and less ours at its time (u); then COG, range and bearing from us, lead, distance
+     * boat b, and less ours at its time (u); then COG, its bearing to its mark (BTW), range and bearing from us, lead, distance
      * to go, and the report's time. With tcf (the box in its heading) the differences are of
      * their speed times our TCF / theirs, and the lead is the corrected one (Net on Race); what
      * is measured, their speeds included, stays as it is (Greg, 2026-12-28). The second
@@ -1122,6 +1122,7 @@ const ND = (() => {
         const net = tcf && u && view.course ? netAt(s) : null;
         const netGain = net == null ? null : DERIVE.leadChange(b.series, i, netAt, view.periodMs, view.staleMs);
         const dtg = DERIVE.dtg(s, to);
+        const btw = DERIVE.btw(s, to); // to its next mark of the course, or the Waypoint
         const us = view.all.find((x) => x.isUs);
         const ratio = tcf && us && us.tcf > 0 && b.tcf > 0 ? us.tcf / b.tcf : 1;
         const kn = (x) => UNITS.fmt(UNITS.kn(x), 1);
@@ -1161,6 +1162,7 @@ const ND = (() => {
                       u && DERIVE.ourVmgFor(b.series, i, ctx)
                   )) +
             wide('cog', 'COG', `${pad3(UNITS.deg(s.cogRad))}&deg;${turn}`) +
+            (btw == null ? '' : wide('btw', 'BTW', `${pad3(UNITS.deg(btw))}&deg;`)) +
             (u
                 ? wide(
                       'range',

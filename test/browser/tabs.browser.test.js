@@ -1164,6 +1164,13 @@ test('popup: a small table of speeds, less ours, COG, range, lead and time; its 
                             UNITS.nm(DERIVE.dtg(b.cur, v.frame === 'waypoint' ? v.wp : v.course || v.wp)),
                             1
                         ),
+                        // From the boat itself to the mark it is sailing to.
+                        btw: (() => {
+                            const to = v.frame === 'waypoint' ? v.wp : v.course || v.wp;
+                            const m = to.isCourse ? to.marks[to.mark(b.cur)] : to;
+                            const deg = Math.round((GEO.bearing(b.cur, m) * 180) / Math.PI) % 360;
+                            return `${String(deg).padStart(3, '0')}°`;
+                        })(),
                         dtgName: v.frame !== 'waypoint' && v.course ? 'DTF' : 'DTG',
                         // Theirs less ours, the short way round.
                         turn: (() => {
@@ -1181,8 +1188,9 @@ test('popup: a small table of speeds, less ours, COG, range, lead and time; its 
         assert.ok(us.instant <= us.sog, 'never above SOG');
         assert.deepEqual(us.rows.vmg, ['VMC', us.instantKn]);
         assert.deepEqual(us.head, ['kn'], 'no differences on us');
-        assert.deepEqual(Object.keys(us.rows), ['sog', 'vmg', 'cog', 'dtg', 'tcf']);
+        assert.deepEqual(Object.keys(us.rows), ['sog', 'vmg', 'cog', 'btw', 'dtg', 'tcf']);
         assert.match(us.rows.tcf[1], /^\d\.\d{3}$/);
+        assert.deepEqual(us.rows.btw, ['BTW', us.btw]);
         assert.deepEqual(us.rows.dtg, [us.dtgName, `${us.dtg}nm`]);
         // A TCF, so corrected and as sailed differ. The box opens as View's TCF.
         assert.equal((await srv.app.put(PUT_PATHS.setTcf, {id, tcf: 1.25})).status, 200);
@@ -1209,7 +1217,12 @@ test('popup: a small table of speeds, less ours, COG, range, lead and time; its 
                 seen[p.tcf] = p.rows;
                 const inst = up === 'cog' ? [] : ['vmc']; // VMG is of the moment already
                 const lead = p.tcf && p.net !== null ? 'net' : 'lead';
-                assert.deepEqual(Object.keys(p.rows), ['sog', ...inst, 'vmg', 'cog', 'range', lead, 'dtg', 'tcf'], at);
+                assert.deepEqual(
+                    Object.keys(p.rows),
+                    ['sog', ...inst, 'vmg', 'cog', 'btw', 'range', lead, 'dtg', 'tcf'],
+                    at
+                );
+                assert.deepEqual(p.rows.btw, ['BTW', p.btw], at);
                 assert.deepEqual(p.rows.tcf, ['TCF', '1.250'], at);
                 if (lead === 'net') assert.deepEqual(p.rows.net, ['Lead TCF', p.net], at);
                 else assert.deepEqual(p.rows.lead, ['Lead', `${p.lead}nm Δ ${p.gain}`], at);
