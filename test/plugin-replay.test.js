@@ -5,7 +5,8 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {NM} = require('./sim/ais-sim');
+const {setTimeout: sleep} = require('node:timers/promises');
+const {NM, toDelta} = require('./sim/ais-sim');
 const {replayTo} = require('./sim/replay');
 const {PUT_PATHS} = require('../index');
 
@@ -272,4 +273,40 @@ test('trails: none without a start time', async () => {
     const t = (await app.call('GET', API + '/trails')).body;
     assert.deepEqual([t.fromT, t.own, t.boat], [null, [], null]);
     plugin.stop();
+});
+
+test('tracks: after the rev of an earlier answer, only what is new; another run or a bad rev, everything', async (t) => {
+    const {app, plugin} = await replayTo(3);
+    t.after(() => plugin.stop());
+    const get = async (q) => (await app.call('GET', '/signalk/v1/api/nemesis/tracks', {query: q})).body;
+    await app.call('GET', '/signalk/v1/api/nemesis/snapshot'); // walks the tracks: distances sailed
+    const full = await get({periodS: '3600'});
+    const count = (r) => Object.values(r.boats).reduce((n, a) => n + a.length, 0);
+    assert.ok(count(full) > 100 && !full.inc);
+    const inc = await get({periodS: '3600', after: full.rev});
+    assert.equal(inc.inc, true);
+    assert.ok(count(inc) < count(full) / 10, `${count(inc)} of ${count(full)}`);
+    for (const after of ['x', full.rev.replace(/^[^:]*/, 'other'), full.rev.replace(/:\d+$/, ':-1')]) {
+        const r = await get({periodS: '3600', after});
+        assert.equal(r.inc, undefined, after);
+        assert.equal(count(r), count(full), after);
+    }
+});
+
+test('tracks: a late report got between a snapshot and the tracks is sent again with its distance sailed', async (t) => {
+    const {app, plugin, sim, now} = await replayTo(3);
+    t.after(() => plugin.stop());
+    const get = async (p, q = {}) => (await app.call('GET', '/signalk/v1/api/nemesis' + p, {query: q})).body;
+    const id = sim.reports.filter((r) => r.t <= now).at(-1).boatId;
+    const late = {t: now - 20 * 60e3 + 7, lat: -33.5, lon: 151.4, cogRad: 1, sogMs: 3};
+    const of = (r) => (r.boats[id] || []).find((x) => x.t === late.t);
+    await get('/snapshot');
+    app.deliver(toDelta('vessels.urn:mrn:imo:mmsi:' + id, late));
+    await sleep(300);
+    const first = await get('/tracks', {periodS: '3600'});
+    assert.ok(of(first) && of(first).sd === undefined, 'not walked yet');
+    await get('/snapshot');
+    const next = await get('/tracks', {periodS: '3600', after: first.rev});
+    assert.equal(next.inc, true);
+    assert.ok(Number.isFinite(of(next).sd));
 });

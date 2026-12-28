@@ -8,8 +8,9 @@
  * TCF VMG period, our state now) and track history (reports per boat plus our own
  * track). One poll in flight at a time, each request with a timeout; failures back off
  * exponentially and the last good data stays on screen marked stale. Tracks are fetched
- * incrementally (sinceT, with an overlap for late reports) and fully resynced every
- * minute or when the window changes. A server restart is just another failure.
+ * incrementally (after, the rev of the last answer: what the plugin got since, however old)
+ * and in full every 10 minutes or when the window changes. Nothing is polled while the page
+ * is hidden. A server restart is just another failure.
  *
  * Time: live by default; the Time popup can look back through the server's history
  * (toT). All derivations come from public/derive.js, in SI; units convert only here.
@@ -25,11 +26,12 @@ const ND = (() => {
     const PUT_BASE = '/signalk/v1/api/vessels/self/navigation/racing/nemesis/';
     const LOGIN_URL = '/admin/#/login';
     // ?poll=<ms> overrides the interval (used by browser tests; floor of 200 ms).
-    const POLL_MS = Math.max(200, Number(new URLSearchParams(location.search).get('poll')) || 5000);
+    const POLL_MS = Math.max(200, Number(new URLSearchParams(location.search).get('poll')) || 15000);
+    // While polls fail, or radar or satellite images are being fetched for this page.
+    const SOON_MS = Math.min(POLL_MS, 5000);
     const TIMEOUT_MS = 8000;
     const MAX_BACKOFF_MS = 30000;
-    const RESYNC_MS = 60e3; // full tracks refetch, catching anything incremental polls missed
-    const OVERLAP_MS = 120e3; // incremental fetch re-asks this far back, for late reports
+    const RESYNC_MS = 10 * 60e3; // full tracks refetch: old history as the plugin has thinned it
     const US_GAP_MS = 60e3; // our state counts as "at" a time if sampled within this
     const TRACKER_GAP_MS = 11 * 60e3; // or dead-reckoned this far from one of our tracker fixes
     const STEP_MS = 10 * 60e3; // the Time popup's back and forward buttons
@@ -121,7 +123,7 @@ const ND = (() => {
         fetchedAt: 0, // wall time it arrived
         boats: new Map(), // id -> reports [{t, lat, lon, cogRad, sogMs}] sorted by t
         us: [], // our own samples, sorted by t
-        maxT: null, // newest report time held (for incremental fetches)
+        rev: null, // the plugin's mark of what the held tracks have (for incremental fetches)
         tracksKey: '', // which window the held tracks describe
         tracksAt: 0, // wall time of the last full tracks fetch
         filled: null, // the plugin's backfill count at the last snapshot
@@ -330,7 +332,12 @@ const ND = (() => {
 
     function schedule() {
         clearTimeout(pollTimer);
-        const delay = failures ? Math.min(MAX_BACKOFF_MS, POLL_MS * 2 ** (failures - 1)) : POLL_MS;
+        if (document.hidden) return; // nobody looking: polled again when shown
+        const delay = failures
+            ? Math.min(MAX_BACKOFF_MS, SOON_MS * 2 ** (failures - 1))
+            : radarWanted() || satWanted()
+              ? SOON_MS
+              : POLL_MS;
         pollTimer = setTimeout(poll, delay);
     }
 
@@ -343,13 +350,13 @@ const ND = (() => {
         const key = wantedKey();
         const spanS = Math.ceil(spanMs() / 1000);
         let q;
-        let full = true;
         if (M.viewT != null) {
             if (key === M.tracksKey) return; // a past window doesn't change
             q = `periodS=${spanS}&toT=${Math.round(M.viewT)}`;
         } else {
-            full = key !== M.tracksKey || M.maxT == null || Date.now() - M.tracksAt > RESYNC_MS;
-            q = full ? `periodS=${spanS}` : `periodS=${spanS}&sinceT=${M.maxT - OVERLAP_MS}`;
+            if (source.static && key === M.tracksKey) return; // nor does a review page's data
+            const have = key === M.tracksKey && M.rev && Date.now() - M.tracksAt <= RESYNC_MS;
+            q = `periodS=${spanS}` + (have ? `&after=${encodeURIComponent(M.rev)}` : '');
         }
         const r = await source.get(`/tracks?${q}`);
         // The window may have changed while this was in flight (slider moved): ask again.
@@ -357,16 +364,17 @@ const ND = (() => {
             again = true;
             return;
         }
-        if (full) {
+        M.rev = r.rev || null;
+        // Everything, asked for or not (the plugin restarted); else only what is new to us.
+        if (!r.inc) {
             M.boats = new Map();
             M.us = [];
-            M.maxT = null;
             M.tracksKey = key;
             M.tracksAt = Date.now();
         }
+        const whole = new Set(r.whole || []);
         for (const [id, reps] of Object.entries(r.boats || {})) {
-            M.boats.set(id, mergeSeries(M.boats.get(id) || [], reps));
-            for (const x of reps) if (M.maxT == null || x.t > M.maxT) M.maxT = x.t;
+            M.boats.set(id, whole.has(id) ? reps : mergeSeries(M.boats.get(id) || [], reps));
         }
         M.us = mergeSeries(M.us, (r.own || []).concat(r.ownAtReports || []));
         // Keep memory bounded to the window.

@@ -22,7 +22,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const {TrackStore} = require('./lib/track-store');
+const {TrackStore, lastArrival} = require('./lib/track-store');
 const {OwnState} = require('./lib/own-state');
 const {OwnTrail} = require('./lib/own-trail');
 const {thinReports} = require('./lib/thin');
@@ -383,6 +383,8 @@ module.exports = function (app, deps = {}) {
 
         state = {
             cfg,
+            walkedTo: 0,
+            runId: `${process.pid}-${Date.now().toString(36)}`, // /tracks revs are of this run
             store,
             own,
             finishes: new Finishes(app.getDataDirPath(), (e) => app.error(`Saving finishes failed: ${e.message}`)),
@@ -823,6 +825,7 @@ module.exports = function (app, deps = {}) {
             const satView = req.query.sat ? parseWant(req.query.sat) : null;
             if (satView) s.satellite.want(satView);
             const snap = snapshotOf(s, s.clock(), viewOf(s));
+            s.walkedTo = lastArrival(); // everything got so far has its mark and distance sailed
             // Here, not in snapshotOf: radar and satellite images never go into an exported
             // review page. at=<epoch ms>: the time the Chart shows, moved back: the images
             // held near it (never fetched for it).
@@ -940,7 +943,9 @@ module.exports = function (app, deps = {}) {
             if (!Number.isFinite(periodS) || periodS < 0) return res.status(400).json({error: 'bad periodS'});
             const ids = typeof req.query.ids === 'string' && req.query.ids ? new Set(req.query.ids.split(',')) : null;
             // toT: end of the window (epoch ms, default now), for looking back in history.
-            // sinceT: only reports newer than this (incremental polling).
+            // sinceT: only reports newer than this. after: the rev of an earlier answer for a live
+            // window: only what is new since (inc: true). A rev from before a restart, or none:
+            // everything.
             const optT = (k) => (req.query[k] == null || req.query[k] === '' ? null : Number(req.query[k]));
             const toT = optT('toT');
             const sinceT = optT('sinceT');
@@ -949,8 +954,13 @@ module.exports = function (app, deps = {}) {
             const now = s.clock();
             const periodMs = Math.min(periodS * 1000, MAX_PERIOD_MS);
             if (toT == null && sinceT == null) wantPeriod(s, periodMs, now);
-            res.json(
-                buildTracks({
+            const after = toT == null && sinceT == null ? parseRev(s, req.query.after) : null;
+            // Up to the last snapshot's walk: a report got since is sent now without its mark and
+            // distance sailed, and again next time with them.
+            const rev = `${s.runId}:${s.walkedTo}:${now}`;
+            res.json({
+                rev,
+                ...buildTracks({
                     store: viewOf(s),
                     own: s.own,
                     now,
@@ -959,9 +969,12 @@ module.exports = function (app, deps = {}) {
                     sinceT,
                     ids,
                     markOf: (r) => s.finishes.markOf(r),
-                    sailedOf: (r) => s.finishes.sailedOf(r)
+                    sailedOf: (r) => s.finishes.sailedOf(r),
+                    // Our own track walked again: everything, as our state goes with each report.
+                    after: after && s.finishes.rewalkedAt(OWN_ID) > after.arrival ? null : after,
+                    rewalkedAt: (id) => s.finishes.rewalkedAt(id)
                 })
-            );
+            });
         });
 
         // Full tracks for the Geo tab, from the race start to toT (default now): ours, thinned
@@ -1044,6 +1057,13 @@ module.exports = function (app, deps = {}) {
             const s = running(res);
             if (s) res.json(s.userState.toJSON());
         });
+    }
+
+    /** What a webapp already has, from the rev of an earlier /tracks answer of this run, or null. */
+    function parseRev(s, rev) {
+        const [run, arrival, toT] = typeof rev === 'string' ? rev.split(':') : [];
+        if (run !== s.runId || !/^\d+$/.test(arrival) || !/^\d+$/.test(toT)) return null;
+        return {arrival: Number(arrival), toT: Number(toT)};
     }
 
     /** Note the period a webapp shows; a longer one than before backfills at once. */

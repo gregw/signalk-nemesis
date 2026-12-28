@@ -249,3 +249,56 @@ async function waitFor(cond, what, timeoutMs = 3000) {
     }
     assert.fail('timed out waiting for ' + what);
 }
+
+test('polls every 15 s, sooner after a failure, only for what is new, and not while hidden', async () => {
+    const ctx = await browser.newContext(PHONE);
+    const page = await ctx.newPage();
+    // The clock is ours, so the test need not wait.
+    await page.clock.install();
+    const asked = [];
+    page.on('request', (r) => /\/nemesis\/(snapshot|tracks)/.test(r.url()) && asked.push(r.url().split('/nemesis')[1]));
+    const settled = async (n) => {
+        for (let i = 0; i < 100 && asked.length < n; i++) await new Promise((r) => setTimeout(r, 20));
+        await new Promise((r) => setTimeout(r, 200)); // the answer handled, the next poll set
+    };
+    await page.goto(srv.url);
+    await page.locator('#conn', {hasText: 'live'}).waitFor();
+    await settled(2);
+    assert.equal(asked.length, 2);
+    assert.doesNotMatch(asked[1], /after=/);
+    await page.clock.runFor(14000);
+    await settled(2);
+    assert.equal(asked.length, 2, 'nothing within 14 s');
+    await page.clock.runFor(1500);
+    await settled(4);
+    assert.equal(asked.length, 4, 'a poll at 15 s');
+    assert.match(asked[3], /^\/tracks\?periodS=\d+&after=/);
+
+    // A failed poll is tried again after 5 s.
+    await page.route('**/nemesis/snapshot*', (r) => r.abort());
+    await page.clock.runFor(15500);
+    await settled(5);
+    await page.unroute('**/nemesis/snapshot*');
+    await page.clock.runFor(5500);
+    await settled(7);
+    assert.equal(asked.length, 7, 'again 5 s after a failure');
+
+    // Hidden: the poll due is the last; shown again: one at once.
+    const setHidden = (h) =>
+        page.evaluate((v) => {
+            Object.defineProperty(document, 'hidden', {value: v, configurable: true});
+            document.dispatchEvent(new Event('visibilitychange'));
+        }, h);
+    await setHidden(true);
+    await page.clock.runFor(60000);
+    await settled(9);
+    const n = asked.length;
+    assert.ok(n <= 9, `${n - 7} requests once hidden`);
+    await page.clock.runFor(120000);
+    await settled(n);
+    assert.equal(asked.length, n, 'none while hidden');
+    await setHidden(false);
+    await settled(n + 2);
+    assert.equal(asked.length, n + 2, 'at once when shown');
+    await ctx.close();
+});

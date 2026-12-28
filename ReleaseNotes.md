@@ -1,4 +1,13 @@
 ## Unreleased
+ + Less work for a slow computer: once the full resolution window was full of our own samples,
+   every poll walked our whole track again. That also left other boats without their distance
+   sailed, and finishes not found; both are fixed.
+ + The webapp polls every 15 s (was 5 s), not at all while hidden, and is sent only what is new
+   (it was sent every track again each minute). While polls fail, or radar or satellite is
+   shown, it still polls every 5 s.
+ + CYCA to AIS matching is worked out once a minute, not on every poll of every webapp.
+ + The track journal is written every 5 s (was 1 s): a power cut loses at most that much.
+ + Waypoints are read every 5 minutes (was 30 s), and at once on the Course tab.
  + Boats are coloured by their division of the picked race; with none known, one colour for
    sailing boats and another for other vessels. A key on Chart and Vectors.
  + Race: on a phone, a tap on the lower half of a boat's name selects the boat; it opened the
