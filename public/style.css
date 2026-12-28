@@ -222,6 +222,15 @@ select:disabled {
     cursor: pointer;
     flex: 0 0 auto;
 }
+/* Held down they repeat: no scroll, text selection or callout from a long press. */
+.stepbtn,
+#backBtn,
+#fwdBtn {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
 .stepbtn:disabled {
     opacity: 0.4;
     cursor: default;

@@ -2437,6 +2437,75 @@ test('‹ and › either side of the time button step 10 minutes, on a phone and
     }
 });
 
+test('‹ and › held down keep stepping until let go, by touch and by mouse', async () => {
+    for (const dev of [PHONE, TABLET]) {
+        const {ctx, page, errors} = await open(dev);
+        await tab(page, 'geo');
+        const cdp = await ctx.newCDPSession(page);
+        const at = async (sel) => {
+            const r = await page.locator(sel).boundingBox();
+            return {x: r.x + r.width / 2, y: r.y + r.height / 2};
+        };
+        const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', {type, touchPoints});
+        // A finger wobbles while it holds: that must not end it.
+        const press = async (sel) => {
+            const p = await at(sel);
+            if (dev === PHONE) {
+                await touch('touchStart', [p]);
+                for (const d of [3, 9, 16]) await touch('touchMove', [{x: p.x, y: p.y + d}]);
+            } else {
+                await page.mouse.move(p.x, p.y);
+                await page.mouse.down();
+            }
+        };
+        const release = () => (dev === PHONE ? touch('touchEnd', []) : page.mouse.up());
+        const viewT = () => page.evaluate(() => ND.model.viewT);
+        const steps = (a, b) => Math.round((b - a) / 600e3);
+        // Still where it was let go: no more steps, and none for the click.
+        const still = async (msg) => {
+            const t = await viewT();
+            await page.waitForTimeout(700);
+            assert.equal(await viewT(), t, msg);
+            return t;
+        };
+        const live = await page.evaluate(() => ND.liveNow());
+        await press('#timeBack');
+        await page.waitForFunction((t) => ND.model.viewT != null && ND.model.viewT < t, live - 95 * 60e3);
+        await release();
+        const t1 = await still('stops when let go');
+        assert.ok(steps(t1, live) >= 9 && steps(t1, live) <= 14, `steps back: ${steps(t1, live)}`);
+        // A tap is still one step, straight after a hold too.
+        await page.locator('#timeBack').click();
+        assert.equal(steps(await viewT(), t1), 1, 'one step for a tap');
+        // Let go off the button: it stops all the same.
+        await press('#timeFwd');
+        await page.waitForFunction((t) => ND.model.viewT >= t, t1 + 20 * 60e3);
+        if (dev === TABLET) await page.mouse.move(400, 500);
+        await release();
+        await still('stops when let go off the button');
+        // Forward to live, where it ends by itself; the next tap back is one step.
+        await press('#timeFwd');
+        await page.waitForFunction(() => ND.model.viewT == null);
+        await release();
+        assert.equal(await still('stays live'), null);
+        await page.locator('#timeBack').click();
+        assert.equal(steps(await viewT(), await page.evaluate(() => ND.liveNow())), 1, 'one step back from live');
+        // The popup's own buttons, back to the earliest time, and a key is one step.
+        await page.click('#timeBtn');
+        await press('#backBtn');
+        await page.waitForFunction(
+            () => ND.model.viewT === ND.model.snap.start.t || ND.model.viewT === ND.model.snap.oldestT
+        );
+        const first = await still('no earlier');
+        await release();
+        await page.focus('#fwdBtn');
+        await page.keyboard.press('Enter');
+        assert.equal(steps(first, await viewT()), 1, 'a key is one step');
+        assert.deepEqual(errors, []);
+        await ctx.close();
+    }
+});
+
 /** Open the Chart's View popup (its tick boxes) unless it is open. */
 async function openView(page) {
     if (await page.locator('#viewpop').isHidden()) await page.locator('#viewBtn').click();

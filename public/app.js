@@ -40,6 +40,8 @@ const ND = (() => {
     const EDGE_MS = 3600e3;
     const LATE_MS = 30 * 60e3; // a tracker fix can come this late: the last part is refetched
     const STEP_MS = 10 * 60e3; // the Time popup's back and forward buttons
+    const HOLD_AFTER_MS = 400; // held this long they repeat,
+    const HOLD_EVERY_MS = 150; // this often: about an hour of the race a second
     // Show = Sailing: AIS ship types kept (36 Sailing; signalk-schema design.json; 37 Pleasure
     // is hidden: decided 2026-10-16)
     // and the speed below which a boat counts as moored.
@@ -1286,6 +1288,40 @@ const ND = (() => {
         }, 150);
     }
 
+    /**
+     * A button that does step once on a tap (or a key), and held down does it again and again
+     * until it is let go, or step returns false (nothing further that way).
+     */
+    function holdRepeat(btn, step) {
+        let timer = null;
+        let repeated = false;
+        const stop = () => {
+            clearTimeout(timer);
+            timer = null;
+        };
+        const again = () => {
+            const t0 = performance.now();
+            repeated = true;
+            if (step() === false) return stop();
+            // Time left over for drawing and for the finger lifting, however slow the redraw.
+            timer = setTimeout(again, Math.max(50, HOLD_EVERY_MS - (performance.now() - t0)));
+        };
+        btn.addEventListener('pointerdown', (e) => {
+            stop();
+            repeated = false;
+            if (e.button === 0 && e.isPrimary) timer = setTimeout(again, HOLD_AFTER_MS);
+        });
+        // On the window: the pointer may be let go off the button.
+        for (const ev of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(ev, stop);
+        document.addEventListener('visibilitychange', stop);
+        btn.addEventListener('contextmenu', (e) => e.preventDefault()); // a long press on a phone
+        btn.addEventListener('click', (e) => {
+            // The click that ends a hold is not one more step. A key's click has detail 0.
+            if (!repeated || e.detail === 0) step();
+            repeated = false;
+        });
+    }
+
     function bindTime() {
         const btn = $('timeBtn');
         const pop = $('timepop');
@@ -1339,13 +1375,19 @@ const ND = (() => {
             }
             pollSoon();
         });
-        const back = () => setViewT(nowT() - STEP_MS);
-        const fwd = () => (M.viewT == null ? null : setViewT(M.viewT + STEP_MS));
-        $('backBtn').addEventListener('click', back);
-        $('fwdBtn').addEventListener('click', fwd);
-        // Shortcuts beside the time button to the same steps.
-        $('timeBack').addEventListener('click', back);
-        $('timeFwd').addEventListener('click', fwd);
+        // Each returns false at its end: the earliest time, or live.
+        const back = () => {
+            const was = M.viewT;
+            setViewT(nowT() - STEP_MS);
+            return M.viewT !== was;
+        };
+        const fwd = () => {
+            if (M.viewT != null) setViewT(M.viewT + STEP_MS);
+            return M.viewT != null;
+        };
+        // In the popup, and the same beside the time button.
+        for (const id of ['backBtn', 'timeBack']) holdRepeat($(id), back);
+        for (const id of ['fwdBtn', 'timeFwd']) holdRepeat($(id), fwd);
 
         const ps = $('periodSlider');
         ps.value = String(prefs.periodMin);

@@ -1,4 +1,5 @@
 ## Unreleased
+ + Time: hold down ‹ or › to keep stepping, about an hour of the race a second.
  + Time and Period sliders: the page is redrawn as the finger moves, not only when it stops.
    Looking back, tracks for 3 hours either side are held, so most sliding needs no fetch.
  + Popup: its x no longer also taps what is under it, such as a tab.
