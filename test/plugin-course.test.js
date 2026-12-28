@@ -196,3 +196,11 @@ test('course: seeded from config, set by PUT, a route imported, in the snapshot,
         ['Jervis', 'Tollgate', 'Jervis', 'Finish']
     );
 });
+
+test('a waypoint added since is offered on the Course tab at once', async (t) => {
+    const {app, plugin} = await replayTo(1, {resources: JSON.parse(JSON.stringify(RESOURCES))});
+    t.after(() => plugin.stop());
+    app.resources.waypoints['u-new'] = point('New mark', -34, 151);
+    const list = (await app.call('GET', API + '/course/waypoints')).body;
+    assert.ok(list.some((w) => w.name === 'New mark'));
+});

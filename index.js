@@ -59,6 +59,10 @@ const DERIVE = require('./public/derive.js');
 // Reports walked for finishes per snapshot (lib/finishes.js): the first walk of a long
 // history is spread over several polls.
 const FINISH_WALK_BUDGET = 20000;
+// How long the snapshot polls share one CYCA to AIS matching.
+const MAPPING_HOLD_MS = 60e3;
+// Track journal writes (each an fdatasync): a power cut loses at most this much.
+const JOURNAL_FLUSH_MS = 5000;
 
 const PLUGIN_ID = 'signalk-nemesis';
 const API_PREFIX = '/nemesis';
@@ -238,6 +242,7 @@ module.exports = function (app, deps = {}) {
             retainMs: cfg.historyHours * 3600e3,
             recentMs: cfg.recentHours * 3600e3,
             thinMs: cfg.thinSeconds * 1000,
+            flushMs: JOURNAL_FLUSH_MS,
             onError: (e) => app.error(`Track journal: ${e.message}`)
         });
         const userState = new UserState(app.getDataDirPath(), (e) => app.error(`Saving state failed: ${e.message}`));
@@ -646,6 +651,7 @@ module.exports = function (app, deps = {}) {
                 await s.ready.catch(() => {});
                 if (state !== s) return complete(503, 'plugin restarted');
                 s.store.clear();
+                s.mapping = null;
                 s.own.clear();
                 s.trail.clear();
                 s.finishes.clear();
@@ -979,7 +985,8 @@ module.exports = function (app, deps = {}) {
         // Everything the Course tab can add: the waypoint resources, and the routes to import.
         router.get(prefix + '/course/waypoints', (req, res) => {
             const s = running(res);
-            if (s) res.json(waypointList(s.waypoints.waypoints()));
+            // Read now: the plugin's own reading of them is minutes apart. Never rejects.
+            if (s) s.waypoints.refresh().then(() => res.json(waypointList(s.waypoints.waypoints())));
         });
 
         router.get(prefix + '/course/routes', (req, res) => {
@@ -1029,7 +1036,8 @@ module.exports = function (app, deps = {}) {
         router.get(prefix + '/cyca/mapping', (req, res) => {
             const s = running(res);
             if (!s) return;
-            res.json({...cycaSummary(s, s.clock()), ...cycaMapping(s, s.clock())});
+            const mapping = cycaMapping(s, s.clock(), true);
+            res.json({...cycaSummary(s, s.clock()), ...mapping});
         });
 
         router.get(prefix + '/user', (req, res) => {
@@ -1413,7 +1421,12 @@ module.exports = function (app, deps = {}) {
     }
 
     function viewOf(s) {
-        return mergedView(s.store, (name) => s.cycaState.linkOf(name));
+        // One view until a report, a name or a link changes: a webapp's snapshot and tracks, and
+        // every webapp's, share it.
+        const key = `${s.store.rev}:${s.cycaState.rev}`;
+        if (!s.view || s.view.key !== key)
+            s.view = {key, view: mergedView(s.store, (name) => s.cycaState.linkOf(name))};
+        return s.view.view;
     }
 
     function cycaEntries(s) {
@@ -1428,9 +1441,20 @@ module.exports = function (app, deps = {}) {
         return ours ? fleet.filter((e) => nameKey(e.name) !== ours) : fleet; // we are not a competitor
     }
 
-    function cycaMapping(s, now) {
+    /*
+     * The CYCA tab's rows. Matching compares every unlinked entry with every AIS boat, so the
+     * snapshot polls (for needsAction) share one result for up to MAPPING_HOLD_MS, until a
+     * link, a No AIS mark, the race or the entries change; the tab itself asks for it fresh.
+     */
+    function cycaMapping(s, now, fresh = false) {
         if (s.cycaState.raceId === null) return {rows: [], needsAction: false};
-        return mappingRows({entries: cycaEntries(s), store: s.store, cycaState: s.cycaState, now});
+        const entries = cycaEntries(s);
+        const key = `${s.cycaState.rev}:${entries.length}`;
+        const c = s.mapping;
+        if (!fresh && c && c.key === key && Math.abs(now - c.at) < MAPPING_HOLD_MS) return c.value;
+        const value = mappingRows({entries, store: s.store, cycaState: s.cycaState, now});
+        s.mapping = {key, at: now, value};
+        return value;
     }
 
     /**

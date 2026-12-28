@@ -31,7 +31,7 @@ test('clear history: tracks and journal emptied, names and links kept; unlink al
     t.after(() => plugin.stop());
     const snap = async () => (await app.call('GET', API + '/snapshot')).body;
     const segs = () => fs.readdirSync(path.join(dataDir, 'journal')).filter((f) => /^seg-/.test(f));
-    await until(async () => (await snap()).boats.some((b) => b.id.startsWith('cyca:')) && segs().length > 0);
+    await until(async () => (await snap()).boats.some((b) => b.id.startsWith('cyca:')) && segs().length > 0, 8000); // the journal is written every 5 s
     const before = await snap();
     assert.ok(before.boats.length > 20);
     assert.ok(segs().length > 0, 'journal written');

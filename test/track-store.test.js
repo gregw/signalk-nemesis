@@ -89,3 +89,44 @@ test('dropSource: reports from a source go; a boat left with none is forgotten',
         [1, 3]
     );
 });
+
+test('between: both ends included, empty outside, as a filter gives', () => {
+    const b = new RingBuffer(50);
+    for (let t = 10; t <= 100; t += 10) b.insert({t});
+    for (const [from, to] of [
+        [-Infinity, Infinity],
+        [10, 10],
+        [11, 19],
+        [20, 45],
+        [100, 200],
+        [101, 200],
+        [0, 9],
+        [60, 30]
+    ])
+        assert.deepEqual(
+            b.between(from, to),
+            b.items.filter((x) => x.t >= from && x.t <= to),
+            `${from} to ${to}`
+        );
+});
+
+test('rev goes up with every change of the store', () => {
+    const s = new TrackStore();
+    let rev = s.rev;
+    const changed = (what) => {
+        assert.ok(s.rev > rev, what);
+        rev = s.rev;
+    };
+    s.add(r('503000001', 1000));
+    changed('add');
+    s.setName('503000001', 'One');
+    changed('name');
+    s.setShipType('503000001', 36);
+    changed('ship type');
+    s.thin(5000, 1000, 1000);
+    changed('thin');
+    s.dropSource('cyca');
+    changed('drop');
+    s.clear();
+    changed('clear');
+});
