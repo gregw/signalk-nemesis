@@ -167,3 +167,32 @@ test('the distance sailed of each walked report, with or without a course; none 
     f.clear();
     assert.equal(f.sailedOf(rs[1]), null);
 });
+
+test('trimming or thinning old reports does not walk the track again; a late report does', () => {
+    for (const startT of [0, null]) {
+        const f = new Finishes(null);
+        f.setCourse(COURSE, startT);
+        // A sample a second, sailing north.
+        const own = Array.from({length: 1000}, (_, i) => ({...at(0, -33.5 + i * 3e-5, 151.4, 0), t: 1000 + i * 1000}));
+        const walked = (items) => {
+            f.allow(1e6);
+            f.update('self', items);
+            return 1e6 - f.budget;
+        };
+        assert.equal(walked(own.slice(0, 900)), 900);
+        const sd = f.sailedOf(own[899]);
+        assert.equal(walked(own.slice(1, 901)), 1, 'the oldest dropped, one new');
+        assert.equal(walked(own.slice(50, 901)), 0, 'only trimmed');
+        const thinned = own.slice(50, 910).filter((r, i) => i > 400 || i % 10 === 0);
+        assert.equal(walked(thinned), 9, 'thinned, nine new');
+        if (startT !== null) assert.ok(f.sailedOf(own[905]) > sd, 'the distance sailed carries on');
+        // Two dropped and a late one inserted: fewer reports, but one of them not walked.
+        const late = {...own[600], t: own[600].t + 500};
+        const items = thinned
+            .slice(2)
+            .concat(late)
+            .sort((a, b) => a.t - b.t);
+        assert.equal(walked(items), items.length, 'walked again for the late one');
+        assert.ok(f.markOf(late) !== null);
+    }
+});
