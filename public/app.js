@@ -991,6 +991,27 @@ const ND = (() => {
             });
     }
 
+    /**
+     * Boat b against us on handicap at its report s, along the course (DERIVE.tcfRow): the Race
+     * tab's Expected, Actual and Net. Net is its lead corrected for TCF, + = it beats us.
+     */
+    function raceRow(view, b, s) {
+        const us = view.all.find((x) => x.isUs);
+        return DERIVE.tcfRow({
+            s,
+            u: s ? view.usAt(s.t) : null,
+            frame: 'course',
+            series: b.series,
+            usSeries: view.usSeries,
+            wp: view.course,
+            startT: view.snap.start ? view.snap.start.t : null,
+            tcfUs: us.tcf,
+            tcfBoat: b.tcf,
+            vmgMs: view.tcfVmgMs,
+            maxGapMs: view.staleMs
+        });
+    }
+
     /*
      * The popup's numbers, kept to a small table (Greg, 2026-12-28): the speeds of report i of
      * boat b, less ours at its time (u), and the same corrected by our TCF / theirs, whatever
@@ -1022,6 +1043,8 @@ const ND = (() => {
             return toward ? DERIVE.lead(r, o, view.frame, view.wp) : DERIVE.leadAlong(r, o, dir);
         };
         const gain = lead == null ? null : DERIVE.leadChange(b.series, i, leadAt, view.periodMs, view.staleMs);
+        // The lead corrected for TCF: the Race tab's Net, whatever Up is (Greg, 2026-12-28).
+        const net = u && view.course ? raceRow(view, b, s).net : null;
         const dtg = DERIVE.dtg(s, to);
         const us = view.all.find((x) => x.isUs);
         const ratio = us && us.tcf > 0 && b.tcf > 0 ? us.tcf / b.tcf : 1;
@@ -1073,6 +1096,7 @@ const ND = (() => {
                               ? ''
                               : ` &Delta; ${DRAW.signed(UNITS.nm(gain.d), 1)}nm/${UNITS.fmtAge(gain.ms)}`)
                   )) +
+            (net == null ? '' : wide('net', 'Lead TCF', `${DRAW.signed(UNITS.nm(net), 1)}nm`)) +
             (dtg == null ? '' : wide('dtg', to.isCourse ? 'DTF' : 'DTG', `${UNITS.fmt(UNITS.nm(dtg), 1)}nm`)) +
             '</table>' +
             `<div class="tipt">${new Date(s.t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hour12: false})} ` +
@@ -1322,6 +1346,7 @@ const ND = (() => {
         inWindow,
         select,
         clearSel,
+        raceRow,
         toggleNemesis,
         setTcf,
         setNextMark,

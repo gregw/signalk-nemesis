@@ -83,23 +83,8 @@
             list.innerHTML = '<div class="empty">Waiting for data from the plugin.</div>';
             return;
         }
-        const us = view.all.find((b) => b.isUs);
-        const startT = view.snap.start ? view.snap.start.t : null;
         let reason = null;
-        const tcfAt = (b, s) =>
-            DERIVE.tcfRow({
-                s,
-                u: s ? view.usAt(s.t) : null,
-                frame: 'course',
-                series: b.series,
-                usSeries: view.usSeries,
-                wp: view.course,
-                startT,
-                tcfUs: us.tcf,
-                tcfBoat: b.tcf,
-                vmgMs: view.tcfVmgMs,
-                maxGapMs: view.staleMs
-            });
+        const tcfAt = (b, s) => ND.raceRow(view, b, s);
         // Distance to finish: along the course from the Course tab to its last mark,
         // whatever Up is; none without a course.
         const dtfOf = (b) => (b.cur ? (DERIVE.dtg(b.cur, view.course) ?? null) : null);

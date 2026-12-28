@@ -179,6 +179,25 @@ test('sign convention: Boats lead chart agrees with TCF Actual (+ = they are ahe
     const act = num(await row.locator('.sa .ac').textContent());
     const net = num(await row.locator('.chart.net .cv').textContent());
     assert.ok(Math.abs(net - (act - should)) <= 0.15, `net ${net} = actual ${act} - should ${should}`);
+    // The popup's Lead TCF is that Net, whatever Up is; none on ours.
+    for (const up of ['course', 'cog', 'north']) {
+        const [tip, chip] = await page.evaluate(
+            ([id, up]) => {
+                ND.setPrefs({up});
+                ND.render(true);
+                ND.select(id, 5, 5);
+                const td = document.querySelector('#tip tr[data-row="net"]');
+                const cv = document.querySelector(`#tcflist .brow[data-id="${id}"] .chart.net .cv`);
+                return [td.textContent, cv.textContent];
+            },
+            [id, up]
+        );
+        assert.match(tip, /^Lead TCF[+\u2212]?[\d.]+nm$/, up);
+        assert.ok(Math.abs(num(tip.replace(/^Lead TCF|nm$/g, '')) - num(chip)) <= 0.6, `${up}: ${tip}, Net ${chip}`);
+    }
+    await page.evaluate(() => ND.select(ND.view.all.find((b) => b.isUs).id, 5, 5));
+    assert.equal(await page.locator('#tip tr[data-row="net"]').count(), 0);
+    await page.evaluate(() => ND.clearSel());
     await page.locator(`#tcflist .brow[data-id="${id}"] .tcfin`).fill('1');
     await page.keyboard.press('Enter');
     await waitFor(async () => [undefined, 1].includes((await srvUser()).tcf[id]), 'TCF reset');
@@ -1007,6 +1026,10 @@ test('popup: a small table of speeds, less ours and TCF corrected, COG, range an
                             ? DERIVE.dtg(u, v.course || v.wp) - DERIVE.dtg(b.cur, v.course || v.wp)
                             : DERIVE.lead(b.cur, u, v.frame, v.wp)
                     ),
+                    net: (() => {
+                        const n = v.course ? ND.raceRow(v, b, b.cur).net : null;
+                        return n == null ? null : `${d2(n)}nm`;
+                    })(),
                     // The change since the period began, from the reports either side of then.
                     gain: (() => {
                         const at = (r) => {
@@ -1054,7 +1077,9 @@ test('popup: a small table of speeds, less ours and TCF corrected, COG, range an
             await page.waitForFunction((up) => ND.view.frame === up, up);
             const p = await read(id);
             const inst = up === 'cog' ? [] : ['vmc']; // VMG is of the moment already
-            assert.deepEqual(Object.keys(p.rows), ['sog', ...inst, 'vmg', 'cog', 'range', 'lead', 'dtg'], up);
+            const net = p.net === null ? [] : ['net'];
+            assert.deepEqual(Object.keys(p.rows), ['sog', ...inst, 'vmg', 'cog', 'range', 'lead', ...net, 'dtg'], up);
+            if (net.length) assert.deepEqual(p.rows.net, ['Lead TCF', p.net], up);
             assert.deepEqual(p.rows.lead, ['Lead', `${p.lead}nm Δ ${p.gain}`], up);
             assert.deepEqual(p.rows.dtg, [p.dtgName, `${p.dtg}nm`], up);
             if (inst.length) assert.deepEqual(p.rows.vmc, p.wantI, up);

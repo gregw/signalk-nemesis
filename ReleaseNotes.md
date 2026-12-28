@@ -10,6 +10,7 @@
  + Popup: the boat's design after its name, for boats in the picked CYCA race, from the race
    site's Yachts page.
  + Popup: text 20% larger.
+ + Popup: Lead TCF, the lead corrected for TCF, the same as Net on Race.
  + Popup: a small table: SOG and VMC (VMG with Up a direction), each with the difference from
    us at the time of the boat's report, as sailed and TCF corrected; then COG and
    its difference from ours (+ to the right), range and
