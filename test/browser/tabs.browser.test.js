@@ -293,14 +293,82 @@ test('TCF: no explanation lines, only a problem (no start time) shown', async ()
     await ctx.close();
 });
 
+/** The snapshot as with a race's divisions: 0, 1, 2 by turns, every fourth boat of none, one a ship. */
+async function withDivisions(page) {
+    await page.route('**/nemesis/snapshot*', async (route) => {
+        try {
+            const a = await route.fetch();
+            const json = await a.json();
+            json.divisions = {category: 'IRC', list: ['0', '1', '2']};
+            json.boats.forEach((b, i) => {
+                if (i % 4 < 3) b.division = String(i % 4);
+                else b.shipType = i === 3 ? 70 : null; // 70: cargo
+                if (i === 3) b.nemesis = false;
+            });
+            await route.fulfill({response: a, json});
+        } catch {
+            // the page closed
+        }
+    });
+    await page.waitForFunction(() => ND.view.all.some((b) => b.division === '2'));
+}
+
+test('a colour per division, one for sailing boats of none, one for other vessels; a key on Chart and Vectors', async () => {
+    const {ctx, page, errors} = await open(PHONE);
+    const key = (el) => page.locator(`${el} .colorkey text`).allTextContents();
+    await page.evaluate(() => ND.setPrefs({show: 'all'}));
+    await tab(page, 'geo');
+    assert.deepEqual(await key('#mapoverlay'), [], 'no key with no divisions');
+    assert.ok(
+        await page.evaluate(() =>
+            ND.view.all.every((b) => b.isUs || [DRAW.SAILING_COLOR, DRAW.OTHER_COLOR].includes(b.color))
+        )
+    );
+    await withDivisions(page);
+    const r = await page.evaluate(() => {
+        const of = (f) => [...new Set(ND.view.all.filter((b) => !b.isUs && f(b)).map((b) => b.color))];
+        return {
+            divs: ['0', '1', '2'].map((d) => of((b) => b.division === d)),
+            want: DRAW.DIV_COLORS.slice(0, 3).map((c) => [c]),
+            ship: of((b) => b.shipType === 70),
+            rest: of((b) => b.division == null && b.shipType == null),
+            greys: [[DRAW.OTHER_COLOR], [DRAW.SAILING_COLOR]],
+            us: ND.view.all.find((b) => b.isUs).color === DRAW.US_COLOR,
+            unknown: DRAW.colorOf({division: '9', sailing: true}, ['0']) === DRAW.SAILING_COLOR,
+            distinct: new Set([...DRAW.DIV_COLORS, DRAW.OTHER_COLOR, DRAW.SAILING_COLOR, DRAW.US_COLOR]).size
+        };
+    });
+    assert.deepEqual(r.divs, r.want);
+    assert.deepEqual([r.ship, r.rest], r.greys);
+    assert.ok(r.us && r.unknown);
+    assert.equal(r.distinct, 11);
+    const all = ['Div 0', 'Div 1', 'Div 2', 'sailing', 'other'];
+    await waitFor(async () => (await key('#mapoverlay')).length === 5, 'the key');
+    assert.deepEqual(await key('#mapoverlay'), all);
+    await shot(page, 'phone-geo-divisions');
+    await tab(page, 'vectors');
+    await waitFor(async () => (await key('#polar')).length > 0, 'the key on Vectors');
+    assert.deepEqual(await key('#polar'), all);
+    await shot(page, 'phone-vectors-divisions');
+    // Only what is shown.
+    await page.evaluate(() => ND.setPrefs({show: 'div:1'}));
+    await tab(page, 'geo');
+    await waitFor(async () => (await key('#mapoverlay')).length === 1, 'one division');
+    await page.evaluate(() => ND.setPrefs({show: 'all'}));
+    assert.deepEqual(errors, []);
+    await page.unrouteAll({behavior: 'ignoreErrors'});
+    await ctx.close();
+});
+
 test("Chart: the selected boat's track in full colour, not faded with age; the others as before", async () => {
     const {ctx, page, errors} = await open(TABLET);
+    await withDivisions(page);
     await page.evaluate(() => ND.setPrefs({show: 'all'}));
     await tab(page, 'geo');
     await page.waitForFunction(() => document.querySelectorAll('#mapcontent path').length > 10);
     assert.equal(await page.locator('#mapcontent .seltrack').count(), 0, 'none selected');
     await page.evaluate(() => {
-        const b = ND.view.visible.find((x) => !x.isUs && x.cur && x.series.length > 5);
+        const b = ND.view.visible.find((x) => x.division === '1' && x.cur && x.series.length > 5);
         ND.select(b.id, 5, 5);
     });
     await page.locator('#mapcontent .seltrack').first().waitFor({state: 'attached'});
@@ -315,11 +383,11 @@ test("Chart: the selected boat's track in full colour, not faded with age; the o
             return {
                 sel: of('#mapcontent .seltrack'),
                 rest: of('#mapcontent path[stroke-linecap]:not(.seltrack)'),
-                hue: DRAW.colorFor(ND.view.sel).split(' ')[0]
+                hue: DRAW.DIV_COLORS[1].split(' ')[0]
             };
         });
     const r = await read();
-    for (const p of r.sel) assert.deepEqual([p.c, p.o], [`${r.hue} 100% 45%)`, 1]);
+    for (const p of r.sel) assert.deepEqual([p.c, p.o], [`${r.hue} 100% 35%)`, 1]);
     assert.ok(new Set(r.sel.map((p) => p.w)).size > 1, 'still tapered');
     assert.ok(r.rest.length > 10 && r.rest.every((p) => p.o < 1 && !/ 100% /.test(p.c)), 'the others faded');
     await shot(page, 'geo-selected-track');
@@ -336,9 +404,9 @@ test("Chart: the selected boat's track in full colour, not faded with age; the o
             };
         });
     const second = await page.evaluate(() => {
-        const b = ND.view.visible.find((x) => !x.isUs && x.cur && x.series.length > 5 && x.id !== ND.view.sel);
+        const b = ND.view.visible.find((x) => x.division === '2' && x.cur && x.series.length > 5);
         ND.select(b.id, 5, 5);
-        return DRAW.colorFor(b.id).split(' ')[0];
+        return b.color.split(' ')[0];
     });
     const both = [first, second].sort();
     await waitFor(async () => (await hues()).full.length === 2, 'both full tracks');
@@ -1643,7 +1711,6 @@ test("Geo: our full track back to the start as a thin line, and the selected boa
     const id = await page.evaluate(() => ND.view.visible.find((b) => !b.isUs && b.cur).id);
     await page.evaluate((id) => ND.select(id), id);
     const color = await page.evaluate((id) => DRAW.vivid(ND.view.all.find((b) => b.id === id).color), id);
-    assert.match(color, / 100% /);
     await waitFor(async () => (await lines()).length === 2, "the selected boat's full track");
     ls = await lines();
     const theirs = ls.find((l) => l.stroke === color);

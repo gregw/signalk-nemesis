@@ -812,7 +812,10 @@
         $('radarChk').checked = !!ND.prefs.radar;
         $('radarChk').disabled = !radarPicked;
         $('radarLbl').classList.toggle('off', !radarPicked);
-        let o = scaleBar() + northIndicator(rotDeg);
+        let o =
+            scaleBar() +
+            northIndicator(rotDeg) +
+            DRAW.colorKey(view.visible, 6, 12, FONT, ink(), dark() ? BG.dark : '#fff');
         $('satChk').checked = !!ND.prefs.satellite;
         const bom = [radarShown ? 'Radar' : null, satShown ? 'Satellite' : null].filter(Boolean);
         const attr = [ATTR[ND.prefs.base], bom.length ? bom.join(', ') + ' &#169; Bureau of Meteorology' : null].filter(

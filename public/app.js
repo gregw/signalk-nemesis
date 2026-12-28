@@ -496,6 +496,9 @@ const ND = (() => {
     }
 
     /* ---------- the view: everything a tab needs for one render ---------- */
+    /** Whether a boat is a sailing one as far as is known, moving or not (its colour). */
+    const sailingType = (b) => !!(b.nemesis || b.configured) || b.shipType == null || SAILING_TYPES.has(b.shipType);
+
     /*
      * Show = Sailing: nemesis and configured boats always; others when in range, not
      * known to be a non sailing type (no type yet counts as sailing: Class B static data
@@ -504,7 +507,7 @@ const ND = (() => {
     function isSailing(b) {
         if (b.nemesis || b.configured) return true;
         if (!b.cur) return false;
-        if (b.shipType != null && !SAILING_TYPES.has(b.shipType)) return false;
+        if (!sailingType(b)) return false;
         return Number.isFinite(b.cur.sogMs) && b.cur.sogMs >= MOORED_SOG_MS;
     }
 
@@ -578,7 +581,10 @@ const ND = (() => {
                 design: b.design || null,
                 inRace: !!b.inRace,
                 shipType: b.shipType == null ? null : b.shipType,
-                color: DRAW.colorFor(b.id),
+                color: DRAW.colorOf(
+                    {division: b.division, sailing: b.inRace || sailingType(b)},
+                    (s.divisions && s.divisions.list) || []
+                ),
                 series,
                 cur: stateOrHeld(series, now, st, b.finishT, b.finishFix),
                 sailed: sailedAt(series, now, b.finishT, b.finishFix),

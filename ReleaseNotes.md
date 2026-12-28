@@ -1,4 +1,6 @@
 ## Unreleased
+ + Boats are coloured by their division of the picked race; with none known, one colour for
+   sailing boats and another for other vessels. A key on Chart and Vectors.
  + Race: on a phone, a tap on the lower half of a boat's name selects the boat; it opened the
    next mark picker.
  + Chart: the selected boat's track is drawn in full colour, not faded with age, and stays

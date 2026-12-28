@@ -216,6 +216,7 @@
             }
             s += front;
         }
+        s += DRAW.colorKey(view.visible, 6, 12, FONT, '#42566f', '#fff');
         s += '</g>';
         el.innerHTML = s;
         $('velTcfChk').checked = !!ND.prefs.velTcf;

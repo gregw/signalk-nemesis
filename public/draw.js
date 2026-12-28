@@ -8,15 +8,60 @@
 const DRAW = (() => {
     const US_COLOR = '#1a2a3a';
 
-    /** Stable colour per boat id (MMSI), spread round the hue circle as the prototype's palette. */
-    function colorFor(id) {
-        if (id === 'self') return US_COLOR;
-        let h = 0;
-        for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-        return `hsl(${((h % 997) * 137.508) % 360} 55% 45%)`;
+    /*
+     * A colour per division of the race, in the order the race lists them (Greg, 2026-12-28).
+     * Chosen by search for the largest differences, and checked: any two of the first six are
+     * at least 19 apart (OKLab x 100), 9 with red-green colour blindness, neighbours of all
+     * eight 16 and 14; all at least 11 from the halos' green and red, the selection's orange,
+     * our colour and the two greys. Eight at most: a race has had no more (0 to 6, Cr. Racer).
+     */
+    const DIV_COLORS = [
+        'hsl(72 65% 42%)',
+        'hsl(36 85% 35%)',
+        'hsl(204 65% 50%)',
+        'hsl(252 85% 50%)',
+        'hsl(336 85% 58%)',
+        'hsl(288 65% 42%)',
+        'hsl(336 65% 35%)',
+        'hsl(300 85% 58%)'
+    ];
+    // Boats of no known division: sailing, or any other vessel.
+    const SAILING_COLOR = '#66717d';
+    const OTHER_COLOR = '#a7afb8';
+
+    /** The colour of a boat {division, sailing}, given the race's divisions in order. */
+    function colorOf({division, sailing}, divisions) {
+        const c = division == null ? undefined : DIV_COLORS[divisions.indexOf(division)];
+        return c || (sailing ? SAILING_COLOR : OTHER_COLOR);
     }
 
-    /** A boat's colour at full saturation, for the selected boat's track; ours has none to add. */
+    /**
+     * The key to the colours of the boats shown, as SVG down from (x, y): a line per division,
+     * then the sailing and other vessels of none. '' with no division shown.
+     */
+    function colorKey(boats, x, y, font, ink, halo) {
+        const names = new Map(); // colour -> label
+        for (const b of boats) {
+            if (b.isUs) continue;
+            const known = DIV_COLORS.includes(b.color);
+            names.set(b.color, known ? `Div ${b.division}` : b.color === SAILING_COLOR ? 'sailing' : 'other');
+        }
+        const order = [...DIV_COLORS, SAILING_COLOR, OTHER_COLOR].filter((c) => names.has(c));
+        if (!DIV_COLORS.includes(order[0])) return '';
+        return (
+            '<g class="colorkey">' +
+            order
+                .map(
+                    (c, k) =>
+                        `<circle cx="${x + 4}" cy="${y + 14 * k}" r="4" fill="${c}"/>` +
+                        `<text x="${x + 12}" y="${y + 14 * k + 3.5}" font-family="${font}" font-size="10" fill="${ink}" stroke="${halo}" stroke-width="3" paint-order="stroke">${esc(names.get(c))}</text>`
+                )
+                .join('') +
+            '</g>'
+        );
+    }
+
+    /** A boat's colour at full saturation, for the selected boat's track; ours and the greys have none. */
     const vivid = (color) => color.replace(/^(hsl\([\d.]+) [\d.]+%/, '$1 100%');
 
     /**
@@ -313,7 +358,11 @@ const DRAW = (() => {
     return {
         windArrows,
         US_COLOR,
-        colorFor,
+        DIV_COLORS,
+        SAILING_COLOR,
+        OTHER_COLOR,
+        colorOf,
+        colorKey,
         vivid,
         boatIcon,
         isTracker,
