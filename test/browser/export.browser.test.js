@@ -235,7 +235,7 @@ test('the review page works from a file with no network: time, views, nemeses; n
     await page.locator('#timeBtn.past').waitFor();
     assert.match(await page.locator('#timeVal').textContent(), / · race \+(0h5\d|1h0\d)$/);
     assert.match(await page.locator('#timeBtnVal').textContent(), /^(\w+ )?\d\d:\d\d · 60m$/);
-    await page.waitForFunction(() => (ND.model.tracksKey || '').startsWith('at:'));
+    await page.waitForFunction(() => (ND.model.tracksKey || '').startsWith(`at:${ND.model.viewT}:`));
     // (No dots on the charts: this replay has no course, so VMG and Lead have no values.)
     const back = await page.evaluate(() => {
         const v = ND.model.viewT;

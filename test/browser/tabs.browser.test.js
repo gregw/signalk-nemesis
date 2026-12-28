@@ -727,6 +727,47 @@ test('time slider goes back to the race start when the oldest report is later', 
     await ctx.close();
 });
 
+test('time slider: tracks are fetched and drawn while the finger keeps moving, on a slow network', async () => {
+    const {ctx, page, errors} = await open(PHONE);
+    // At the webapp's own poll rate, so only the slider asks; each answer takes 300 ms.
+    await page.goto(srv.url);
+    await page.locator('#conn', {hasText: 'live'}).waitFor();
+    let asked = 0;
+    await page.route('**/nemesis/tracks?*', async (route) => {
+        asked++;
+        await new Promise((r) => setTimeout(r, 300));
+        await route.continue();
+    });
+    await tab(page, 'geo');
+    await page.click('#timeBtn');
+    const drag = await page.evaluate(async () => {
+        const sl = document.getElementById('timeSlider');
+        const held = new Set([ND.model.tracksKey]);
+        let shown = 0;
+        // 3 s of movement with no pause, back from now.
+        for (let i = 1; i <= 75; i++) {
+            sl.value = String(Number(sl.max) - 30 - 3 * i);
+            sl.dispatchEvent(new Event('input'));
+            await new Promise((r) => setTimeout(r, 40));
+            const n = held.size;
+            held.add(ND.model.tracksKey);
+            if (held.size === n) continue;
+            const others = ND.view.all.filter((b) => !b.isUs && b.cur).length;
+            if (others > 5 && document.querySelectorAll('#mapcontent polygon').length > 5) shown++;
+        }
+        return {held: held.size - 1, shown};
+    });
+    assert.ok(drag.held >= 4 && drag.shown >= 4, `new tracks while moving: ${JSON.stringify(drag)}`);
+    assert.ok(asked <= 12, `one request at a time: ${asked}`);
+    // At rest: the tracks of the time shown.
+    await waitFor(
+        () => page.evaluate(() => ND.model.tracksKey.startsWith(`at:${ND.model.viewT}:`)),
+        'the tracks of where the slider stopped'
+    );
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
 test('boat popup: its x over a tab closes the popup and leaves the tab, by touch and by mouse', async () => {
     for (const how of ['tap', 'click']) {
         const {ctx, page, errors} = await open(how === 'tap' ? PHONE : TABLET);

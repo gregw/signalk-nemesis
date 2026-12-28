@@ -296,7 +296,7 @@ const ND = (() => {
         render();
         if (again) {
             again = false;
-            setTimeout(poll, 0);
+            pollSoon();
         } else schedule();
     }
 
@@ -359,11 +359,10 @@ const ND = (() => {
             q = `periodS=${spanS}` + (have ? `&after=${encodeURIComponent(M.rev)}` : '');
         }
         const r = await source.get(`/tracks?${q}`);
-        // The window may have changed while this was in flight (slider moved): ask again.
-        if (key !== wantedKey()) {
-            again = true;
-            return;
-        }
+        // The window may have changed while this was in flight (slider moved): ask again. This
+        // answer is used all the same, as nearer than what is held: thrown away, nothing was
+        // redrawn while a finger kept the slider moving (2026-12-28).
+        if (key !== wantedKey()) again = true;
         M.rev = r.rev || null;
         // Everything, asked for or not (the plugin restarted); else only what is new to us.
         if (!r.inc) {
@@ -1217,9 +1216,13 @@ const ND = (() => {
         pollSoon();
     }
     let soonTimer = null;
+    /** Poll within 150 ms, for the time shown then: not put off by more calls (a slider moving). */
     function pollSoon() {
-        clearTimeout(soonTimer);
-        soonTimer = setTimeout(poll, 150);
+        if (soonTimer != null) return;
+        soonTimer = setTimeout(() => {
+            soonTimer = null;
+            poll();
+        }, 150);
     }
 
     function bindTime() {
