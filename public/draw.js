@@ -284,6 +284,23 @@ const DRAW = (() => {
     }
 
     /** Signed number with a real minus sign, or an en dash when missing. */
+    /*
+     * The first letter or digit of each word of a boat's name, as capitals (Min River (DH):
+     * MR). A part in brackets is not counted, nor a word with neither (&). '' for a boat
+     * known only by its number.
+     */
+    function initials(name) {
+        const whole = String(name || '');
+        if (/^\d+$/.test(whole.trim())) return '';
+        const of = (s) =>
+            s
+                .split(/\s+/)
+                .map((w) => (/[\p{L}\p{N}]/u.exec(w) || [''])[0])
+                .join('')
+                .toUpperCase();
+        return of(whole.replace(/\([^)]*\)/g, ' ')) || of(whole);
+    }
+
     function signed(v, digits) {
         if (v == null || !Number.isFinite(v)) return '&ndash;';
         const r = Number(v.toFixed(digits));
@@ -315,6 +332,7 @@ const DRAW = (() => {
         chip,
         fmtSpan,
         esc,
+        initials,
         signed
     };
 })();

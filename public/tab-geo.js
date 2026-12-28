@@ -756,9 +756,10 @@
                     const len = hullLen(b);
                     s += `<polygon${hi} points="${DRAW.boatIcon(q.px, q.py, ang, len)}" ${DRAW.hullStyle(q, b.color, 1.3)}/>`;
                     anyTracker = anyTracker || DRAW.isTracker(q);
-                    if (ND.prefs.names)
+                    const label = ND.prefs.names ? b.name : ND.prefs.initials ? DRAW.initials(b.name) : '';
+                    if (label)
                         // Beside the hull, upright whatever the rotation, haloed to read over tracks.
-                        s += `<text class="bname" ${upright(q.px, q.py)} x="${(q.px + 14).toFixed(1)}" y="${(q.py + 4).toFixed(1)}" font-family="${FONT}" font-size="10" fill="${b.color}" stroke="#fff" stroke-width="3" paint-order="stroke">${DRAW.esc(b.name)}</text>`;
+                        s += `<text class="bname" ${upright(q.px, q.py)} x="${(q.px + 14).toFixed(1)}" y="${(q.py + 4).toFixed(1)}" font-family="${FONT}" font-size="${ND.prefs.names ? 10 : 13}" fill="${b.color}" stroke="#fff" stroke-width="3" paint-order="stroke">${DRAW.esc(label)}</text>`;
                 } else {
                     const fr = DERIVE.ageFrac(q.t, view.now, spanMs);
                     const op = (0.1 + 0.55 * fr).toFixed(2);
@@ -783,6 +784,7 @@
         $('vecTcfLbl').classList.toggle('off', !tcfUsed);
         $('cogChk').checked = !!ND.prefs.cogLines;
         $('namesChk').checked = !!ND.prefs.names;
+        $('initialsChk').checked = !!ND.prefs.initials;
         $('relPerfChk').checked = !!ND.prefs.relPerf;
         $('relPerfAvgChk').checked = !!ND.prefs.relPerfAvg;
         $('courseChk').checked = !!ND.prefs.courseLine;
@@ -1016,13 +1018,18 @@
             ['vecTcfChk', 'vecTcf'],
             ['cogChk', 'cogLines'],
             ['namesChk', 'names'],
+            ['initialsChk', 'initials'],
             ['relPerfChk', 'relPerf'],
             ['relPerfAvgChk', 'relPerfAvg'],
             ['radarChk', 'radar'],
             ['satChk', 'satellite']
         ])
             $(id).addEventListener('change', (e) => {
-                ND.setPrefs({[key]: e.target.checked});
+                const set = {[key]: e.target.checked};
+                // Names or Initials: ticking one unticks the other.
+                if (e.target.checked && key === 'names') set.initials = false;
+                if (e.target.checked && key === 'initials') set.names = false;
+                ND.setPrefs(set);
                 redraw();
             });
         // A review page has no radar (never exported: lib/radar.js).

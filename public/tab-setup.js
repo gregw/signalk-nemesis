@@ -101,6 +101,7 @@
         'vecTcf',
         'cogLines',
         'names',
+        'initials',
         'relPerf',
         'relPerfAvg',
         'velTcf',

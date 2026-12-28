@@ -1871,7 +1871,7 @@ test('Limit strip chart ranges: lead and Net at most 5 nm per hour of period, sp
     await ctx.close();
 });
 
-test('Chart: basemap selector; View popup with Course, Wind, Names, Radar, Satellite, COG indicator, Relative performance and TCF', async () => {
+test('Chart: basemap selector; View popup with Course, Wind, Names, Initials, Radar, Satellite, COG indicator, Relative performance and TCF', async () => {
     const {ctx, page, errors} = await open(PHONE);
     await tab(page, 'geo');
     // One line of header on a phone, the basemap a selector.
@@ -1892,6 +1892,7 @@ test('Chart: basemap selector; View popup with Course, Wind, Names, Radar, Satel
         'Course',
         'Wind',
         'Names',
+        'Initials',
         'Radar',
         'Satellite',
         'COG indicator',
@@ -1951,6 +1952,43 @@ test('Chart: basemap selector; View popup with Course, Wind, Names, Radar, Satel
     const ours = await page.evaluate(() => ND.view.visible.find((b) => b.isUs).name);
     assert.ok(texts.includes(ours), `our name ${ours} in ${texts}`);
     await shot(page, 'phone-geo-names');
+    // Initials in place of Names, a little larger; never both.
+    const boxes = async () => [await page.isChecked('#namesChk'), await page.isChecked('#initialsChk')];
+    const size = () => page.locator('#mapcontent text.bname').first().getAttribute('font-size').then(Number);
+    const nameSize = await size();
+    assert.deepEqual(await boxes(), [true, false]);
+    await page.locator('#initialsLbl').tap();
+    await page.waitForTimeout(POLL);
+    assert.deepEqual(await boxes(), [false, true], 'Initials unticks Names');
+    const inits = await page.locator('#mapcontent text.bname').allTextContents();
+    assert.ok(inits.length > 5 && inits.every((t) => /^[\p{Lu}\p{N}]{1,6}$/u.test(t)), inits.join());
+    assert.ok(inits.includes(await page.evaluate((n) => DRAW.initials(n), ours)), 'ours too');
+    assert.ok((await size()) > nameSize && (await size()) <= nameSize * 1.5, 'slightly larger');
+    assert.deepEqual(
+        await page.evaluate(() =>
+            [
+                'Min River (DH)',
+                'Love & War',
+                'shes the culprit',
+                'V5',
+                'Wild Thing 100',
+                '(DH)',
+                '503098600',
+                '',
+                null
+            ].map(DRAW.initials)
+        ),
+        ['MR', 'LW', 'STC', 'V', 'WT1', 'D', '', '', '']
+    );
+    await shot(page, 'phone-geo-initials');
+    await page.locator('#initialsLbl').tap();
+    await page.waitForTimeout(POLL);
+    assert.deepEqual(await boxes(), [false, false], 'or neither');
+    assert.equal(await names(), 0);
+    await page.locator('#initialsLbl').tap();
+    await page.locator('#namesLbl').tap();
+    await page.waitForTimeout(POLL);
+    assert.deepEqual(await boxes(), [true, false], 'Names unticks Initials');
     // A tap outside closes it; the choices are remembered.
     await page.locator('#mapLine').tap();
     assert.ok(await page.locator('#viewpop').isHidden(), 'closed by a tap outside');

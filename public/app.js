@@ -68,6 +68,7 @@ const ND = (() => {
             velWind: true, // Vectors: wind ladder (rungs across the wind, kn toward it)
             cogLines: false, // Chart: each boat's SOG/COG line ahead (View, COG indicator)
             names: false, // Chart: boat names beside the hulls (View, Names)
+            initials: false, // Chart: their initials instead (View, Initials); never with names
             relPerf: true, // Chart: a halo per boat, green gaining on us on corrected time, red losing, now (View)
             relPerfAvg: true, // Chart: the same averaged over the period; with relPerf, now as a ring on it (View)
             radar: true, // Chart: the radars picked on Setup, Weather, and their images near now (View, Radar)
@@ -91,6 +92,7 @@ const ND = (() => {
     if (typeof prefs.courseLine !== 'boolean') prefs.courseLine = true;
     if (typeof prefs.cogLines !== 'boolean') prefs.cogLines = true;
     if (typeof prefs.names !== 'boolean') prefs.names = false;
+    if (typeof prefs.initials !== 'boolean' || prefs.names) prefs.initials = false;
     if (typeof prefs.velWind !== 'boolean') prefs.velWind = true;
     if (typeof prefs.radar !== 'boolean') prefs.radar = true;
     if (typeof prefs.satellite !== 'boolean') prefs.satellite = false;

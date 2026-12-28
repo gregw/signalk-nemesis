@@ -1,4 +1,6 @@
 ## Unreleased
+ + Chart: View, Initials: the first letter of each word of the boats' names, a little larger,
+   in place of Names.
  + Popup: the boat's design after its name, for boats in the picked CYCA race, from the race
    site's Yachts page.
  + Popup: a small table: SOG and VMC (VMG with Up a direction), each with the difference from
