@@ -240,7 +240,9 @@ test('the review page works from a file with no network: time, views, nemeses; n
     const back = await page.evaluate(() => {
         const v = ND.model.viewT;
         const rs = [...ND.model.boats.values()].filter((r) => r.length);
-        return {n: rs.length, after: rs.filter((r) => r.at(-1).t > v).length, us: ND.model.us.length};
+        // More is held than shown (3 h either side): nothing after the time shown is drawn.
+        const shown = ND.view.all.filter((b) => b.series.length);
+        return {n: rs.length, after: shown.filter((b) => b.series.at(-1).t > v).length, us: ND.model.us.length};
     });
     assert.ok(back.n > 15 && back.after === 0 && back.us > 100, JSON.stringify(back));
     await page.click('#liveBtn');

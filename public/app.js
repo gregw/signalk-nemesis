@@ -13,7 +13,7 @@
  * is hidden. A server restart is just another failure.
  *
  * Time: live by default; the Time popup can look back through the server's history
- * (toT). All derivations come from public/derive.js, in SI; units convert only here.
+ * (toT), holding more than is shown so that the slider rarely waits. All derivations come from public/derive.js, in SI; units convert only here.
  * TODO: WebSocket stream for lower latency, with this poll as the resync path.
  */
 
@@ -34,6 +34,11 @@ const ND = (() => {
     const RESYNC_MS = 10 * 60e3; // full tracks refetch: old history as the plugin has thinned it
     const US_GAP_MS = 60e3; // our state counts as "at" a time if sampled within this
     const TRACKER_GAP_MS = 11 * 60e3; // or dead-reckoned this far from one of our tracker fixes
+    // Looking back, tracks are held this far either side of the time shown, so that the slider
+    // moves without asking the server; fetched again around it within EDGE_MS of their end.
+    const MARGIN_MS = 3 * 3600e3;
+    const EDGE_MS = 3600e3;
+    const LATE_MS = 30 * 60e3; // a tracker fix can come this late: the last part is refetched
     const STEP_MS = 10 * 60e3; // the Time popup's back and forward buttons
     // Show = Sailing: AIS ship types kept (36 Sailing; signalk-schema design.json; 37 Pleasure
     // is hidden: decided 2026-10-16)
@@ -126,6 +131,9 @@ const ND = (() => {
         rev: null, // the plugin's mark of what the held tracks have (for incremental fetches)
         tracksKey: '', // which window the held tracks describe
         tracksAt: 0, // wall time of the last full tracks fetch
+        from: 0, // looking back: the held tracks cover from to to, more than the window shown
+        to: 0,
+        liveAt: 0, // and live then was this
         filled: null, // the plugin's backfill count at the last snapshot
         marksKey: null, // the course and start the held tracks' marks (mk) are of
         viewT: null // null = live; else the time being looked at (epoch ms)
@@ -135,6 +143,7 @@ const ND = (() => {
     let failures = 0;
     let pollTimer = null;
     let inFlight = false;
+    let needSnap = true; // the next poll reads the snapshot, not only tracks for a slider
     let again = false; // a poll was asked for while one was in flight
     let authNeeded = false;
     let sel = null; // selected boat id (highlight + popup), shared by all tabs
@@ -257,32 +266,18 @@ const ND = (() => {
             })
     };
 
-    async function poll() {
+    /** slide: for a time or period slider, which needs tracks, not a snapshot seconds newer. */
+    async function poll(slide) {
+        if (slide !== true) needSnap = true;
         if (inFlight) {
             again = true;
             return;
         }
         inFlight = true;
+        const tracksOnly = !needSnap && !!M.snap && Date.now() - M.fetchedAt < POLL_MS;
+        needSnap = false;
         try {
-            const asks = [radarWanted() ? 'radar=' + prefs.radarRange : null, satWanted(), pastAsk()].filter(Boolean);
-            const snap = await source.get('/snapshot' + (asks.length ? '?' + asks.join('&') : ''));
-            // A backfill filled in history (a new nemesis): fetch the tracks in full now,
-            // not at the next resync, as the incremental fetch only asks for newer reports.
-            const filled = snap.cyca ? snap.cyca.filled : null;
-            if (filled != null && M.filled != null && filled !== M.filled) M.tracksKey = '';
-            M.filled = filled;
-            // The course, start or a mark set by hand changed: every report's mark (mk) is of the old one.
-            const marksKey = JSON.stringify([
-                snap.course,
-                snap.start,
-                Object.entries(snap.nextMarks || {}).map(([id, n]) => [id, n.mark, n.t])
-            ]);
-            if (M.marksKey != null && marksKey !== M.marksKey) M.tracksKey = '';
-            M.marksKey = marksKey;
-            M.snap = applyPending(snap);
-            M.fetchedAt = Date.now();
-            syncUpOptions();
-            syncShowOptions();
+            if (!tracksOnly) await fetchSnapshot();
             await fetchTracks();
             lastOkAt = Date.now();
             failures = 0;
@@ -296,8 +291,30 @@ const ND = (() => {
         render();
         if (again) {
             again = false;
-            pollSoon();
+            pollSoon(!needSnap);
         } else schedule();
+    }
+
+    async function fetchSnapshot() {
+        const asks = [radarWanted() ? 'radar=' + prefs.radarRange : null, satWanted(), pastAsk()].filter(Boolean);
+        const snap = await source.get('/snapshot' + (asks.length ? '?' + asks.join('&') : ''));
+        // A backfill filled in history (a new nemesis): fetch the tracks in full now,
+        // not at the next resync, as the incremental fetch only asks for newer reports.
+        const filled = snap.cyca ? snap.cyca.filled : null;
+        if (filled != null && M.filled != null && filled !== M.filled) M.tracksKey = '';
+        M.filled = filled;
+        // The course, start or a mark set by hand changed: every report's mark (mk) is of the old one.
+        const marksKey = JSON.stringify([
+            snap.course,
+            snap.start,
+            Object.entries(snap.nextMarks || {}).map(([id, n]) => [id, n.mark, n.t])
+        ]);
+        if (M.marksKey != null && marksKey !== M.marksKey) M.tracksKey = '';
+        M.marksKey = marksKey;
+        M.snap = applyPending(snap);
+        M.fetchedAt = Date.now();
+        syncUpOptions();
+        syncShowOptions();
     }
 
     /*
@@ -346,23 +363,37 @@ const ND = (() => {
         return M.viewT != null ? `at:${M.viewT}:${s}` : `live:${s}`;
     }
 
+    /** Whether the tracks held, looking back, include the whole window at the time shown. */
+    const pastHeld = () =>
+        M.viewT != null && M.tracksKey.startsWith('at:') && M.from <= M.viewT - spanMs() && M.viewT <= M.to;
+
+    /** Whether to fetch them (again): not held, near their end with more beyond, or late fixes due. */
+    function pastWanted() {
+        if (!pastHeld()) return true;
+        const before = M.viewT - spanMs() - M.from < EDGE_MS && M.from > earliestT(liveNow());
+        const after = M.to - M.viewT < EDGE_MS && M.to < M.liveAt - 60e3; // (clocks may differ a little)
+        return before || after || (M.viewT > M.liveAt - LATE_MS && Date.now() - M.tracksAt > 60e3);
+    }
+
     async function fetchTracks() {
         const key = wantedKey();
-        const spanS = Math.ceil(spanMs() / 1000);
+        let spanS = Math.ceil(spanMs() / 1000);
+        const live = liveNow();
         let q;
         if (M.viewT != null) {
-            if (key === M.tracksKey) return; // a past window doesn't change
-            q = `periodS=${spanS}&toT=${Math.round(M.viewT)}`;
+            if (!pastWanted()) {
+                M.tracksKey = key;
+                return;
+            }
+            const to = Math.round(Math.min(M.viewT + MARGIN_MS, live));
+            spanS = Math.ceil((to - M.viewT + spanMs() + MARGIN_MS) / 1000);
+            q = `periodS=${spanS}&toT=${to}`;
         } else {
             if (source.static && key === M.tracksKey) return; // nor does a review page's data
             const have = key === M.tracksKey && M.rev && Date.now() - M.tracksAt <= RESYNC_MS;
             q = `periodS=${spanS}` + (have ? `&after=${encodeURIComponent(M.rev)}` : '');
         }
         const r = await source.get(`/tracks?${q}`);
-        // The window may have changed while this was in flight (slider moved): ask again. This
-        // answer is used all the same, as nearer than what is held: thrown away, nothing was
-        // redrawn while a finger kept the slider moving (2026-12-28).
-        if (key !== wantedKey()) again = true;
         M.rev = r.rev || null;
         // Everything, asked for or not (the plugin restarted); else only what is new to us.
         if (!r.inc) {
@@ -370,6 +401,9 @@ const ND = (() => {
             M.us = [];
             M.tracksKey = key;
             M.tracksAt = Date.now();
+            M.from = r.toT - spanS * 1000;
+            M.to = r.toT;
+            M.liveAt = live;
         }
         const whole = new Set(r.whole || []);
         for (const [id, reps] of Object.entries(r.boats || {})) {
@@ -386,6 +420,12 @@ const ND = (() => {
         const k = M.us.findIndex((x) => x.t >= from);
         if (k > 0) M.us.splice(0, k);
         else if (k < 0) M.us = [];
+        // The window may have changed while this was in flight (slider moved): ask again, unless
+        // this holds it too. This answer is used either way, as nearer than what was held: thrown
+        // away, nothing was redrawn while a finger kept the slider moving (2026-12-28).
+        if (key === wantedKey()) return;
+        if (pastHeld()) M.tracksKey = wantedKey();
+        else again = true;
     }
 
     /** Merge items into a sorted series, a duplicate time replacing the older copy. */
@@ -546,7 +586,7 @@ const ND = (() => {
         // the fetched track keeps one sample per 30 s (and our state at each report, which
         // can be newer than the snapshot), so its last can differ, and a newest hull drawn
         // from it would sit off Up = COG.
-        let usSeries = upTo(M.us, now);
+        let usSeries = shownOf(M.us, now);
         if (live && s && s.own) {
             let k = usSeries.length;
             while (k > 0 && usSeries[k - 1].t >= s.own.t) k--;
@@ -575,7 +615,7 @@ const ND = (() => {
             sailed: sailedAt(M.us, now, s && s.ownFinishT, s && s.ownFinishFix)
         });
         for (const b of s ? s.boats : []) {
-            const series = upTo(M.boats.get(b.id) || [], now);
+            const series = shownOf(M.boats.get(b.id) || [], now);
             all.push({
                 id: b.id,
                 name: b.name || b.id,
@@ -818,6 +858,14 @@ const ND = (() => {
 
     // What the Up box shows: TCF always works along the course, so there it says Course.
     const shownUp = () => (prefs.tab === 'tcf' ? 'course' : prefs.up);
+
+    /** A series cut at now, and looking back at the window's start: more is held (MARGIN_MS). */
+    function shownOf(series, now) {
+        const s = upTo(series, now);
+        if (M.viewT == null) return s;
+        const k = DERIVE.indexAtOrBefore(s, now - spanMs() - 1) + 1;
+        return k > 0 ? s.slice(k) : s;
+    }
 
     // A series cut at time t (history views don't show what came after).
     function upTo(series, t) {
@@ -1212,16 +1260,27 @@ const ND = (() => {
     function setViewT(t) {
         const live = liveNow();
         M.viewT = t == null || t >= live - 30e3 ? null : Math.max(t, earliestT(live));
-        render(true);
-        pollSoon();
+        slid();
     }
+    /** The time or period changed: drawn from what is held, and tracks fetched if need be. */
+    function slid() {
+        const held = M.viewT != null && !pastWanted();
+        if (held) M.tracksKey = wantedKey();
+        render(true);
+        if (!held) pollSoon(M.viewT != null);
+        // The radar and satellite images of that time come with the snapshot: once it pauses.
+        clearTimeout(imagesTimer);
+        if (pastAsk()) imagesTimer = setTimeout(poll, 300);
+    }
+    let imagesTimer = null;
     let soonTimer = null;
     /** Poll within 150 ms, for the time shown then: not put off by more calls (a slider moving). */
-    function pollSoon() {
+    function pollSoon(slide) {
+        if (slide !== true) needSnap = true;
         if (soonTimer != null) return;
         soonTimer = setTimeout(() => {
             soonTimer = null;
-            poll();
+            poll(true); // needSnap says whether to read the snapshot too
         }, 150);
     }
 
@@ -1291,8 +1350,7 @@ const ND = (() => {
         ps.addEventListener('input', () => {
             prefs.periodMin = Number(ps.value);
             savePrefs();
-            render(true);
-            pollSoon();
+            slid();
         });
         const sm = $('staleMin');
         sm.value = String(prefs.staleMin);

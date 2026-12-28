@@ -498,35 +498,33 @@
      * Full tracks back to the race start (GET /trails): ours, and that of each boat selected
      * since the selection was cleared (view.picked), as thin lines under the period's tails.
      * One request at a time, a boat each (ours comes with every one), the latest selected
-     * first. Fetched again when the view time or the start changes, and live once a minute; a
-     * failed fetch is retried after 10 s.
+     * first. Fetched up to now and cut at the view time when drawn, so moving the time slider
+     * fetches nothing. Fetched again once a minute and when the start changes; a failed fetch
+     * is retried after 10 s.
      */
     const COURSE_OFFSET_PX = 3; // course legs drawn this far right of their direction
     const TRAILS_REFRESH_MS = 60e3;
     const TRAILS_RETRY_MS = 10e3;
-    let ownTrail = null; // {base, at, failed, track: [[t, lat, lon]]}; base: the view time and start
+    let ownTrail = null; // {base, at, failed, track: [[t, lat, lon]]}; base: the start
     const boatTrails = new Map(); // boat id -> the same
     let trailsBusy = false;
 
     function wantTrails(view) {
-        const toT = ND.model.viewT;
-        const base = `${toT ?? 'live'}|${view.snap.start ? view.snap.start.t : null}`;
+        const base = String(view.snap.start ? view.snap.start.t : null);
         const ids = [...view.picked].filter((id) => id !== ND.OWN_ID).reverse();
         for (const id of boatTrails.keys()) if (!ids.includes(id)) boatTrails.delete(id);
         if (trailsBusy) return;
         const due = (e) => {
             if (!e || e.base !== base) return true;
             const age = Date.now() - e.at;
-            return (e.failed && age > TRAILS_RETRY_MS) || (toT == null && age > TRAILS_REFRESH_MS);
+            return (e.failed && age > TRAILS_RETRY_MS) || age > TRAILS_REFRESH_MS;
         };
         const id = ids.find((x) => due(boatTrails.get(x))) ?? null;
         if (id === null && !due(ownTrail)) return;
         trailsBusy = true;
-        const q = [toT != null ? `toT=${Math.round(toT)}` : '', id ? `id=${encodeURIComponent(id)}` : '']
-            .filter(Boolean)
-            .join('&');
+        const q = id ? `id=${encodeURIComponent(id)}` : '';
         const got = (track) => ({base, at: Date.now(), failed: false, track: track || []});
-        // Failed: what is held for this time and start is kept.
+        // Failed: what is held for this start is kept.
         const lost = (e) => ({...got(e && e.base === base ? e.track : []), failed: true});
         ND.api
             .get('/trails' + (q ? '?' + q : ''))
@@ -545,6 +543,9 @@
                 redraw(); // and the next one due
             });
     }
+
+    /** A full track's points up to the time shown. */
+    const trailTo = (e, view) => (view.live ? e.track : e.track.filter((p) => p[0] <= view.now));
 
     /** A full track as thin polylines, broken across gaps of more than 30 min. */
     function fullTrack(pts, color, width, opacity = 0.6) {
@@ -579,7 +580,7 @@
         if (whole) {
             for (const m of (view.snap && view.snap.course) || [])
                 if (Number.isFinite(m.lat) && Number.isFinite(m.lon)) pts.push([mercX(m.lon), mercY(m.lat)]);
-            for (const [, lat, lon] of (ownTrail && ownTrail.track) || []) pts.push([mercX(lon), mercY(lat)]);
+            for (const [, lat, lon] of ownTrail ? trailTo(ownTrail, view) : []) pts.push([mercX(lon), mercY(lat)]);
         }
         if (!pts.length) return false;
         const xs = pts.map((p) => p[0]);
@@ -632,7 +633,7 @@
             // at the race start, with no track yet: framed again once the time moves on).
             if (!fitted && fitTo(view, true)) {
                 follow = false;
-                if (ownTrail && !ownTrail.failed && ownTrail.track.length > 1) fitted = true;
+                if (ownTrail && !ownTrail.failed && trailTo(ownTrail, view).length > 1) fitted = true;
             }
         } else if (!fitted && fitTo(view)) fitted = true;
         if (us && anchor && !(anchor.live && view.live)) {
@@ -720,10 +721,10 @@
             if (!course && view.usNow) s += markAt(view.wp.marks[view.wp.mark(view.usNow)], true);
         } else if (view.wp) s += markAt(view.wp, true);
         const usB = ownTrail && view.all.find((b) => b.isUs);
-        if (usB) s += fullTrack(ownTrail.track, dark() ? DARK_US : usB.color, 1.2);
+        if (usB) s += fullTrack(trailTo(ownTrail, view), dark() ? DARK_US : usB.color, 1.2);
         for (const id of view.picked) {
             const b = boatTrails.has(id) && view.all.find((x) => x.id === id);
-            if (b) s += fullTrack(boatTrails.get(id).track, DRAW.vivid(b.color), 1.2, 1);
+            if (b) s += fullTrack(trailTo(boatTrails.get(id), view), DRAW.vivid(b.color), 1.2, 1);
         }
         hits = [];
         let anyTracker = false;

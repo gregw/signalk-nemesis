@@ -727,43 +727,68 @@ test('time slider goes back to the race start when the oldest report is later', 
     await ctx.close();
 });
 
-test('time slider: tracks are fetched and drawn while the finger keeps moving, on a slow network', async () => {
+test('time slider: redrawn while the finger keeps moving, on a slow network, mostly from what is held', async () => {
     const {ctx, page, errors} = await open(PHONE);
-    // At the webapp's own poll rate, so only the slider asks; each answer takes 300 ms.
+    // At the webapp's own poll rate, so only the slider asks; each answer takes 400 ms.
     await page.goto(srv.url);
     await page.locator('#conn', {hasText: 'live'}).waitFor();
-    let asked = 0;
-    await page.route('**/nemesis/tracks?*', async (route) => {
-        asked++;
-        await new Promise((r) => setTimeout(r, 300));
+    const asked = {tracks: 0, snapshot: 0, trails: 0};
+    await page.route(/nemesis\/(tracks|snapshot|trails)/, async (route) => {
+        asked[/nemesis\/(\w+)/.exec(route.request().url().replace('signalk-nemesis', ''))[1]]++;
+        await new Promise((r) => setTimeout(r, 400));
         await route.continue();
     });
     await tab(page, 'geo');
     await page.click('#timeBtn');
+    Object.assign(asked, {tracks: 0, snapshot: 0, trails: 0});
     const drag = await page.evaluate(async () => {
         const sl = document.getElementById('timeSlider');
-        const held = new Set([ND.model.tracksKey]);
-        let shown = 0;
-        // 3 s of movement with no pause, back from now.
-        for (let i = 1; i <= 75; i++) {
-            sl.value = String(Number(sl.max) - 30 - 3 * i);
-            sl.dispatchEvent(new Event('input'));
-            await new Promise((r) => setTimeout(r, 40));
-            const n = held.size;
-            held.add(ND.model.tracksKey);
-            if (held.size === n) continue;
+        const map = document.getElementById('mapcontent');
+        const whole = () => {
+            // The whole window at the time shown is held, and boats of then are drawn.
+            const m = ND.model;
             const others = ND.view.all.filter((b) => !b.isUs && b.cur).length;
-            if (others > 5 && document.querySelectorAll('#mapcontent polygon').length > 5) shown++;
+            return m.from <= ND.view.now - 60 * 60e3 && m.to >= ND.view.now && others > 5;
+        };
+        const out = {whole: 0, late: 0, steps: 0, redrawn: 0};
+        let was = '';
+        // 4 s of movement with no pause, back from now and forward again.
+        for (let i = 1; i <= 100; i++) {
+            const back = i <= 50 ? i : 100 - i;
+            sl.value = String(Number(sl.max) - 30 - 4 * back);
+            sl.dispatchEvent(new Event('input'));
+            if (i > 25) {
+                out.steps++;
+                if (whole()) out.whole++;
+                if (map.innerHTML !== was) out.redrawn++;
+                if (ND.view.all.some((b) => b.series.some((r) => r.t > ND.view.now))) out.late++;
+            }
+            was = map.innerHTML;
+            await new Promise((r) => setTimeout(r, 40));
         }
-        return {held: held.size - 1, shown};
+        return out;
     });
-    assert.ok(drag.held >= 4 && drag.shown >= 4, `new tracks while moving: ${JSON.stringify(drag)}`);
-    assert.ok(asked <= 12, `one request at a time: ${asked}`);
-    // At rest: the tracks of the time shown.
-    await waitFor(
-        () => page.evaluate(() => ND.model.tracksKey.startsWith(`at:${ND.model.viewT}:`)),
-        'the tracks of where the slider stopped'
-    );
+    const what = JSON.stringify({drag, asked});
+    assert.equal(drag.whole, drag.steps, `every step after the first fetch has its boats: ${what}`);
+    assert.equal(drag.redrawn, drag.steps, `and is drawn: ${what}`);
+    assert.equal(drag.late, 0, `nothing after the time shown: ${what}`);
+    assert.ok(asked.tracks >= 1 && asked.tracks <= 4, `few fetches: ${what}`);
+    assert.ok(asked.snapshot <= 1 && asked.trails <= 1, `no boat list or full tracks: ${what}`);
+
+    // The same boats and reports as when fetched afresh for that time.
+    const shown = () =>
+        page.evaluate(() => JSON.stringify(ND.view.all.map((b) => [b.id, b.series.map((r) => r.t), b.cur && b.cur.t])));
+    const held = await shown();
+    await page.evaluate(() => {
+        ND.model.tracksKey = '';
+        document.getElementById('timeSlider').dispatchEvent(new Event('input'));
+    });
+    await page.waitForFunction(() => ND.model.tracksKey !== '');
+    await page.waitForTimeout(100);
+    assert.equal(await shown(), held);
+    // Back to live: the live tracks again, and nothing held from the past.
+    await page.click('#liveBtn');
+    await page.waitForFunction(() => ND.model.tracksKey.startsWith('live:'));
     assert.deepEqual(errors, []);
     await ctx.close();
 });

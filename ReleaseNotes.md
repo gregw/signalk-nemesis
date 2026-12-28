@@ -1,5 +1,6 @@
 ## Unreleased
  + Time and Period sliders: the page is redrawn as the finger moves, not only when it stops.
+   Looking back, tracks for 3 hours either side are held, so most sliding needs no fetch.
  + Popup: its x no longer also taps what is under it, such as a tab.
  + Chart: a larger North arrow, on a disc so it stands out over tracks and map tiles.
  + Less work for a slow computer: once the full resolution window was full of our own samples,
