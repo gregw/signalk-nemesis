@@ -1031,6 +1031,18 @@ test('popup: a small table of speeds, less ours and TCF corrected, COG, range an
         assert.ok(Math.max(...heights) < 26, heights.join());
         const box = await page.locator('#tip').boundingBox();
         assert.ok(box.x >= 0 && box.x + box.width <= PHONE.viewport.width, JSON.stringify(box));
+        // Its longest line, with three figures everywhere, stays inside it too.
+        const over = await page.evaluate(() => {
+            const td = document.querySelector('#tip tr[data-row="lead"] .tipw');
+            const was = td.innerHTML;
+            td.innerHTML = '&minus;187.2nm &Delta; &minus;13.0nm/720m';
+            const t = document.querySelector('#tip');
+            const r = [t.scrollWidth - t.clientWidth, getComputedStyle(t).fontSize];
+            td.innerHTML = was;
+            return r;
+        });
+        assert.ok(over[0] <= 0, `popup overflows by ${over[0]} px`);
+        assert.equal(over[1], '15.6px');
         await shot(page, 'phone-popup-table');
 
         // Sorting by VMC places us by our whole track, not the samples Show draws.
