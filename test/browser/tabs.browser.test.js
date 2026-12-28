@@ -179,11 +179,11 @@ test('sign convention: Boats lead chart agrees with TCF Actual (+ = they are ahe
     const act = num(await row.locator('.sa .ac').textContent());
     const net = num(await row.locator('.chart.net .cv').textContent());
     assert.ok(Math.abs(net - (act - should)) <= 0.15, `net ${net} = actual ${act} - should ${should}`);
-    // The popup's Lead TCF is that Net, whatever Up is; none on ours.
+    // With TCF ticked the popup's Lead TCF is that Net, whatever Up is; none on ours.
     for (const up of ['course', 'cog', 'north']) {
         const [tip, chip] = await page.evaluate(
             ([id, up]) => {
-                ND.setPrefs({up});
+                ND.setPrefs({up, vecTcf: true});
                 ND.render(true);
                 ND.select(id, 5, 5);
                 const td = document.querySelector('#tip tr[data-row="net"]');
@@ -1011,7 +1011,7 @@ test('a boat selected on one tab stays selected on the others', async () => {
     await ctx.close();
 });
 
-test('popup: a small table of speeds, less ours and TCF corrected, COG, range and time', async () => {
+test('popup: a small table of speeds, less ours, COG, range, lead and time; its TCF box corrects them', async () => {
     const {ctx, page, errors} = await open(PHONE);
     await page.evaluate(() => ND.setPrefs({show: 'all'}));
     await page.selectOption('#upSel', 'waypoint');
@@ -1027,85 +1027,98 @@ test('popup: a small table of speeds, less ours and TCF corrected, COG, range an
         await page.evaluate(() => ND.setPrefs({show: 'nemeses'}));
         await page.waitForFunction(() => ND.view.all.find((b) => b.isUs).atReports);
         // The rows as shown, and as worked out from the reports.
-        const read = (id) =>
-            page.evaluate((id) => {
-                ND.render(true);
-                const v = ND.view;
-                const us = v.all.find((x) => x.isUs);
-                const b = id ? v.all.find((x) => x.id === id) : us;
-                ND.select(b.id);
-                const kn = (x) => UNITS.fmt(UNITS.kn(x), 1);
-                const d = (x) => DRAW.signed(UNITS.kn(x), 1).replace('&minus;', '\u2212');
-                const d2 = (x) => DRAW.signed(UNITS.nm(x), 1).replace('&minus;', '\u2212');
-                const i = b.series.indexOf(b.cur);
-                const u = v.usAt(b.cur.t);
-                const ctx = v.frame === 'north' ? {...v.ctx, frame: 'waypoint', wp: v.course || v.wp} : v.ctx;
-                const V = DERIVE.vmgAbs(b.series, i, ctx);
-                const o = DERIVE.ourVmgFor(b.series, i, ctx);
-                const k = us.tcf / b.tcf;
-                const I = DERIVE.vmcInstant(b.cur, ctx.wp);
-                const oi = DERIVE.vmcInstant(u, ctx.wp);
-                const rows = {};
-                for (const tr of document.querySelectorAll('#tip tr[data-row]'))
-                    rows[tr.dataset.row] = [...tr.children].map((c) => c.textContent);
-                return {
-                    rows,
-                    head: [...document.querySelectorAll('#tip .tiph td')].map((c) => c.textContent),
-                    text: document.querySelector('#tip').innerText,
-                    sog: b.cur.sogMs,
-                    instant: DERIVE.vmcInstant(b.cur, v.wp),
-                    instantKn: kn(DERIVE.vmcInstant(b.cur, v.wp)),
-                    wantSog: ['SOG', kn(b.cur.sogMs), d(b.cur.sogMs - u.sogMs), d(b.cur.sogMs * k - u.sogMs)],
-                    wantV: [kn(V), d(V - o), d(V * k - o)],
-                    lead: d2(
-                        v.frame === 'north'
-                            ? DERIVE.dtg(u, v.course || v.wp) - DERIVE.dtg(b.cur, v.course || v.wp)
-                            : DERIVE.lead(b.cur, u, v.frame, v.wp)
-                    ),
-                    net: (() => {
-                        const n = v.course ? ND.raceRow(v, b, b.cur).net : null;
-                        if (n == null) return null;
-                        const at = (r) => ND.raceRow(v, b, r).net;
-                        const g = DERIVE.leadChange(b.series, i, at, v.periodMs, v.staleMs);
-                        return `${d2(n)}nm` + (g ? ` Δ ${d2(g.d)}nm/${UNITS.fmtAge(g.ms)}` : '');
-                    })(),
-                    // The change since the period began, from the reports either side of then.
-                    gain: (() => {
-                        const at = (r) => {
-                            const o = v.usAt(r.t);
-                            if (!o) return null;
-                            if (v.frame === 'cog') return DERIVE.leadAlong(r, o, DERIVE.frameDir('cog', u));
-                            const to = v.frame === 'north' ? v.course || v.wp : v.wp;
-                            return DERIVE.dtg(o, to) - DERIVE.dtg(r, to);
-                        };
-                        const from = b.cur.t - v.periodMs;
-                        const n = b.series.findIndex((r) => r.t >= from);
-                        const [p, q] = [b.series[n - 1], b.series[n]];
-                        const usable = p && q.t - p.t <= v.staleMs && at(p) != null && at(q) != null;
-                        const f = usable ? (from - p.t) / (q.t - p.t) : 1;
-                        const was = usable ? at(p) + (at(q) - at(p)) * f : at(q);
-                        const ms = usable ? v.periodMs : b.cur.t - q.t;
-                        return `${d2(at(b.cur) - was)}nm/${UNITS.fmtAge(ms)}`;
-                    })(),
-                    dtg: UNITS.fmt(UNITS.nm(DERIVE.dtg(b.cur, v.frame === 'waypoint' ? v.wp : v.course || v.wp)), 1),
-                    dtgName: v.frame !== 'waypoint' && v.course ? 'DTF' : 'DTG',
-                    // Theirs less ours, the short way round.
-                    turn: (() => {
-                        const x = Math.round(((((b.cur.cogRad - u.cogRad) * 180) / Math.PI + 540) % 360) - 180);
-                        return `${x > 0 ? '+' : x < 0 ? '\u2212' : ''}${Math.abs(x)}°`;
-                    })(),
-                    wantI: ['VMC', kn(I), d(I - oi), d(I * k - oi)],
-                    range: UNITS.fmt(UNITS.nm(GEO.distance(u, b.cur)), 1)
-                };
-            }, id);
+        const read = (id, flip = false) =>
+            page.evaluate(
+                ([id, flip]) => {
+                    ND.render(true);
+                    const v = ND.view;
+                    const us = v.all.find((x) => x.isUs);
+                    const b = id ? v.all.find((x) => x.id === id) : us;
+                    ND.select(b.id);
+                    const box = document.getElementById('tipTcf');
+                    const first = box && box.checked;
+                    if (flip) box.click();
+                    const tcf = !!box && document.getElementById('tipTcf').checked;
+                    const kn = (x) => UNITS.fmt(UNITS.kn(x), 1);
+                    const d = (x) => DRAW.signed(UNITS.kn(x), 1).replace('&minus;', '\u2212');
+                    const d2 = (x) => DRAW.signed(UNITS.nm(x), 1).replace('&minus;', '\u2212');
+                    const i = b.series.indexOf(b.cur);
+                    const u = v.usAt(b.cur.t);
+                    const ctx = v.frame === 'north' ? {...v.ctx, frame: 'waypoint', wp: v.course || v.wp} : v.ctx;
+                    const V = DERIVE.vmgAbs(b.series, i, ctx);
+                    const o = DERIVE.ourVmgFor(b.series, i, ctx);
+                    const k = tcf ? us.tcf / b.tcf : 1;
+                    const I = DERIVE.vmcInstant(b.cur, ctx.wp);
+                    const oi = DERIVE.vmcInstant(u, ctx.wp);
+                    const rows = {};
+                    for (const tr of document.querySelectorAll('#tip tr[data-row]'))
+                        rows[tr.dataset.row] = [...tr.children].map((c) => c.textContent);
+                    return {
+                        rows,
+                        first,
+                        tcf,
+                        head: [...document.querySelectorAll('#tip .tiph td')].map((c) => c.textContent),
+                        text: document.querySelector('#tip').innerText,
+                        sog: b.cur.sogMs,
+                        instant: DERIVE.vmcInstant(b.cur, v.wp),
+                        instantKn: kn(DERIVE.vmcInstant(b.cur, v.wp)),
+                        wantSog: ['SOG', kn(b.cur.sogMs), d(b.cur.sogMs * k - u.sogMs)],
+                        wantV: [kn(V), d(V * k - o)],
+                        lead: d2(
+                            v.frame === 'north'
+                                ? DERIVE.dtg(u, v.course || v.wp) - DERIVE.dtg(b.cur, v.course || v.wp)
+                                : DERIVE.lead(b.cur, u, v.frame, v.wp)
+                        ),
+                        net: (() => {
+                            const n = v.course ? ND.raceRow(v, b, b.cur).net : null;
+                            if (n == null) return null;
+                            const at = (r) => ND.raceRow(v, b, r).net;
+                            const g = DERIVE.leadChange(b.series, i, at, v.periodMs, v.staleMs);
+                            return `${d2(n)}nm` + (g ? ` Δ ${d2(g.d)}nm/${UNITS.fmtAge(g.ms)}` : '');
+                        })(),
+                        // The change since the period began, from the reports either side of then.
+                        gain: (() => {
+                            const at = (r) => {
+                                const o = v.usAt(r.t);
+                                if (!o) return null;
+                                if (v.frame === 'cog') return DERIVE.leadAlong(r, o, DERIVE.frameDir('cog', u));
+                                const to = v.frame === 'north' ? v.course || v.wp : v.wp;
+                                return DERIVE.dtg(o, to) - DERIVE.dtg(r, to);
+                            };
+                            const from = b.cur.t - v.periodMs;
+                            const n = b.series.findIndex((r) => r.t >= from);
+                            const [p, q] = [b.series[n - 1], b.series[n]];
+                            const usable = p && q.t - p.t <= v.staleMs && at(p) != null && at(q) != null;
+                            const f = usable ? (from - p.t) / (q.t - p.t) : 1;
+                            const was = usable ? at(p) + (at(q) - at(p)) * f : at(q);
+                            const ms = usable ? v.periodMs : b.cur.t - q.t;
+                            return `${d2(at(b.cur) - was)}nm/${UNITS.fmtAge(ms)}`;
+                        })(),
+                        dtg: UNITS.fmt(
+                            UNITS.nm(DERIVE.dtg(b.cur, v.frame === 'waypoint' ? v.wp : v.course || v.wp)),
+                            1
+                        ),
+                        dtgName: v.frame !== 'waypoint' && v.course ? 'DTF' : 'DTG',
+                        // Theirs less ours, the short way round.
+                        turn: (() => {
+                            const x = Math.round(((((b.cur.cogRad - u.cogRad) * 180) / Math.PI + 540) % 360) - 180);
+                            return `${x > 0 ? '+' : x < 0 ? '\u2212' : ''}${Math.abs(x)}°`;
+                        })(),
+                        wantI: ['VMC', kn(I), d(I * k - oi)],
+                        range: UNITS.fmt(UNITS.nm(GEO.distance(u, b.cur)), 1)
+                    };
+                },
+                [id, flip]
+            );
         const us = await read(null);
+        assert.equal(us.first, null, 'no TCF box on us');
         assert.ok(us.instant <= us.sog, 'never above SOG');
         assert.deepEqual(us.rows.vmg, ['VMC', us.instantKn]);
         assert.deepEqual(us.head, ['kn'], 'no differences on us');
         assert.deepEqual(Object.keys(us.rows), ['sog', 'vmg', 'cog', 'dtg', 'tcf']);
         assert.match(us.rows.tcf[1], /^\d\.\d{3}$/);
         assert.deepEqual(us.rows.dtg, [us.dtgName, `${us.dtg}nm`]);
-        // A TCF, so the two differences are not the same; TCF in View does not matter here.
+        // A TCF, so corrected and as sailed differ. The box opens as View's TCF.
         assert.equal((await srv.app.put(PUT_PATHS.setTcf, {id, tcf: 1.25})).status, 200);
         await page.waitForFunction((id) => ND.view.all.find((b) => b.id === id).tcf === 1.25, id);
         for (const [up, label] of [
@@ -1113,31 +1126,61 @@ test('popup: a small table of speeds, less ours and TCF corrected, COG, range an
             ['north', 'avg VMC'],
             ['waypoint', 'avg VMC']
         ]) {
-            await page.evaluate((up) => ND.setPrefs({up, vecTcf: up === 'cog'}), up);
+            await page.evaluate((up) => ND.setPrefs({up}), up);
             await page.waitForFunction((up) => ND.view.frame === up, up);
-            const p = await read(id);
-            const inst = up === 'cog' ? [] : ['vmc']; // VMG is of the moment already
-            const net = p.net === null ? [] : ['net'];
-            assert.deepEqual(
-                Object.keys(p.rows),
-                ['sog', ...inst, 'vmg', 'cog', 'range', 'lead', ...net, 'dtg', 'tcf'],
-                up
-            );
-            assert.deepEqual(p.rows.tcf, ['TCF', '1.250'], up);
-            if (net.length) assert.deepEqual(p.rows.net, ['Lead TCF', p.net], up);
-            assert.deepEqual(p.rows.lead, ['Lead', `${p.lead}nm Δ ${p.gain}`], up);
-            assert.deepEqual(p.rows.dtg, [p.dtgName, `${p.dtg}nm`], up);
-            if (inst.length) assert.deepEqual(p.rows.vmc, p.wantI, up);
-            assert.deepEqual(p.head, ['kn', 'Δ', 'Δ TCF']);
-            assert.deepEqual(p.rows.sog, p.wantSog, up);
-            assert.deepEqual(p.rows.vmg, [label, ...p.wantV], up);
-            assert.match(p.rows.cog[1], /^\d{3}° Δ [+\u2212]?\d{1,3}°$/);
-            assert.equal(p.rows.cog[1].split(' Δ ')[1], p.turn, up);
-            assert.match(p.rows.range[1], new RegExp(`^${p.range}nm @ \\d{3}°$`));
-            assert.match(p.text, /\d\d:\d\d \(.+ ago\)/);
-            assert.doesNotMatch(p.text, /next|us at/, 'nothing more');
+            const seen = {};
+            for (const [view, flip] of [
+                [false, false],
+                [false, true],
+                [true, false],
+                [true, true]
+            ]) {
+                await page.evaluate((vecTcf) => ND.setPrefs({vecTcf}), view);
+                const p = await read(id, flip);
+                const at = `${up}, View TCF ${view}${flip ? ', then tapped' : ''}`;
+                assert.equal(p.first, view, `${at}: opens as View`);
+                assert.equal(p.tcf, view !== flip, at);
+                seen[p.tcf] = p.rows;
+                const inst = up === 'cog' ? [] : ['vmc']; // VMG is of the moment already
+                const lead = p.tcf && p.net !== null ? 'net' : 'lead';
+                assert.deepEqual(Object.keys(p.rows), ['sog', ...inst, 'vmg', 'cog', 'range', lead, 'dtg', 'tcf'], at);
+                assert.deepEqual(p.rows.tcf, ['TCF', '1.250'], at);
+                if (lead === 'net') assert.deepEqual(p.rows.net, ['Lead TCF', p.net], at);
+                else assert.deepEqual(p.rows.lead, ['Lead', `${p.lead}nm Δ ${p.gain}`], at);
+                assert.deepEqual(p.rows.dtg, [p.dtgName, `${p.dtg}nm`], at);
+                if (inst.length) assert.deepEqual(p.rows.vmc, p.wantI, at);
+                assert.deepEqual(p.head, ['kn', p.tcf ? 'Δ TCF' : 'Δ'], at);
+                assert.deepEqual(p.rows.sog, p.wantSog, at);
+                assert.deepEqual(p.rows.vmg, [label, ...p.wantV], at);
+                assert.match(p.rows.cog[1], /^\d{3}° Δ [+\u2212]?\d{1,3}°$/);
+                assert.equal(p.rows.cog[1].split(' Δ ')[1], p.turn, at);
+                assert.match(p.rows.range[1], new RegExp(`^${p.range}nm @ \\d{3}°$`));
+                assert.match(p.text, /\d\d:\d\d \(.+ ago\)/);
+                assert.doesNotMatch(p.text, /next|us at/, 'nothing more');
+            }
+            assert.notEqual(seen.true.sog[2], seen.false.sog[2], `${up}: the box changes the difference`);
+            assert.equal(seen.true.sog[1], seen.false.sog[1], `${up}: not the SOG`);
         }
-        await page.evaluate(() => ND.setPrefs({vecTcf: true}));
+        // On Vectors it opens as the TCF box there. A finger's tap changes this popup only, and
+        // keeps it open and on the screen.
+        await page.evaluate(() => ND.setPrefs({vecTcf: true, velTcf: false}));
+        await tab(page, 'vectors');
+        await page.evaluate((id) => ND.select(id, 380, 400), id);
+        assert.equal(await page.isChecked('#tipTcf'), false, 'as Vectors');
+        const lbl = await page.locator('#tip .tiptcf').boundingBox();
+        assert.ok(lbl.height >= 28 && lbl.width >= 44, `a finger's size: ${JSON.stringify(lbl)}`);
+        await page.locator('#tip .tiptcf').tap();
+        assert.equal(await page.isChecked('#tipTcf'), true);
+        assert.equal(await page.locator('#tip').isVisible(), true, 'still open');
+        assert.deepEqual(await page.evaluate(() => [ND.prefs.vecTcf, ND.prefs.velTcf]), [true, false]);
+        const wide = await page.locator('#tip').boundingBox();
+        assert.ok(wide.x >= 0 && wide.x + wide.width <= PHONE.viewport.width, JSON.stringify(wide));
+        await shot(page, 'phone-popup-tcf');
+        await page.evaluate((id) => ND.select(id, 380, 400), id);
+        assert.equal(await page.isChecked('#tipTcf'), false, 'opened again: as Vectors');
+        await shot(page, 'phone-popup-sailed');
+        await page.evaluate(() => ND.setPrefs({vecTcf: false}));
+        await tab(page, 'boats');
         // The difference in COG across north, both ways; none when either COG is unknown.
         const cogs = await page.evaluate((id) => {
             const b = ND.view.all.find((x) => x.id === id);

@@ -1372,7 +1372,8 @@ svg .hi {
     text-align: left;
 }
 
-/* The nemesis box in the boat popup: big enough for a finger. */
+/* The TCF and nemesis boxes in the boat popup: big enough for a finger. */
+.tip .tiptcf,
 .tip .tipnem {
     display: inline-flex;
     align-items: center;
@@ -1381,6 +1382,12 @@ svg .hi {
     padding: 4px 0;
     cursor: pointer;
 }
+.tip .tiptcf {
+    margin-top: 0;
+    padding: 6px 8px 6px 0;
+    color: #fff;
+}
+.tip .tiptcf input,
 .tip .tipnem input {
     width: 18px;
     height: 18px;

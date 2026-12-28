@@ -964,7 +964,7 @@ const ND = (() => {
             `<b>${DRAW.esc(b.name)}</b><span id="tipNemMark">${b.nemesis ? ' &#9876;' : ''}</span>` +
             (b.design ? ` <span class="tipt" id="tipDesign">${DRAW.esc(b.design)}</span>` : '') +
             (b.aisName ? ` <span class="tipt">AIS: ${DRAW.esc(b.aisName)}</span>` : '') +
-            tipTable(view, b, i, u) +
+            `<div id="tipBody">${tipTable(view, b, i, u, tipTcf())}</div>` +
             // Mark or clear it as a nemesis here, as its icon on Boats (decided 2026-12-07).
             (b.isUs
                 ? ''
@@ -984,6 +984,14 @@ const ND = (() => {
         y = Math.max(m, Math.min(y, vh - m - h));
         el.style.left = x + 'px';
         el.style.top = y + 'px';
+        // TCF: the same report's numbers, corrected or as sailed. For this popup only.
+        $('tipBody').addEventListener('change', (e) => {
+            if (e.target.id !== 'tipTcf') return;
+            $('tipBody').innerHTML = tipTable(view, b, i, u, e.target.checked);
+            // Other text may be wider: keep it on the screen, else leave it where it is.
+            const right = window.innerWidth - m - el.offsetWidth;
+            if (el.offsetLeft > right) el.style.left = Math.max(m, right) + 'px';
+        });
         // Closed by the click, not the press: hidden on the press, the click of the same tap
         // went to what was under the popup (a tab). Only for a press that began on the x: the
         // tap that opened the popup may end with the x under the finger.
@@ -1025,16 +1033,21 @@ const ND = (() => {
         });
     }
 
+    /** TCF in a popup as it opens: the TCF box of Vectors on that tab, else the Chart's in View. */
+    const tipTcf = () => !!(prefs.tab === 'vectors' ? prefs.velTcf : prefs.vecTcf);
+
     /*
      * The popup's numbers, kept to a small table (Greg, 2026-12-28): the speeds of report i of
-     * boat b, less ours at its time (u), and the same corrected by our TCF / theirs, whatever
-     * View, TCF says; then COG, range and bearing from us, lead, distance to go, and the report's time. The second
+     * boat b, and less ours at its time (u); then COG, range and bearing from us, lead, distance
+     * to go, and the report's time. With tcf (the box in its heading) the differences are of
+     * their speed times our TCF / theirs, and the lead is the corrected one (Net on Race); what
+     * is measured, their speeds included, stays as it is (Greg, 2026-12-28). The second
      * speed is toward Up as Up measures: VMC toward a point, VMG along a direction; with North
      * up, the VMC along the course when there is one, else toward the Waypoint. Theirs is
      * averaged since their previous report, as on Boats, so it can pass their SOG and says
      * avg, under a row for their VMC at the report itself; ours is of this moment. No row when there is nothing to measure toward.
      */
-    function tipTable(view, b, i, u) {
+    function tipTable(view, b, i, u, tcf) {
         const s = b.series[i] || b.cur;
         const north = view.frame === 'north';
         const wp = north && view.course ? view.course : view.wp;
@@ -1057,18 +1070,19 @@ const ND = (() => {
         };
         const gain = lead == null ? null : DERIVE.leadChange(b.series, i, leadAt, view.periodMs, view.staleMs);
         // The lead corrected for TCF: the Race tab's Net, whatever Up is (Greg, 2026-12-28).
+        // None without a course or a start: the lead as sailed then, and named so.
         const netAt = (r) => raceRow(view, b, r).net;
-        const net = u && view.course ? netAt(s) : null;
+        const net = tcf && u && view.course ? netAt(s) : null;
         const netGain = net == null ? null : DERIVE.leadChange(b.series, i, netAt, view.periodMs, view.staleMs);
         const dtg = DERIVE.dtg(s, to);
         const us = view.all.find((x) => x.isUs);
-        const ratio = us && us.tcf > 0 && b.tcf > 0 ? us.tcf / b.tcf : 1;
+        const ratio = tcf && us && us.tcf > 0 && b.tcf > 0 ? us.tcf / b.tcf : 1;
         const kn = (x) => UNITS.fmt(UNITS.kn(x), 1);
         const speed = (key, label, theirs, ours) => {
-            const d = (r) => DRAW.signed(theirs == null || ours == null ? null : UNITS.kn(theirs * r - ours), 1);
+            const d = theirs == null || ours == null ? null : UNITS.kn(theirs * ratio - ours);
             return (
                 `<tr data-row="${key}"><th>${label}</th><td>${kn(theirs)}</td>` +
-                (u ? `<td>${d(1)}</td><td>${d(ratio)}</td>` : '') +
+                (u ? `<td>${DRAW.signed(d, 1)}</td>` : '') +
                 '</tr>'
             );
         };
@@ -1082,10 +1096,12 @@ const ND = (() => {
             `${DRAW.signed(UNITS.nm(m), 1)}nm` +
             (g == null ? '' : ` &Delta; ${DRAW.signed(UNITS.nm(g.d), 1)}nm/${UNITS.fmtAge(g.ms)}`);
         const wide = (key, label, text) =>
-            `<tr data-row="${key}"><th>${label}</th><td class="tipw" colspan="3">${text}</td></tr>`;
+            `<tr data-row="${key}"><th>${label}</th><td class="tipw" colspan="2">${text}</td></tr>`;
         return (
             '<table class="tiptab">' +
-            `<tr class="tiph"><th></th><td>kn</td>${u ? '<td>&Delta;</td><td>&Delta; TCF</td>' : ''}</tr>` +
+            '<tr class="tiph"><th>' +
+            (u ? `<label class="tiptcf"><input type="checkbox" id="tipTcf"${tcf ? ' checked' : ''}>TCF</label>` : '') +
+            `</th><td>kn</td>${u ? `<td>&Delta;${tcf ? ' TCF' : ''}</td>` : ''}</tr>` +
             speed('sog', 'SOG', s.sogMs, u && u.sogMs) +
             // Theirs of the moment of the report too, against ours then (Greg, 2026-12-28).
             (averaged ? speed('vmc', 'VMC', DERIVE.vmcInstant(s, wp), u && DERIVE.vmcInstant(u, wp)) : '') +
@@ -1105,8 +1121,11 @@ const ND = (() => {
                       `${UNITS.fmt(UNITS.nm(GEO.distance(u, s)), 1)}nm @ ${pad3(UNITS.deg(GEO.bearing(u, s)))}&deg;`
                   )
                 : '') +
-            (lead == null ? '' : wide('lead', 'Lead', leadText(lead, gain))) +
-            (net == null ? '' : wide('net', 'Lead TCF', leadText(net, netGain))) +
+            (net != null
+                ? wide('net', 'Lead TCF', leadText(net, netGain))
+                : lead != null
+                  ? wide('lead', 'Lead', leadText(lead, gain))
+                  : '') +
             (dtg == null ? '' : wide('dtg', to.isCourse ? 'DTF' : 'DTG', `${UNITS.fmt(UNITS.nm(dtg), 1)}nm`)) +
             wide('tcf', 'TCF', b.tcf.toFixed(3)) +
             '</table>' +

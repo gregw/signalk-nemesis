@@ -22,10 +22,11 @@
    site's Yachts page.
  + Popup: text 20% larger.
  + Popup: the boat's TCF.
- + Popup: Lead TCF, the lead corrected for TCF, the same as Net on Race, and its change over
-   the period.
+ + Popup: a TCF box at the top, at first as the TCF box in the Chart's View (on Vectors, its
+   own). Ticked, the differences in speed are TCF corrected, and Lead is Lead TCF: the lead
+   corrected for TCF, the same as Net on Race, and its change over the period.
  + Popup: a small table: SOG and VMC (VMG with Up a direction), each with the difference from
-   us at the time of the boat's report, as sailed and TCF corrected; then COG and
+   us at the time of the boat's report; then COG and
    its difference from ours (+ to the right), range and
    bearing from us, lead toward Up (+ when it is ahead), its change over the period (+ when it gained on us), DTF or DTG, and the report's time. Another boat has two VMC rows: at its
    report, and avg, averaged since its previous one. The next mark and the period's average are gone.
