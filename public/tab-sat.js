@@ -130,7 +130,10 @@
         const last = c && c.maps[c.maps.length - 1];
         $('curStatus').textContent = !c
             ? ''
-            : (last ? `Latest held: ${ND.day(last.t)}. ` : 'No map held. ') +
+            : (last
+                  ? `Latest held: ${ND.day(last.t)}. ` +
+                    (c.maps.length > 1 ? `${c.maps.length} held, from ${ND.day(c.maps[0].t)}. ` : '')
+                  : 'No map held. ') +
               (c.state === 'error'
                   ? 'Last try failed: ' + c.error
                   : c.state === 'fetching'

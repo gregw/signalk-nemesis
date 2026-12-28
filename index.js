@@ -833,9 +833,10 @@ module.exports = function (app, deps = {}) {
             // webapp shows, and the view it shows it in.
             const satView = req.query.sat ? parseWant(req.query.sat) : null;
             if (satView) s.satellite.want(satView);
-            // cur=1: this webapp is showing ocean currents.
-            if (req.query.cur) s.current.want();
             const snap = snapshotOf(s, s.clock(), viewOf(s));
+            // cur=1: this webapp is showing ocean currents, looking back too: the race's maps,
+            // from its start, or with none known from the oldest report held.
+            if (req.query.cur) s.current.want(snap.start ? snap.start.t : (snap.oldestT ?? null));
             s.walkedTo = lastArrival(); // everything got so far has its mark and distance sailed
             // Here, not in snapshotOf: radar and satellite images never go into an exported
             // review page. at=<epoch ms>: the time the Chart shows, moved back: the images

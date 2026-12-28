@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {Current, newestOf, parseMap, LOOK_EVERY_MS, MAX_MAPS} = require('../lib/current');
+const {Current, listOf, parseMap, LOOK_EVERY_MS, MAX_MAPS} = require('../lib/current');
 const CUR = require('../public/current');
 const {oceanSim, das, ascii} = require('./sim/ocean-sim');
 const {tmpdir} = require('./sim/tmpdir');
@@ -41,11 +41,14 @@ test('parseMap: the grid from the answer, m/s by its scale, null on land', () =>
     assert.throws(() => parseMap(ascii(60, 200, 425, 525, field), 'Attributes {}'), /no scale/);
 });
 
-test('newestOf: the newest daily map listed, whatever the order; null for none', () => {
+test('listOf: the daily maps listed, oldest first', () => {
     const p = (s) => `IMOS/OceanCurrent/GSLA/NRT/2026/IMOS_OceanCurrent_HV_${s}Z_GSLA_FV02_NRT.nc`;
     const xml = ['20261226T000000', '20260101T180000'].map((s) => `<dataset urlPath="${p(s)}">`).join('\n');
-    assert.deepEqual(newestOf(xml), {stamp: '20261226T000000', path: p('20261226T000000')});
-    assert.equal(newestOf('<catalog/>'), null);
+    assert.deepEqual(
+        listOf(xml),
+        ['20260101T180000', '20261226T000000'].map((stamp) => ({stamp, path: p(stamp)}))
+    );
+    assert.deepEqual(listOf('<catalog/>'), []);
 });
 
 test('nothing asked until wanted; the newest map only, then a look every 3 hours', async () => {
@@ -138,6 +141,68 @@ test('at most 14 maps held, the newest', async () => {
     assert.equal(files[0], '20261203T000000.json');
     assert.equal(x.cur.mapPath('20261201T000000'), null);
     assert.equal(x.cur.mapPath('../user'), null);
+});
+
+test("the race's maps: those out so far, the rest as they come, kept after newer ones", async () => {
+    const stampOf = (t) => new Date(t).toISOString().replace(/[-:]/g, '').slice(0, 15);
+    const start = Date.UTC(2026, 11, 26, 2);
+    const DAY = 86400e3;
+    // Each day's map comes out 2 days and 23 hours after its time.
+    const x = setup({days: []});
+    const publish = (now) => {
+        x.sim.days.length = 0;
+        for (let t = Date.UTC(2026, 11, 20); t + 71 * 3600e3 <= now; t += DAY) x.sim.days.push(stampOf(t));
+        x.setNow(now);
+    };
+    const visit = async (startT) => {
+        x.cur.want(startT);
+        await x.cur.busy;
+    };
+    const held = () => x.cur.summary().maps.map((m) => m.f.slice(4, 8));
+    publish(Date.UTC(2026, 11, 29));
+    await visit(null);
+    assert.deepEqual(held(), ['1226'], 'no race known: the newest only');
+    await visit(start);
+    assert.deepEqual(held(), ['1226'], 'the one nearest the start is the newest');
+    // Not looked at again until the race is over, over the new year.
+    publish(Date.UTC(2027, 0, 4));
+    await visit(start);
+    assert.deepEqual(held(), ['1226', '1227', '1228', '1229', '1230', '1231', '0101']);
+    const log = x.sim.log.length;
+    x.pass(LOOK_EVERY_MS);
+    await visit(start);
+    assert.equal(x.sim.log.length, log + 2, 'nothing fetched twice: the two lists only');
+    // Weeks later, the newest each day: the race's are still held.
+    for (let d = 8; d <= 30; d++) {
+        publish(Date.UTC(2027, 0, d));
+        await visit(start);
+    }
+    const all = held();
+    for (const d of ['1226', '1227', '1231', '0101', '0105', '0127']) assert.ok(all.includes(d), `${d} in ${all}`);
+    assert.ok(all.length <= MAX_MAPS + 12, `bounded: ${all.length}`);
+    // The Chart then has, at each time of the race, the map of within half a day.
+    for (let t = start; t < start + 7 * DAY; t += 3 * 3600e3)
+        assert.ok(Math.abs(CUR.pick(x.cur.summary().maps, t).t - t) <= DAY / 2, new Date(t).toISOString());
+    // Another race: its maps at once, this one's dropped but for the newest.
+    await visit(Date.UTC(2026, 11, 21, 2));
+    assert.ok(held().includes('1221') && x.cur.summary().state === 'ok', held().join());
+    assert.deepEqual(x.errors, []);
+});
+
+test("the race's maps: a break part way keeps those got, and goes on from there", async () => {
+    const x = setup({days: ['20261225T000000', '20261226T000000', '20261227T000000', '20261228T000000']});
+    const fetch = x.sim.fetch;
+    let n = 0;
+    x.cur.fetch = (u, o) => (++n > 5 ? Promise.reject(new Error('offline')) : fetch(u, o));
+    const start = Date.UTC(2026, 11, 25, 2);
+    x.cur.want(start);
+    await x.cur.busy;
+    assert.deepEqual([x.cur.summary().state, x.cur.summary().maps.length], ['error', 2]);
+    x.cur.fetch = fetch;
+    x.pass(61e3);
+    x.cur.want(start);
+    await x.cur.busy;
+    assert.deepEqual([x.cur.summary().state, x.cur.summary().maps.length], ['ok', 4]);
 });
 
 test('webapp: the current at a place, between grid points; none on land or off the map', () => {
