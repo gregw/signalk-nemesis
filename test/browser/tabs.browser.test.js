@@ -490,7 +490,7 @@ test('display boxes keep the selected boat: Vectors TCF and Wind, the Chart View
     await page.click('#viewBtn');
     await page.click('#namesLbl');
     await page.click('#namesLbl');
-    assert.equal(await sel(), other, 'still selected after View, Names');
+    assert.equal(await sel(), other, 'still selected after View, Labels');
     // Elsewhere still clears it.
     await tab(page, 'tcf');
     await page.evaluate(() =>
@@ -2276,7 +2276,7 @@ test('Limit strip chart ranges: lead and Net at most 5 nm per hour of period, sp
     await ctx.close();
 });
 
-test('Chart: basemap selector; View popup with Course, Wind, Names, Initials, Radar, Satellite, COG indicator, Relative performance and TCF', async () => {
+test('Chart: basemap selector; View popup with Course, Wind, Labels, Initials, Radar, Satellite, COG indicator, Relative performance and TCF', async () => {
     const {ctx, page, errors} = await open(PHONE);
     await tab(page, 'geo');
     // One line of header on a phone, the basemap a selector.
@@ -2296,7 +2296,7 @@ test('Chart: basemap selector; View popup with Course, Wind, Names, Initials, Ra
     assert.deepEqual(labels, [
         'Course',
         'Wind',
-        'Names',
+        'Labels',
         'Initials',
         'Radar',
         'Satellite',
@@ -2328,7 +2328,7 @@ test('Chart: basemap selector; View popup with Course, Wind, Names, Initials, Ra
     assert.equal(await page.isChecked('#relPerfChk'), true, 'Instant on by default');
     assert.equal(await page.isChecked('#relPerfAvgChk'), true, 'Average on by default');
     assert.equal(await page.isChecked('#vecTcfChk'), true, 'TCF on by default');
-    assert.equal(await page.isChecked('#namesChk'), false, 'Names off by default');
+    assert.equal(await page.isChecked('#namesChk'), false, 'Labels off by default');
     assert.equal(await page.isChecked('#radarChk'), true, 'Radar on by default');
     assert.equal(await page.isDisabled('#radarChk'), true, 'but greyed out with no radar picked');
     await shot(page, 'phone-geo-view');
@@ -2339,7 +2339,7 @@ test('Chart: basemap selector; View popup with Course, Wind, Names, Initials, Ra
     assert.equal(await names(), 0);
     const ourName = await page.evaluate(() => ND.view.visible.find((b) => b.isUs).name);
     const allText = await page.locator('#mapcontent text').allTextContents();
-    assert.ok(!allText.includes('US') && !allText.includes(ourName), `no label on us with Names off: ${allText}`);
+    assert.ok(!allText.includes('US') && !allText.includes(ourName), `no label on us with Labels off: ${allText}`);
     await page.locator('#cogLbl').tap();
     await page.waitForTimeout(POLL);
     assert.ok((await lines()) > 5, 'COG indicator lines');
@@ -2358,14 +2358,14 @@ test('Chart: basemap selector; View popup with Course, Wind, Names, Initials, Ra
     const ours = await page.evaluate(() => ND.view.visible.find((b) => b.isUs).name);
     assert.ok(texts.includes(ours), `our name ${ours} in ${texts}`);
     await shot(page, 'phone-geo-names');
-    // Initials in place of Names, a little larger; never both.
+    // Initials in place of Labels, a little larger; never both.
     const boxes = async () => [await page.isChecked('#namesChk'), await page.isChecked('#initialsChk')];
     const size = () => page.locator('#mapcontent text.bname').first().getAttribute('font-size').then(Number);
     const nameSize = await size();
     assert.deepEqual(await boxes(), [true, false]);
     await page.locator('#initialsLbl').tap();
     await page.waitForTimeout(POLL);
-    assert.deepEqual(await boxes(), [false, true], 'Initials unticks Names');
+    assert.deepEqual(await boxes(), [false, true], 'Initials unticks Labels');
     const inits = await page.locator('#mapcontent text.bname').allTextContents();
     assert.ok(inits.length > 5 && inits.every((t) => /^[\p{Lu}\p{N}]{1,6}$/u.test(t)), inits.join());
     assert.ok(inits.includes(await page.evaluate((n) => DRAW.initials(n), ours)), 'ours too');
@@ -2394,7 +2394,7 @@ test('Chart: basemap selector; View popup with Course, Wind, Names, Initials, Ra
     await page.locator('#initialsLbl').tap();
     await page.locator('#namesLbl').tap();
     await page.waitForTimeout(POLL);
-    assert.deepEqual(await boxes(), [true, false], 'Names unticks Initials');
+    assert.deepEqual(await boxes(), [true, false], 'Labels unticks Initials');
     // A tap outside closes it; the choices are remembered.
     await page.locator('#mapLine').tap();
     assert.ok(await page.locator('#viewpop').isHidden(), 'closed by a tap outside');

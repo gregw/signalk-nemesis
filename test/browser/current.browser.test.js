@@ -12,6 +12,7 @@ const path = require('node:path');
 const {chromium} = require('playwright');
 const {startDevServer} = require('../sim/dev-server');
 const {oceanSim} = require('../sim/ocean-sim');
+const CUR = require('../../public/current');
 
 const POLL = 300;
 const SHOT_DIR = process.env.SHOT_DIR;
@@ -38,11 +39,12 @@ test.after(async () => {
 /** Each arrow on the screen: its direction (degrees clockwise from up), from its drawn line. */
 const arrows = (page) =>
     page.evaluate(() => {
-        const el = document.querySelector('#mapcurrent .curline');
-        if (!el) return [];
-        const k = el.getScreenCTM();
-        return el
-            .getAttribute('d')
+        const els = [...document.querySelectorAll('#mapcurrent .curline')];
+        if (!els.length) return [];
+        const k = els[0].getScreenCTM();
+        return els
+            .map((el) => el.getAttribute('d'))
+            .join('')
             .split('M')
             .slice(1)
             .map((s) => {
@@ -91,6 +93,17 @@ test('View, Current: arrows and speeds, the right way whatever Up is; asked for 
     const n = await arrows(page);
     assert.ok(n.length >= 6 && n.length <= 170, `${n.length} arrows`);
     for (const a of n) assert.ok(Math.abs(a.deg - 45) < 1 && a.len > 15, JSON.stringify(a));
+    // The speeds only with Labels, off at first; Initials instead: none.
+    const speeds = page.locator('#mapcurrent .curkn');
+    assert.equal(await speeds.count(), 0, 'no speeds without Labels');
+    await page.click('#viewBtn');
+    assert.equal((await page.textContent('#namesLbl')).trim(), 'Labels');
+    await page.check('#namesChk');
+    assert.equal(await speeds.count(), n.length);
+    await page.check('#initialsChk');
+    assert.equal(await speeds.count(), 0);
+    await page.check('#namesChk');
+    await page.click('#viewBtn');
     const kn = await page.locator('#mapcurrent .curkn').allTextContents();
     assert.equal(kn.length, n.length);
     assert.deepEqual([...new Set(kn)], ['1.0']);
@@ -135,5 +148,69 @@ test('View, Current: arrows and speeds, the right way whatever Up is; asked for 
     assert.doesNotMatch(await page.textContent('#mapLine'), /current/);
     assert.doesNotMatch(await page.textContent('#mapoverlay'), /IMOS/);
     assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
+test('View, Current: arrows coloured by strength, on a light and the Dark basemap', async () => {
+    const ctx = await browser.newContext(PHONE);
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(8000);
+    // Stronger to the south: every strength on one chart.
+    await page.route('**/current/map*', async (route) => {
+        const r = await route.fetch();
+        const m = await r.json();
+        for (let j = 0; j < m.h; j++)
+            for (let i = 0; i < m.w; i++) {
+                const kn = Math.max(0, Math.min(2.6, 1.25 + (-31.3 - (m.lat0 + j * m.d)) * 0.5));
+                m.u[j * m.w + i] = 0;
+                m.v[j * m.w + i] = m.lon0 + i * m.d < 151 ? null : -kn * KN;
+            }
+        await route.fulfill({response: r, json: m});
+    });
+    await page.goto(srv.url + '?poll=' + POLL);
+    await page.locator('#conn', {hasText: 'live'}).waitFor();
+    await page.click('#tabbar button[data-tab="geo"]');
+    await page.selectOption('#upSel', 'north');
+    await page.click('#viewBtn');
+    await page.check('#curChk');
+    await page.click('#viewBtn');
+    await page.locator('#mapcurrent .curline').first().waitFor({state: 'attached'});
+    const box = await page.locator('#map').boundingBox();
+    await page.evaluate(
+        ([x, y]) => {
+            for (let i = 0; i < 60 && ND.tabs.geo.state().zoom > 7; i++)
+                document
+                    .getElementById('map')
+                    .dispatchEvent(
+                        new WheelEvent('wheel', {deltaY: 200, clientX: x, clientY: y, bubbles: true, cancelable: true})
+                    );
+        },
+        [box.x + box.width / 2, box.y + box.height / 2]
+    );
+    await page.waitForFunction(() => document.querySelectorAll('#mapcurrent .curline').length === 5);
+    // Zoomed out: many, with a speed (Labels) at every other one each way.
+    const many = (await arrows(page)).length;
+    assert.ok(many >= 80, `${many} arrows`);
+    await page.evaluate(() => {
+        ND.setPrefs({names: true});
+        ND.render(true);
+    });
+    const speeds = await page.locator('#mapcurrent .curkn').count();
+    assert.ok(speeds > many / 8 && speeds < many / 2.5, `${speeds} speeds on ${many} arrows`);
+    for (const [base, name] of [
+        ['white', 'COLORS'],
+        ['dark', 'COLORS_DARK']
+    ]) {
+        await page.selectOption('#baseSel', base);
+        const got = await page.$$eval('#mapcurrent .curline', (ps) =>
+            ps.map((p) => [p.getAttribute('stroke'), Number(p.getAttribute('stroke-width'))])
+        );
+        assert.deepEqual(
+            got,
+            CUR[name].map((c, k) => [c, CUR.WIDTHS[k]]),
+            base
+        );
+        if (SHOT_DIR) await page.screenshot({path: path.join(SHOT_DIR, `phone-current-strength-${base}.png`)});
+    }
     await ctx.close();
 });

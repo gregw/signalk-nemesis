@@ -76,7 +76,7 @@ const ND = (() => {
             velTcf: false, // Vectors: velocities TCF corrected (x our TCF / its TCF)
             velWind: true, // Vectors: wind ladder (rungs across the wind, kn toward it)
             cogLines: false, // Chart: each boat's SOG/COG line ahead (View, COG indicator)
-            names: false, // Chart: boat names beside the hulls (View, Names)
+            names: false, // Chart: names beside the hulls, and other labels (View, Labels)
             initials: false, // Chart: their initials instead (View, Initials); never with names
             relPerf: true, // Chart: a halo per boat, green gaining on us on corrected time, red losing, now (View)
             relPerfAvg: true, // Chart: the same averaged over the period; with relPerf, now as a ring on it (View)

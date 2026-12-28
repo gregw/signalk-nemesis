@@ -154,7 +154,25 @@ test('webapp: the current at a place, between grid points; none on land or off t
     assert.equal(CUR.at(m, -42, 149.85), null, 'nearest to land');
 });
 
-test('webapp: the map nearest the time shown, within a week; arrows 44 to 88 px apart', () => {
+test('webapp: a colour each half knot, the last from 2 kn, further from the background the stronger', () => {
+    assert.deepEqual([0.1, 0.49, 0.5, 1, 1.6, 2, 4].map(CUR.band), [0, 0, 1, 2, 3, 4, 4]);
+    const lum = (hex) =>
+        [1, 3, 5]
+            .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+            .map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4))
+            .reduce((s, x, i) => s + x * [0.2126, 0.7152, 0.0722][i], 0);
+    const contrast = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+    for (const [colors, bg] of [
+        [CUR.COLORS, '#ffffff'],
+        [CUR.COLORS_DARK, '#2f4f4f']
+    ]) {
+        const c = colors.map((x) => contrast(x, bg));
+        assert.ok(c[0] >= 2.2, `the weakest is seen: ${c[0]}`);
+        for (let i = 1; i < c.length; i++) assert.ok(c[i] / c[i - 1] >= 1.2, `step ${i} on ${bg}: ${c.join()}`);
+    }
+});
+
+test('webapp: the map nearest the time shown, within a week; arrows closer when zoomed out', () => {
     const day = (d) => ({f: String(d), t: Date.UTC(2026, 11, d)});
     const maps = [day(24), day(26), day(27)];
     const at = (d, h = 0) => (CUR.pick(maps, Date.UTC(2026, 11, d, h)) || {}).f;
@@ -163,8 +181,16 @@ test('webapp: the map nearest the time shown, within a week; arrows 44 to 88 px 
     assert.equal(at(26, 13), '27');
     assert.equal(at(1), undefined);
     assert.equal(CUR.pick([], 0), null);
-    for (const s of [256 * 2 ** 5, 256 * 2 ** 8.4, 256 * 2 ** 13.99]) {
-        const px = CUR.stepFor(s) * s;
-        assert.ok(px >= 44 && px < 88, `${px}`);
+    // Zoomed out, 24 to 48 px; from where the map's points are 44 px apart, 44 to 88.
+    for (const [z, min] of [
+        [4, 24],
+        [6.7, 24],
+        [7.4, 24],
+        [9, 44],
+        [12.99, 44]
+    ]) {
+        const s = 256 * 2 ** z;
+        const px = CUR.stepFor(s, 0.2) * s;
+        assert.ok(px >= min && px < 2 * min, `zoom ${z}: ${px}`);
     }
 });

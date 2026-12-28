@@ -5,7 +5,10 @@
      * is for the time shown, the current at a place, and where the arrows go.
      */
     const MAX_APART_MS = 7 * 86400e3; // a map further from the time shown says little
-    const MIN_STEP_PX = 44; // arrows are this to twice this apart
+    // Arrows are at least this far apart, up to twice it: closer when zoomed out, where that
+    // shows more of the map (Greg, 2026-12-29), than when closer than the map's own points.
+    const MIN_STEP_PX = 24;
+    const NEAR_STEP_PX = 44;
 
     /** The map of maps ([{f, t}]) nearest in time to t, or null. Eddies move slowly: either side. */
     function pick(maps, t) {
@@ -47,12 +50,26 @@
     }
 
     /**
-     * The spacing of the arrows in Mercator world units, at scale px a unit: a power of 2, so
-     * they stay at the same places while the Chart is moved, and only double when zoomed.
+     * The spacing of the arrows in Mercator world units, at scale px a unit, for a map with
+     * points d degrees apart: a power of 2, so they stay at the same places while the Chart is
+     * moved, and only double or halve when zoomed.
      */
-    const stepFor = (scale) => Math.pow(2, -Math.floor(Math.log2(scale / MIN_STEP_PX)));
+    function stepFor(scale, d) {
+        const px = Math.max(MIN_STEP_PX, Math.min(NEAR_STEP_PX, (d / 360) * scale));
+        return Math.pow(2, Math.ceil(Math.log2(px / scale)));
+    }
 
-    const CUR = {MAX_APART_MS, MIN_STEP_PX, pick, at, stepFor};
+    /*
+     * Colours by strength (Greg, 2026-12-29), a step each half knot, the last from 2 kn: one
+     * hue, further from the background the stronger. Not green to red, which are the halos'.
+     */
+    const COLORS = ['#5fb8ab', '#2b968a', '#00756a', '#00524a', '#002e29'];
+    const COLORS_DARK = ['#5fa89f', '#70bcb1', '#87d2c6', '#a9ebe0', '#ffffff'];
+    const WIDTHS = [1.4, 1.7, 2.1, 2.6, 3.1];
+    /** Which of them a current of kn knots has. */
+    const band = (kn) => Math.max(0, Math.min(COLORS.length - 1, Math.floor(kn * 2)));
+
+    const CUR = {MAX_APART_MS, MIN_STEP_PX, NEAR_STEP_PX, COLORS, COLORS_DARK, WIDTHS, pick, at, stepFor, band};
     if (typeof module !== 'undefined' && module.exports) module.exports = CUR;
     else root.CUR = CUR;
 })(this);

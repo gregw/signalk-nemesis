@@ -1,6 +1,6 @@
 ## Unreleased
  + Chart: View, Current: the ocean current off eastern Australia, as arrows with their speed
-   in knots, from the daily maps of IMOS OceanCurrent (two to three days old; no tide or wind
+   in knots (with View, Labels ticked), darker and thicker the stronger, from the daily maps of IMOS OceanCurrent (two to three days old; no tide or wind
    drift, and unreliable close to the coast). Off at first; needs internet to fetch, then kept.
  + Time: hold down ‹ or › to keep stepping, about an hour of the race a second.
  + Time and Period sliders: the page is redrawn as the finger moves, not only when it stops.
@@ -22,8 +22,9 @@
    next mark picker.
  + Chart: the selected boat's track is drawn in full colour, not faded with age, and stays
    when another boat is selected; tap an empty part of the chart to clear them all.
+ + Chart: View, Names is now called Labels.
  + Chart: View, Initials: the first letter of each word of the boats' names, a little larger,
-   in place of Names.
+   in place of Labels.
  + Popup: the boat's design after its name, for boats in the picked CYCA race, from the race
    site's Yachts page.
  + Popup: text 20% larger.

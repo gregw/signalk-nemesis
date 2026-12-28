@@ -98,13 +98,13 @@ test('View, Satellite: fetched only while shown; the tile placed by Mercator; th
     assert.ok(px[0] < px[1] * 0.9 && px[0] >= 9, `note ${px[0]} px, status ${px[1]} px`);
     await shot(page, 'tablet-setup-weather');
 
-    // The Chart, View: Names before Radar and Satellite; Satellite off at first.
+    // The Chart, View: Labels before Radar and Satellite; Satellite off at first.
     await page.click('#tabbar button[data-tab="geo"]');
     await page.selectOption('#upSel', 'north');
     await page.click('#viewBtn');
     const labels = (await page.locator('#viewpop label').allTextContents()).map((s) => s.trim());
     const at = (name) => labels.indexOf(name);
-    assert.ok(at('Names') >= 0 && at('Names') < at('Radar') && at('Radar') < at('Satellite'), labels.join(', '));
+    assert.ok(at('Labels') >= 0 && at('Labels') < at('Radar') && at('Radar') < at('Satellite'), labels.join(', '));
     assert.equal(await page.isChecked('#satChk'), false);
     assert.equal(await page.isVisible('#satSel'), false, 'no picture selector without Satellite');
     await page.waitForTimeout(3 * POLL);

@@ -164,7 +164,7 @@
                 s += `<path class="radarcov" d="M${pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join('L')}Z" fill="#2a6fdb" fill-opacity="0.04" stroke="#2a6fdb" stroke-opacity="0.55" stroke-width="1" stroke-dasharray="5 4"/>`;
             }
         // The picked range: a dotted ring round each radar, as on the Bureau's own images,
-        // labelled at its north point with Names.
+        // labelled at its north point with Labels.
         for (const p of parts) {
             const pts = RADAR.ring(p.site, km).map(([lat, lon]) => projPx(mercX(lon), mercY(lat)));
             s += `<path class="radarring" d="M${pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join('L')}Z" fill="none" stroke="#2a6fdb" stroke-opacity="0.6" stroke-width="1" stroke-dasharray="1.5 3"/>`;
@@ -177,7 +177,7 @@
             const [x, y] = projPx(mercX(p.site.lon), mercY(p.site.lat));
             s +=
                 `<g class="radarsite"><rect x="${(x - 3.5).toFixed(1)}" y="${(y - 3.5).toFixed(1)}" width="7" height="7" fill="#fff" stroke="#2a6fdb" stroke-width="1.5" transform="rotate(45, ${x.toFixed(1)}, ${y.toFixed(1)})"/>` +
-                // Its name with View, Names, as the boats'.
+                // Its name with View, Labels, as the boats'.
                 (ND.prefs.names
                     ? `<text transform="rotate(${rotDeg.toFixed(3)}, ${x.toFixed(1)}, ${y.toFixed(1)})" x="${(x + 8).toFixed(1)}" y="${(y + 4).toFixed(1)}" font-family="${FONT}" font-size="10" fill="#2a6fdb" stroke="#fff" stroke-width="3" paint-order="stroke">${DRAW.esc(p.site.name)} radar</text>`
                     : '') +
@@ -248,7 +248,7 @@
 
     /*
      * Ocean current (View, Current): the held map nearest the time shown (public/current.js),
-     * as arrows the way the water goes, longer the faster, each with its speed in knots; a dot
+     * as arrows the way the water goes, longer, darker (brighter on Dark) and thicker the faster, with View, Labels each with its speed in knots; a dot
      * where it is under 0.1 kn. Over radar and satellite, under the tracks. Rebuilt only when
      * the view or the map changes. Returns what the line above the chart says of it, or null.
      */
@@ -282,7 +282,7 @@
             if (pick || c.state === 'fetching' || c.state === 'idle') return 'current: fetching';
             return 'current: no map' + (c.error ? ` (${DRAW.esc(c.error)})` : '');
         }
-        const key = `${center.wx}|${center.wy}|${zoom}|${W}x${H}|${rotDeg.toFixed(3)}|${pick.f}|${dark()}`;
+        const key = `${center.wx}|${center.wy}|${zoom}|${W}x${H}|${rotDeg.toFixed(3)}|${pick.f}|${dark()}|${!!ND.prefs.names}`;
         if (key !== curKey) {
             curKey = key;
             const [svg, n] = currentArrows(m);
@@ -293,12 +293,14 @@
     }
     function currentArrows(m) {
         const sc = scale();
-        const step = CUR.stepFor(sc);
+        const step = CUR.stepFor(sc, m.d);
+        const close = step * sc < CUR.NEAR_STEP_PX; // too close for a speed at each: every other one
         const R = Math.hypot(W, H) / 2 / sc;
         const col = dark() ? '#7fe3d4' : '#00796b';
         const halo = dark() ? BG.dark : '#ffffff';
-        const lines = [];
-        const heads = [];
+        const colors = dark() ? CUR.COLORS_DARK : CUR.COLORS;
+        const lines = colors.map(() => ''); // by strength
+        const heads = colors.map(() => '');
         let dots = '';
         let text = '';
         let n = 0;
@@ -320,8 +322,11 @@
                 const dx = Math.sin(dir);
                 const dy = -Math.cos(dir);
                 const p = (a, b) => `${(x + a * dx - b * dy).toFixed(1)} ${(y + a * dy + b * dx).toFixed(1)}`;
-                lines.push(`M${p(-len / 2, 0)}L${p(len / 2 - 5, 0)}`);
-                heads.push(`M${p(len / 2, 0)}L${p(len / 2 - 8, 4)}L${p(len / 2 - 8, -4)}Z`);
+                const k = CUR.band(kn);
+                lines[k] += `M${p(-len / 2, 0)}L${p(len / 2 - 5, 0)}`;
+                const hw = 3.3 + CUR.WIDTHS[k] / 2;
+                heads[k] += `M${p(len / 2, 0)}L${p(len / 2 - 8, hw)}L${p(len / 2 - 8, -hw)}Z`;
+                if (!ND.prefs.names || (close && (i % 2 || j % 2))) continue;
                 // Its speed beside its middle, below or to the right, upright whatever the rotation.
                 const a = dir - d2r(rotDeg);
                 const side = Math.sin(a) > 0.3 || (Math.sin(a) > -0.3 && Math.cos(a) > 0) ? 1 : -1;
@@ -330,9 +335,15 @@
                 text += `<text class="curkn" transform="rotate(${rotDeg.toFixed(3)}, ${x.toFixed(1)}, ${y.toFixed(1)})" x="${tx.toFixed(1)}" y="${ty.toFixed(1)}">${UNITS.fmt(kn, 1)}</text>`;
             }
         const svg =
-            `<path d="${lines.join('')}" fill="none" stroke="${halo}" stroke-width="4" stroke-opacity="0.7"/>` +
-            `<path class="curline" d="${lines.join('')}" fill="none" stroke="${col}" stroke-width="1.8"/>` +
-            `<path class="curhead" d="${heads.join('')}" fill="${col}"/>` +
+            `<path d="${lines.join('')}" fill="none" stroke="${halo}" stroke-width="5" stroke-opacity="0.7"/>` +
+            colors
+                .map((c, k) =>
+                    lines[k]
+                        ? `<path class="curline" d="${lines[k]}" fill="none" stroke="${c}" stroke-width="${CUR.WIDTHS[k]}"/>` +
+                          `<path class="curhead" d="${heads[k]}" fill="${c}"/>`
+                        : ''
+                )
+                .join('') +
             dots +
             `<g font-family="${FONT}" font-size="10" text-anchor="middle" fill="${col}" stroke="${halo}" stroke-width="3" paint-order="stroke">${text}</g>`;
         return [n ? svg : '', n];
@@ -1154,7 +1165,7 @@
         ])
             $(id).addEventListener('change', (e) => {
                 const set = {[key]: e.target.checked};
-                // Names or Initials: ticking one unticks the other.
+                // Labels or Initials: ticking one unticks the other.
                 if (e.target.checked && key === 'names') set.initials = false;
                 if (e.target.checked && key === 'initials') set.names = false;
                 ND.setPrefs(set);

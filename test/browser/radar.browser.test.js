@@ -139,8 +139,8 @@ test('Setup, Weather: the list nearest first; tick a radar; the Chart shows it n
         `ring centred: ${JSON.stringify(fit)}`
     );
     assert.equal(await page.locator('#mapradar .radarsite').count(), 1, 'its mark');
-    // Its name only with View, Names (off at first), as the boats'.
-    assert.equal(await page.locator('#mapradar .radarsite text').count(), 0, 'no name with Names off');
+    // Its name only with View, Labels (off at first), as the boats'.
+    assert.equal(await page.locator('#mapradar .radarsite text').count(), 0, 'no name with Labels off');
     await page.click('#viewBtn');
     await page.check('#namesChk');
     await page.locator('#mapradar .radarsite text', {hasText: 'Nearby radar'}).waitFor({state: 'attached'});
