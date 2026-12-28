@@ -984,10 +984,15 @@ const ND = (() => {
         y = Math.max(m, Math.min(y, vh - m - h));
         el.style.left = x + 'px';
         el.style.top = y + 'px';
-        $('tipClose').addEventListener('pointerdown', (e) => {
-            e.stopPropagation();
-            e.preventDefault();
-            el.style.display = 'none'; // closes the popup, keeps the highlight
+        // Closed by the click, not the press: hidden on the press, the click of the same tap
+        // went to what was under the popup (a tab). Only for a press that began on the x: the
+        // tap that opened the popup may end with the x under the finger.
+        let pressed = false;
+        $('tipClose').addEventListener('pointerdown', () => {
+            pressed = true;
+        });
+        $('tipClose').addEventListener('click', () => {
+            if (pressed) el.style.display = 'none'; // closes the popup, keeps the highlight
         });
         const nem = $('tipNem');
         if (nem)

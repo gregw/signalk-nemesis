@@ -1,4 +1,5 @@
 ## Unreleased
+ + Popup: its x no longer also taps what is under it, such as a tab.
  + Chart: a larger North arrow, on a disc so it stands out over tracks and map tiles.
  + Less work for a slow computer: once the full resolution window was full of our own samples,
    every poll walked our whole track again. That also left other boats without their distance

@@ -727,6 +727,39 @@ test('time slider goes back to the race start when the oldest report is later', 
     await ctx.close();
 });
 
+test('boat popup: its x over a tab closes the popup and leaves the tab, by touch and by mouse', async () => {
+    for (const how of ['tap', 'click']) {
+        const {ctx, page, errors} = await open(how === 'tap' ? PHONE : TABLET);
+        await tab(page, 'boats');
+        for (const over of ['#tabbar [data-tab="vectors"]', '#tabbar [data-tab="geo"]', '#timeBtn']) {
+            const id = await page.evaluate((q) => {
+                const b = ND.model.snap.boats.find((x) => !x.isUs && x.name);
+                ND.select(b.id, 100, 300);
+                // Put the x over the middle of the control.
+                const mid = (e) => {
+                    const r = e.getBoundingClientRect();
+                    return [r.x + r.width / 2, r.y + r.height / 2];
+                };
+                const tip = document.getElementById('tip');
+                const [cx, cy] = mid(document.querySelector(q));
+                const [x, y] = mid(document.getElementById('tipClose'));
+                tip.style.left = parseFloat(tip.style.left) + cx - x + 'px';
+                tip.style.top = parseFloat(tip.style.top) + cy - y + 'px';
+                return b.id;
+            }, over);
+            assert.ok(id != null);
+            await page.locator('#tipClose')[how]();
+            await page.waitForTimeout(400); // a late click would have landed
+            const what = `${how} over ${over}`;
+            assert.equal(await page.locator('#tip').isVisible(), false, `${what}: closed`);
+            assert.equal(await page.evaluate(() => ND.prefs.tab), 'boats', `${what}: same tab`);
+            assert.equal(await page.locator('#timepop').isVisible(), false, `${what}: no time popup`);
+        }
+        assert.deepEqual(errors, []);
+        await ctx.close();
+    }
+});
+
 test('time popup: look back an hour, then back to live', async () => {
     const {ctx, page} = await open(TABLET);
     await tab(page, 'boats');
