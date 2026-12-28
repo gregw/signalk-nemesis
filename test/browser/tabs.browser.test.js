@@ -323,6 +323,52 @@ test("Chart: the selected boat's track in full colour, not faded with age; the o
     assert.ok(new Set(r.sel.map((p) => p.w)).size > 1, 'still tapered');
     assert.ok(r.rest.length > 10 && r.rest.every((p) => p.o < 1 && !/ 100% /.test(p.c)), 'the others faded');
     await shot(page, 'geo-selected-track');
+    // Another boat: the first keeps its track, both to the start too, but only one is selected.
+    const first = r.hue;
+    const hues = () =>
+        page.evaluate(() => {
+            const of = (q) => [
+                ...new Set([...document.querySelectorAll(q)].map((p) => p.getAttribute('stroke').split(' ')[0]))
+            ];
+            return {
+                tail: of('#mapcontent .seltrack').sort(),
+                full: of('#mapcontent polyline.full[opacity="1"]').sort()
+            };
+        });
+    const second = await page.evaluate(() => {
+        const b = ND.view.visible.find((x) => !x.isUs && x.cur && x.series.length > 5 && x.id !== ND.view.sel);
+        ND.select(b.id, 5, 5);
+        return DRAW.colorFor(b.id).split(' ')[0];
+    });
+    const both = [first, second].sort();
+    await waitFor(async () => (await hues()).full.length === 2, 'both full tracks');
+    assert.deepEqual(await hues(), {tail: both, full: both});
+    assert.equal(await page.locator('#mapcontent polygon.hi').count(), 1, 'one boat selected');
+    // The popup's close, another tab and the time keep them; empty chart clears them all.
+    await page.click('#tipClose');
+    await tab(page, 'boats');
+    await tab(page, 'geo');
+    await page.waitForTimeout(POLL * 2);
+    assert.deepEqual((await hues()).tail, both, 'kept');
+    await shot(page, 'geo-selected-tracks');
+    const empty = await page.evaluate(() => {
+        const m = document.querySelector('#map').getBoundingClientRect();
+        const hulls = [...document.querySelectorAll('#mapcontent polygon, #mapcontent circle')].map((e) =>
+            e.getBoundingClientRect()
+        );
+        for (let y = m.top + 30; y < Math.min(m.bottom, innerHeight) - 30; y += 15)
+            for (let x = m.left + 30; x < m.right - 30; x += 15)
+                if (
+                    document.elementFromPoint(x, y)?.closest('#map') &&
+                    hulls.every((h) => Math.hypot(h.x + h.width / 2 - x, h.y + h.height / 2 - y) > 60)
+                )
+                    return {x, y};
+        return null;
+    });
+    await page.mouse.click(empty.x, empty.y);
+    await page.waitForFunction(() => ND.view.sel == null && !ND.view.picked.size);
+    await waitFor(async () => (await page.locator('#mapcontent .seltrack').count()) === 0, 'tails cleared');
+    assert.deepEqual(await hues(), {tail: [], full: []}, 'all cleared');
     // Our own: near black, so only not faded.
     await page.evaluate(() => ND.select(ND.view.all.find((b) => b.isUs).id, 5, 5));
     await page.waitForFunction(

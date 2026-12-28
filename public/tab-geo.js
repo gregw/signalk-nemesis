@@ -489,43 +489,54 @@
     }
 
     /*
-     * Full tracks back to the race start (GET /trails): ours, and the selected boat's, as
-     * thin lines under the period's tails. Fetched again when the view time, the selection
-     * or the start changes, and live once a minute; a failed fetch is retried after 10 s.
+     * Full tracks back to the race start (GET /trails): ours, and that of each boat selected
+     * since the selection was cleared (view.picked), as thin lines under the period's tails.
+     * One request at a time, a boat each (ours comes with every one), the latest selected
+     * first. Fetched again when the view time or the start changes, and live once a minute; a
+     * failed fetch is retried after 10 s.
      */
     const COURSE_OFFSET_PX = 3; // course legs drawn this far right of their direction
     const TRAILS_REFRESH_MS = 60e3;
     const TRAILS_RETRY_MS = 10e3;
-    let trails = null; // {key, own: [[t, lat, lon]], boat: {id, track} | null, failed}
-    let trailsAt = 0;
+    let ownTrail = null; // {base, at, failed, track: [[t, lat, lon]]}; base: the view time and start
+    const boatTrails = new Map(); // boat id -> the same
     let trailsBusy = false;
 
     function wantTrails(view) {
         const toT = ND.model.viewT;
-        const sel = view.sel && view.sel !== ND.OWN_ID ? view.sel : '';
-        const st = view.snap.start ? view.snap.start.t : null;
-        const key = `${toT ?? 'live'}|${sel}|${st}`;
-        const age = Date.now() - trailsAt;
-        const due =
-            !trails ||
-            trails.key !== key ||
-            (trails.failed && age > TRAILS_RETRY_MS) ||
-            (toT == null && age > TRAILS_REFRESH_MS);
-        if (!due || trailsBusy) return;
+        const base = `${toT ?? 'live'}|${view.snap.start ? view.snap.start.t : null}`;
+        const ids = [...view.picked].filter((id) => id !== ND.OWN_ID).reverse();
+        for (const id of boatTrails.keys()) if (!ids.includes(id)) boatTrails.delete(id);
+        if (trailsBusy) return;
+        const due = (e) => {
+            if (!e || e.base !== base) return true;
+            const age = Date.now() - e.at;
+            return (e.failed && age > TRAILS_RETRY_MS) || (toT == null && age > TRAILS_REFRESH_MS);
+        };
+        const id = ids.find((x) => due(boatTrails.get(x))) ?? null;
+        if (id === null && !due(ownTrail)) return;
         trailsBusy = true;
-        const q = [toT != null ? `toT=${Math.round(toT)}` : '', sel ? `id=${encodeURIComponent(sel)}` : '']
+        const q = [toT != null ? `toT=${Math.round(toT)}` : '', id ? `id=${encodeURIComponent(id)}` : '']
             .filter(Boolean)
             .join('&');
+        const got = (track) => ({base, at: Date.now(), failed: false, track: track || []});
+        // Failed: what is held for this time and start is kept.
+        const lost = (e) => ({...got(e && e.base === base ? e.track : []), failed: true});
         ND.api
             .get('/trails' + (q ? '?' + q : ''))
             .then(
-                (r) => (trails = {key, own: r.own || [], boat: r.boat || null}),
-                () => (trails = {key, own: trails && trails.key === key ? trails.own : [], boat: null, failed: true})
+                (r) => {
+                    ownTrail = got(r.own);
+                    if (id) boatTrails.set(id, got(r.boat && r.boat.track));
+                },
+                () => {
+                    ownTrail = lost(ownTrail);
+                    if (id) boatTrails.set(id, lost(boatTrails.get(id)));
+                }
             )
             .finally(() => {
-                trailsAt = Date.now();
                 trailsBusy = false;
-                redraw();
+                redraw(); // and the next one due
             });
     }
 
@@ -562,7 +573,7 @@
         if (whole) {
             for (const m of (view.snap && view.snap.course) || [])
                 if (Number.isFinite(m.lat) && Number.isFinite(m.lon)) pts.push([mercX(m.lon), mercY(m.lat)]);
-            for (const [, lat, lon] of (trails && trails.own) || []) pts.push([mercX(lon), mercY(lat)]);
+            for (const [, lat, lon] of (ownTrail && ownTrail.track) || []) pts.push([mercX(lon), mercY(lat)]);
         }
         if (!pts.length) return false;
         const xs = pts.map((p) => p[0]);
@@ -615,7 +626,7 @@
             // at the race start, with no track yet: framed again once the time moves on).
             if (!fitted && fitTo(view, true)) {
                 follow = false;
-                if (trails && !trails.failed && trails.own.length > 1) fitted = true;
+                if (ownTrail && !ownTrail.failed && ownTrail.track.length > 1) fitted = true;
             }
         } else if (!fitted && fitTo(view)) fitted = true;
         if (us && anchor && !(anchor.live && view.live)) {
@@ -702,15 +713,16 @@
             // Up = Course with the course hidden: just our next mark.
             if (!course && view.usNow) s += markAt(view.wp.marks[view.wp.mark(view.usNow)], true);
         } else if (view.wp) s += markAt(view.wp, true);
-        if (trails) {
-            const usB = view.all.find((b) => b.isUs);
-            if (usB) s += fullTrack(trails.own, dark() ? DARK_US : usB.color, 1.2);
-            const selB = trails.boat && view.all.find((b) => b.id === trails.boat.id && b.id === view.sel);
-            if (selB) s += fullTrack(trails.boat.track, DRAW.vivid(selB.color), 1.2, 1);
+        const usB = ownTrail && view.all.find((b) => b.isUs);
+        if (usB) s += fullTrack(ownTrail.track, dark() ? DARK_US : usB.color, 1.2);
+        for (const id of view.picked) {
+            const b = boatTrails.has(id) && view.all.find((x) => x.id === id);
+            if (b) s += fullTrack(boatTrails.get(id).track, DRAW.vivid(b.color), 1.2, 1);
         }
         hits = [];
         let anyTracker = false;
-        const z = (x) => (x.b.id === view.sel ? 2 : x.b.isUs ? 1 : 0); // us, then the selection, on top
+        // The boats selected before, us, then the selection, on top.
+        const z = (x) => (x.b.id === view.sel ? 3 : x.b.isUs ? 2 : view.picked.has(x.b.id) ? 1 : 0);
         boats.sort((a, b) => z(a) - z(b));
         const projected = boats.map(({b, pts}) => ({
             b,
@@ -744,11 +756,11 @@
                     (DERIVE.ageFrac(proj[i].t, view.now, spanMs) + DERIVE.ageFrac(proj[i + 1].t, view.now, spanMs)) / 2;
                 segs.push([proj[i].px, proj[i].py, proj[i + 1].px, proj[i + 1].py, f]);
             }
-            // The selected boat's track in full colour, not faded with age (Greg, 2026-12-28): its
-            // width still tapers.
-            const isSel = b.id === view.sel;
-            const trackColor = isSel ? DRAW.vivid(b.color) : b.color;
-            s += isSel
+            // The track of each boat selected (view.picked) in full colour, not faded with age
+            // (Greg, 2026-12-28): its width still tapers.
+            const full = view.picked.has(b.id);
+            const trackColor = full ? DRAW.vivid(b.color) : b.color;
+            s += full
                 ? DRAW.taper(segs, trackColor, wMin, wMax, 1, 1, ' class="seltrack"')
                 : DRAW.taper(segs, trackColor, wMin, wMax, 0.08, 0.9);
             const hi = b.id === view.sel ? ' class="hi"' : '';
@@ -768,11 +780,11 @@
                         s += `<text class="bname" ${upright(q.px, q.py)} x="${(q.px + 14).toFixed(1)}" y="${(q.py + 4).toFixed(1)}" font-family="${FONT}" font-size="${ND.prefs.names ? 10 : 13}" fill="${b.color}" stroke="#fff" stroke-width="3" paint-order="stroke">${DRAW.esc(label)}</text>`;
                 } else {
                     const fr = DERIVE.ageFrac(q.t, view.now, spanMs);
-                    const op = isSel ? 1 : (0.1 + 0.55 * fr).toFixed(2);
+                    const op = full ? 1 : (0.1 + 0.55 * fr).toFixed(2);
                     if (DRAW.isTracker(q)) {
                         // A tracker fix: a ring, a little larger, so it reads as hollow.
                         anyTracker = true;
-                        s += `<circle cx="${q.px.toFixed(1)}" cy="${q.py.toFixed(1)}" r="3" fill="#fff" stroke="${trackColor}" stroke-width="1.4" opacity="${isSel ? 1 : (0.25 + 0.65 * fr).toFixed(2)}"/>`;
+                        s += `<circle cx="${q.px.toFixed(1)}" cy="${q.py.toFixed(1)}" r="3" fill="#fff" stroke="${trackColor}" stroke-width="1.4" opacity="${full ? 1 : (0.25 + 0.65 * fr).toFixed(2)}"/>`;
                     } else
                         s += `<circle cx="${q.px.toFixed(1)}" cy="${q.py.toFixed(1)}" r="2.2" fill="${trackColor}" opacity="${op}"/>`;
                 }

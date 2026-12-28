@@ -1,5 +1,6 @@
 ## Unreleased
- + Chart: the selected boat's track is drawn in full colour, not faded with age.
+ + Chart: the selected boat's track is drawn in full colour, not faded with age, and stays
+   when another boat is selected; tap an empty part of the chart to clear them all.
  + Chart: View, Initials: the first letter of each word of the boats' names, a little larger,
    in place of Names.
  + Popup: the boat's design after its name, for boats in the picked CYCA race, from the race

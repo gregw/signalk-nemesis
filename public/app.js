@@ -136,6 +136,9 @@ const ND = (() => {
     let again = false; // a poll was asked for while one was in flight
     let authNeeded = false;
     let sel = null; // selected boat id (highlight + popup), shared by all tabs
+    // The boats selected since the selection was last cleared, sel among them: the Chart keeps
+    // the track of each (Greg, 2026-12-28).
+    const picked = new Set();
     // Optimistic edits not yet confirmed: re-applied over every snapshot so a poll that
     // started before the PUT can't flicker them back.
     const pendingNemesis = new Map();
@@ -636,6 +639,7 @@ const ND = (() => {
             all,
             visible,
             sel,
+            picked,
             usSeries: usAll, // our whole track to now, whatever Show draws of it
             usAt
         };
@@ -841,7 +845,13 @@ const ND = (() => {
             b.classList.toggle('attn', attn);
         const t = tabs[prefs.tab];
         if (t) t.render(view, force);
-        if (sel != null && !view.all.some((b) => b.id === sel)) clearSel();
+        // A boat no longer known: only it goes.
+        for (const id of picked) if (!view.all.some((b) => b.id === id)) picked.delete(id);
+        if (sel != null && !picked.has(sel)) {
+            sel = null;
+            tip().style.display = 'none';
+            render(true);
+        }
     }
 
     function renderConn() {
@@ -912,12 +922,14 @@ const ND = (() => {
     function select(id, clientX, clientY, t) {
         if (id == null) return clearSel();
         sel = id;
+        picked.add(id);
         render(true);
         showTip(id, clientX, clientY, t);
     }
     function clearSel() {
-        const had = sel != null;
+        const had = sel != null || picked.size > 0;
         sel = null;
+        picked.clear();
         tip().style.display = 'none';
         if (had) render(true);
     }
@@ -1066,7 +1078,7 @@ const ND = (() => {
 
     // Any tap that is not on a boat (each surface marks its own hits) and not in the popup ends the selection.
     document.addEventListener('pointerdown', (ev) => {
-        if (sel == null) return;
+        if (sel == null && !picked.size) return;
         const t = ev.target;
         // Tabs, the top bar, sorting, chart layout and the display controls above a plot
         // (Vectors TCF and Wind, the Chart's buttons and View boxes) keep it: the selection
