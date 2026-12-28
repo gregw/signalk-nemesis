@@ -1095,6 +1095,7 @@ const ND = (() => {
             (lead == null ? '' : wide('lead', 'Lead', leadText(lead, gain))) +
             (net == null ? '' : wide('net', 'Lead TCF', leadText(net, netGain))) +
             (dtg == null ? '' : wide('dtg', to.isCourse ? 'DTF' : 'DTG', `${UNITS.fmt(UNITS.nm(dtg), 1)}nm`)) +
+            wide('tcf', 'TCF', b.tcf.toFixed(3)) +
             '</table>' +
             `<div class="tipt">${new Date(s.t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hour12: false})} ` +
             `(${UNITS.fmtAge(view.now - s.t)} ago)</div>`

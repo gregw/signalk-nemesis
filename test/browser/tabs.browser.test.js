@@ -1069,7 +1069,8 @@ test('popup: a small table of speeds, less ours and TCF corrected, COG, range an
         assert.ok(us.instant <= us.sog, 'never above SOG');
         assert.deepEqual(us.rows.vmg, ['VMC', us.instantKn]);
         assert.deepEqual(us.head, ['kn'], 'no differences on us');
-        assert.deepEqual(Object.keys(us.rows), ['sog', 'vmg', 'cog', 'dtg']);
+        assert.deepEqual(Object.keys(us.rows), ['sog', 'vmg', 'cog', 'dtg', 'tcf']);
+        assert.match(us.rows.tcf[1], /^\d\.\d{3}$/);
         assert.deepEqual(us.rows.dtg, [us.dtgName, `${us.dtg}nm`]);
         // A TCF, so the two differences are not the same; TCF in View does not matter here.
         assert.equal((await srv.app.put(PUT_PATHS.setTcf, {id, tcf: 1.25})).status, 200);
@@ -1084,7 +1085,12 @@ test('popup: a small table of speeds, less ours and TCF corrected, COG, range an
             const p = await read(id);
             const inst = up === 'cog' ? [] : ['vmc']; // VMG is of the moment already
             const net = p.net === null ? [] : ['net'];
-            assert.deepEqual(Object.keys(p.rows), ['sog', ...inst, 'vmg', 'cog', 'range', 'lead', ...net, 'dtg'], up);
+            assert.deepEqual(
+                Object.keys(p.rows),
+                ['sog', ...inst, 'vmg', 'cog', 'range', 'lead', ...net, 'dtg', 'tcf'],
+                up
+            );
+            assert.deepEqual(p.rows.tcf, ['TCF', '1.250'], up);
             if (net.length) assert.deepEqual(p.rows.net, ['Lead TCF', p.net], up);
             assert.deepEqual(p.rows.lead, ['Lead', `${p.lead}nm Δ ${p.gain}`], up);
             assert.deepEqual(p.rows.dtg, [p.dtgName, `${p.dtg}nm`], up);
