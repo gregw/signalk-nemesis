@@ -2300,6 +2300,7 @@ test('Chart: basemap selector; View popup with Course, Wind, Names, Initials, Ra
         'Initials',
         'Radar',
         'Satellite',
+        'Current',
         'COG indicator',
         'Instant',
         'Average',

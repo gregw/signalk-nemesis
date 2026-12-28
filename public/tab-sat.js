@@ -125,6 +125,17 @@
                       : 'Fetched only while a Chart shows satellite.');
         }
         $('satStatus').textContent = st;
+        // The ocean current maps, from the snapshot.
+        const c = view && view.snap && view.snap.current;
+        const last = c && c.maps[c.maps.length - 1];
+        $('curStatus').textContent = !c
+            ? ''
+            : (last ? `Latest held: ${ND.day(last.t)}. ` : 'No map held. ') +
+              (c.state === 'error'
+                  ? 'Last try failed: ' + c.error
+                  : c.state === 'fetching'
+                    ? 'Fetching.'
+                    : 'Looked for only while a Chart shows it.');
     }
 
     // The radar pane is Setup, Weather: radar, then satellite.

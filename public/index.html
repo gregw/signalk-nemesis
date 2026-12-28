@@ -189,6 +189,11 @@
                                     ><input type="checkbox" id="satChk" />Satellite</label
                                 >
                                 <label
+                                    id="curLbl"
+                                    title="ocean current off eastern Australia, in knots: a daily map, two to three days old, from satellite sea level (IMOS OceanCurrent). No tide or wind drift, and unreliable close to the coast"
+                                    ><input type="checkbox" id="curChk" />Current</label
+                                >
+                                <label
                                     id="cogLbl"
                                     title="a line ahead of each boat: as far as it would sail in the period at its latest SOG and COG"
                                     ><input type="checkbox" id="cogChk" />COG indicator</label
@@ -234,6 +239,7 @@
                                 <g id="maptiles"></g>
                                 <g id="mapsat"></g>
                                 <g id="mapradar"></g>
+                                <g id="mapcurrent"></g>
                                 <g id="mapcontent"></g>
                             </g>
                             <g id="maprings"></g>
@@ -356,6 +362,18 @@
                     radar.
                 </p>
                 <div class="coursebar" id="satStatus"></div>
+                <div class="plothead">
+                    <div class="mode"><b>Weather</b>: ocean current</div>
+                </div>
+                <p class="about-note radarnote">
+                    Surface current off eastern Australia (20 to 48 S, 142 to 162 E) for the Chart (View, Current): one
+                    map a day, two to three days old, about 11 nm between points. It is worked out from satellite sea
+                    level, so it has the East Australian Current and its eddies, but no tide or wind drift, and is
+                    unreliable close to the coast. Looked for every 3 hours, only while a Chart shows it, and kept for
+                    use offline. Data was sourced from the Integrated Marine Observing System (IMOS) - IMOS is a
+                    national collaborative research infrastructure, supported by the Australian Government (CC BY 4.0).
+                </p>
+                <div class="coursebar" id="curStatus"></div>
             </section>
             <section class="tabpane hidden" id="pane-data">
                 <div class="plothead">
@@ -433,6 +451,7 @@
         <script src="geo.js"></script>
         <script src="radar.js"></script>
         <script src="satellite.js"></script>
+        <script src="current.js"></script>
         <script src="derive.js"></script>
         <script src="draw.js"></script>
         <script src="static-source.js"></script>

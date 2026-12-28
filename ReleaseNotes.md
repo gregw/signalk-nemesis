@@ -1,4 +1,7 @@
 ## Unreleased
+ + Chart: View, Current: the ocean current off eastern Australia, as arrows with their speed
+   in knots, from the daily maps of IMOS OceanCurrent (two to three days old; no tide or wind
+   drift, and unreliable close to the coast). Off at first; needs internet to fetch, then kept.
  + Time: hold down ‹ or › to keep stepping, about an hour of the race a second.
  + Time and Period sliders: the page is redrawn as the finger moves, not only when it stops.
    Looking back, tracks for 3 hours either side are held, so most sliding needs no fetch.

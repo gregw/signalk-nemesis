@@ -55,7 +55,8 @@ The tabs (the **?** beside the title links to [Using the webapp](https://github.
   the average over the period, a ring for now, green gaining, red losing, grey level. The OSM and Sea maps need internet. The **Course** box shows the course, and with true wind the **Wind** box
   shows a wind ladder: lines across the wind, in nm upwind of us. **Radar** and
   **Satellite** lay the Bureau of Meteorology's latest rain radar and cloud pictures over the
-  map, near now.
+  map, near now. **Current** shows the ocean current off eastern Australia as arrows in knots,
+  from the daily maps of IMOS OceanCurrent.
 - **⚙ Setup**, before the race:
   - **Course**: the race start (from signalk-racer or CYCA, or set it here) and the marks for
     Up = Course. Add waypoints made in your chart app, or import a route.

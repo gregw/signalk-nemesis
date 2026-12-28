@@ -40,6 +40,7 @@ const {CycaDivisions, fetchDivisions} = require('./lib/cyca-divisions');
 const {CycaDesigns, fetchDesigns} = require('./lib/cyca-designs');
 const {Radar, parseRange} = require('./lib/radar');
 const {Satellite, parseWant} = require('./lib/satellite');
+const {Current} = require('./lib/current');
 const exporter = require('./lib/export');
 const exportSources = require('./lib/export-sources');
 const VERSION = require('./package.json').version;
@@ -213,7 +214,7 @@ const schema = {
 
 /**
  * @param {object} app Signal K server app
- * @param {object} [deps] test seams: {fetch} for the CYCA feed, {bom: {host, port}} for the
+ * @param {object} [deps] test seams: {fetch} for the CYCA feed and ocean currents, {bom: {host, port}} for the
  *   Bureau of Meteorology's FTP service (radar and satellite)
  */
 module.exports = function (app, deps = {}) {
@@ -473,6 +474,13 @@ module.exports = function (app, deps = {}) {
             onError: (e) => app.error(`Satellite: ${e.message}`)
         });
         state.satellite.start();
+        // Ocean current maps (lib/current.js): one a day, looked for only while a webapp shows them.
+        state.current = new Current({
+            dataDir: app.getDataDirPath(),
+            fetch: fetchImpl,
+            onError: (e) => app.error(`Current: ${e.message}`)
+        });
+        state.current.start();
         recorded.scan().then(() => {
             if (state && state.cyca === cyca) {
                 cyca.setRace(cycaState.raceId);
@@ -555,6 +563,7 @@ module.exports = function (app, deps = {}) {
             state.designs,
             state.radar,
             state.satellite,
+            state.current,
             state.journal
         ]) {
             try {
@@ -824,6 +833,8 @@ module.exports = function (app, deps = {}) {
             // webapp shows, and the view it shows it in.
             const satView = req.query.sat ? parseWant(req.query.sat) : null;
             if (satView) s.satellite.want(satView);
+            // cur=1: this webapp is showing ocean currents.
+            if (req.query.cur) s.current.want();
             const snap = snapshotOf(s, s.clock(), viewOf(s));
             s.walkedTo = lastArrival(); // everything got so far has its mark and distance sailed
             // Here, not in snapshotOf: radar and satellite images never go into an exported
@@ -833,6 +844,7 @@ module.exports = function (app, deps = {}) {
             const t = Number.isFinite(at) && at > 0 ? at : undefined;
             snap.radar = s.radar.summary(t);
             snap.satellite = s.satellite.summary(t);
+            snap.current = s.current.summary();
             res.json(snap);
         });
 
@@ -880,6 +892,21 @@ module.exports = function (app, deps = {}) {
                 if (err) return res.status(404).json({error: 'no such satellite tile'});
                 res.status(200);
                 res.setHeader('Content-Type', 'image/jpeg');
+                res.setHeader('Cache-Control', 'private, max-age=86400, immutable');
+                res.end(buf);
+            });
+        });
+
+        // A held ocean current map by its stamp (?f=20261226T000000): never changes.
+        router.get(prefix + '/current/map', (req, res) => {
+            const s = running(res);
+            if (!s) return;
+            const file = s.current.mapPath(req.query.f);
+            if (!file) return res.status(404).json({error: 'no such current map'});
+            fs.readFile(file, (err, buf) => {
+                if (err) return res.status(404).json({error: 'no such current map'});
+                res.status(200);
+                res.setHeader('Content-Type', 'application/json');
                 res.setHeader('Cache-Control', 'private, max-age=86400, immutable');
                 res.end(buf);
             });

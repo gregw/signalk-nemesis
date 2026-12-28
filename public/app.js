@@ -105,6 +105,7 @@ const ND = (() => {
     if (typeof prefs.velWind !== 'boolean') prefs.velWind = true;
     if (typeof prefs.radar !== 'boolean') prefs.radar = true;
     if (typeof prefs.satellite !== 'boolean') prefs.satellite = false;
+    if (typeof prefs.current !== 'boolean') prefs.current = false;
     // The radar range shown (km from each radar): each screen's own choice.
     if (![64, 128, 256, 512].includes(prefs.radarRange)) prefs.radarRange = 128;
     // The satellite product shown (lib/satellite.js PRODUCTS): each screen's own choice.
@@ -298,7 +299,12 @@ const ND = (() => {
     }
 
     async function fetchSnapshot() {
-        const asks = [radarWanted() ? 'radar=' + prefs.radarRange : null, satWanted(), pastAsk()].filter(Boolean);
+        const asks = [
+            radarWanted() ? 'radar=' + prefs.radarRange : null,
+            satWanted(),
+            pastAsk(),
+            currentWanted()
+        ].filter(Boolean);
         const snap = await source.get('/snapshot' + (asks.length ? '?' + asks.join('&') : ''));
         // A backfill filled in history (a new nemesis): fetch the tracks in full now,
         // not at the next resync, as the incremental fetch only asks for newer reports.
@@ -349,12 +355,17 @@ const ND = (() => {
         return w ? 'sat=' + w : null;
     }
 
+    /** Whether this page is showing ocean currents, whatever the time shown: 'cur=1' or null. */
+    const currentWanted = () => (!REVIEW && !document.hidden && prefs.tab === 'geo' && prefs.current ? 'cur=1' : null);
+    /** The first current map is on its way: ask again soon. */
+    const currentComing = () => currentWanted() && M.snap && M.snap.current && M.snap.current.state === 'fetching';
+
     function schedule() {
         clearTimeout(pollTimer);
         if (document.hidden) return; // nobody looking: polled again when shown
         const delay = failures
             ? Math.min(MAX_BACKOFF_MS, SOON_MS * 2 ** (failures - 1))
-            : radarWanted() || satWanted()
+            : radarWanted() || satWanted() || currentComing()
               ? SOON_MS
               : POLL_MS;
         pollTimer = setTimeout(poll, delay);
@@ -1510,6 +1521,8 @@ const ND = (() => {
         },
         nowT,
         fmtDayClock,
+        /** A date as '26 Dec'. */
+        day: (t) => new Date(t).toLocaleDateString('en-AU', {day: 'numeric', month: 'short'}),
         REVIEW,
         get view() {
             return lastView;

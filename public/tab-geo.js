@@ -1,5 +1,5 @@
 'use strict';
-/* global ND, DERIVE, DRAW, GEO, RADAR, SAT */
+/* global ND, DERIVE, DRAW, GEO, RADAR, SAT, CUR, UNITS */
 /*
  * Chart tab (id geo, named Geo until 2026-12-06): Web Mercator map rotated so Up is at the top, with the waypoint marker,
  * age-tapered tails over the period, and thin full tracks back to the race start (ours and
@@ -39,6 +39,8 @@
     let radarShown = false; // a radar image is on the chart (for the attribution)
     let satKey = '';
     let satShown = false;
+    let curKey = '';
+    let curCount = 0; // places on the chart with a current
     let lastView = null;
 
     const mercX = (lon) => lon / 360 + 0.5;
@@ -242,6 +244,98 @@
         if (out) out = `<g opacity="${op}">${out}</g>`;
         g.innerHTML = out;
         return satShown ? f.t : null;
+    }
+
+    /*
+     * Ocean current (View, Current): the held map nearest the time shown (public/current.js),
+     * as arrows the way the water goes, longer the faster, each with its speed in knots; a dot
+     * where it is under 0.1 kn. Over radar and satellite, under the tracks. Rebuilt only when
+     * the view or the map changes. Returns what the line above the chart says of it, or null.
+     */
+    const curMaps = new Map(); // stamp -> map, or 'reading'; at most those the server holds
+    function curMap(f) {
+        const have = curMaps.get(f);
+        if (have) return have === 'reading' ? null : have;
+        curMaps.set(f, 'reading');
+        ND.api
+            .get('/current/map?f=' + f)
+            .then((m) => {
+                curMaps.set(f, m);
+                ND.render();
+            })
+            // Asked for again a little later.
+            .catch(() => setTimeout(() => curMaps.delete(f), 5000));
+        return null;
+    }
+    function renderCurrent(view) {
+        const g = $('mapcurrent');
+        const c = view.snap && view.snap.current;
+        const on = !!(ND.prefs.current && !ND.REVIEW && c);
+        if (on) for (const f of curMaps.keys()) if (!c.maps.some((x) => x.f === f)) curMaps.delete(f);
+        const pick = on ? CUR.pick(c.maps, view.now) : null;
+        const m = pick && curMap(pick.f);
+        if (!m) {
+            if (curKey) g.innerHTML = '';
+            curKey = '';
+            curCount = 0;
+            if (!on) return null;
+            if (pick || c.state === 'fetching' || c.state === 'idle') return 'current: fetching';
+            return 'current: no map' + (c.error ? ` (${DRAW.esc(c.error)})` : '');
+        }
+        const key = `${center.wx}|${center.wy}|${zoom}|${W}x${H}|${rotDeg.toFixed(3)}|${pick.f}|${dark()}`;
+        if (key !== curKey) {
+            curKey = key;
+            const [svg, n] = currentArrows(m);
+            g.innerHTML = svg;
+            curCount = n;
+        }
+        return curCount ? `current ${ND.day(pick.t)}` : 'current: none here';
+    }
+    function currentArrows(m) {
+        const sc = scale();
+        const step = CUR.stepFor(sc);
+        const R = Math.hypot(W, H) / 2 / sc;
+        const col = dark() ? '#7fe3d4' : '#00796b';
+        const halo = dark() ? BG.dark : '#ffffff';
+        const lines = [];
+        const heads = [];
+        let dots = '';
+        let text = '';
+        let n = 0;
+        for (let i = Math.ceil((center.wx - R) / step); i * step <= center.wx + R; i++)
+            for (let j = Math.ceil((center.wy - R) / step); j * step <= center.wy + R; j++) {
+                const [x, y] = projPx(i * step, j * step);
+                const [sx, sy] = rotXY(x - W / 2, y - H / 2, -rotDeg); // on the screen, from its centre
+                if (Math.abs(sx) > W / 2 + 20 || Math.abs(sy) > H / 2 + 20) continue;
+                const c = CUR.at(m, invMercLat(j * step), (i * step - 0.5) * 360);
+                if (!c) continue;
+                n++;
+                const kn = UNITS.kn(Math.hypot(c.u, c.v));
+                if (kn < 0.1) {
+                    dots += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.5" fill="${col}"/>`;
+                    continue;
+                }
+                const dir = Math.atan2(c.u, c.v); // toward, rad true
+                const len = Math.min(46, 0.85 * step * sc, 12 + 14 * kn);
+                const dx = Math.sin(dir);
+                const dy = -Math.cos(dir);
+                const p = (a, b) => `${(x + a * dx - b * dy).toFixed(1)} ${(y + a * dy + b * dx).toFixed(1)}`;
+                lines.push(`M${p(-len / 2, 0)}L${p(len / 2 - 5, 0)}`);
+                heads.push(`M${p(len / 2, 0)}L${p(len / 2 - 8, 4)}L${p(len / 2 - 8, -4)}Z`);
+                // Its speed beside its middle, below or to the right, upright whatever the rotation.
+                const a = dir - d2r(rotDeg);
+                const side = Math.sin(a) > 0.3 || (Math.sin(a) > -0.3 && Math.cos(a) > 0) ? 1 : -1;
+                const tx = x + side * Math.cos(a) * 14;
+                const ty = y + side * Math.sin(a) * 10 + 3.5;
+                text += `<text class="curkn" transform="rotate(${rotDeg.toFixed(3)}, ${x.toFixed(1)}, ${y.toFixed(1)})" x="${tx.toFixed(1)}" y="${ty.toFixed(1)}">${UNITS.fmt(kn, 1)}</text>`;
+            }
+        const svg =
+            `<path d="${lines.join('')}" fill="none" stroke="${halo}" stroke-width="4" stroke-opacity="0.7"/>` +
+            `<path class="curline" d="${lines.join('')}" fill="none" stroke="${col}" stroke-width="1.8"/>` +
+            `<path class="curhead" d="${heads.join('')}" fill="${col}"/>` +
+            dots +
+            `<g font-family="${FONT}" font-size="10" text-anchor="middle" fill="${col}" stroke="${halo}" stroke-width="3" paint-order="stroke">${text}</g>`;
+        return [n ? svg : '', n];
     }
 
     /*
@@ -683,6 +777,7 @@
         renderTiles();
         const satT = renderSat(view);
         const radarT = renderRadar(view);
+        const curLine = renderCurrent(view);
         let s = '';
         const upright = (x, y) => `transform="rotate(${rotDeg.toFixed(3)}, ${x.toFixed(1)}, ${y.toFixed(1)})"`;
         const markAt = (m, strong) => {
@@ -824,10 +919,13 @@
             northIndicator(rotDeg) +
             DRAW.colorKey(view.visible, 6, 12, FONT, ink(), dark() ? BG.dark : '#fff');
         $('satChk').checked = !!ND.prefs.satellite;
+        $('curChk').checked = !!ND.prefs.current;
         const bom = [radarShown ? 'Radar' : null, satShown ? 'Satellite' : null].filter(Boolean);
-        const attr = [ATTR[ND.prefs.base], bom.length ? bom.join(', ') + ' &#169; Bureau of Meteorology' : null].filter(
-            Boolean
-        );
+        const attr = [
+            ATTR[ND.prefs.base],
+            bom.length ? bom.join(', ') + ' &#169; Bureau of Meteorology' : null,
+            curCount ? 'Current: IMOS' : null
+        ].filter(Boolean);
         if (attr.length)
             o += `<text x="${W - 4}" y="${H - 5}" text-anchor="end" font-family="${FONT}" font-size="8" fill="${dark() ? '#a8b6c4' : '#8090a0'}">${attr.join(' &middot; ')}</text>`;
         $('mapoverlay').innerHTML = o;
@@ -841,7 +939,8 @@
                 : '') +
             (satT != null
                 ? ` &middot; satellite ${new Date(satT).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}`
-                : '');
+                : '') +
+            (curLine ? ` &middot; ${curLine}` : '');
     }
 
     /** Nearest drawn boat point to an svg position; current positions win over trail dots. */
@@ -1050,7 +1149,8 @@
             ['relPerfChk', 'relPerf'],
             ['relPerfAvgChk', 'relPerfAvg'],
             ['radarChk', 'radar'],
-            ['satChk', 'satellite']
+            ['satChk', 'satellite'],
+            ['curChk', 'current']
         ])
             $(id).addEventListener('change', (e) => {
                 const set = {[key]: e.target.checked};
@@ -1059,11 +1159,13 @@
                 if (e.target.checked && key === 'initials') set.names = false;
                 ND.setPrefs(set);
                 redraw();
+                if (key === 'current' && e.target.checked) ND.refresh(); // the server looks for a map only when asked
             });
         // A review page has no radar (never exported: lib/radar.js).
         if (ND.REVIEW) {
             $('radarLbl').classList.add('hidden');
             $('satLbl').classList.add('hidden');
+            $('curLbl').classList.add('hidden');
         }
         $('fitBtn').addEventListener('click', () => {
             if (lastView && fitTo(lastView)) {
