@@ -16,6 +16,9 @@ const DRAW = (() => {
         return `hsl(${((h % 997) * 137.508) % 360} 55% 45%)`;
     }
 
+    /** A boat's colour at full saturation, for the selected boat's track; ours has none to add. */
+    const vivid = (color) => color.replace(/^(hsl\([\d.]+) [\d.]+%/, '$1 100%');
+
     /**
      * A report from a race tracker (YB units through the CYCA feed, src 'cyca'), not heard
      * on AIS: drawn hollow, as an outline hull or a ring, so the two can be told apart.
@@ -311,6 +314,7 @@ const DRAW = (() => {
         windArrows,
         US_COLOR,
         colorFor,
+        vivid,
         boatIcon,
         isTracker,
         hullStyle,

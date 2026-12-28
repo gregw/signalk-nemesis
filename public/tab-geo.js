@@ -530,12 +530,12 @@
     }
 
     /** A full track as thin polylines, broken across gaps of more than 30 min. */
-    function fullTrack(pts, color, width) {
+    function fullTrack(pts, color, width, opacity = 0.6) {
         let out = '';
         let line = [];
         const flush = () => {
             if (line.length > 1)
-                out += `<polyline class="full" points="${line.join(' ')}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linejoin="round" opacity="0.6"/>`;
+                out += `<polyline class="full" points="${line.join(' ')}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linejoin="round" opacity="${opacity}"/>`;
             line = [];
         };
         let lastT = null;
@@ -706,7 +706,7 @@
             const usB = view.all.find((b) => b.isUs);
             if (usB) s += fullTrack(trails.own, dark() ? DARK_US : usB.color, 1.2);
             const selB = trails.boat && view.all.find((b) => b.id === trails.boat.id && b.id === view.sel);
-            if (selB) s += fullTrack(trails.boat.track, selB.color, 1.2);
+            if (selB) s += fullTrack(trails.boat.track, DRAW.vivid(selB.color), 1.2, 1);
         }
         hits = [];
         let anyTracker = false;
@@ -744,7 +744,13 @@
                     (DERIVE.ageFrac(proj[i].t, view.now, spanMs) + DERIVE.ageFrac(proj[i + 1].t, view.now, spanMs)) / 2;
                 segs.push([proj[i].px, proj[i].py, proj[i + 1].px, proj[i + 1].py, f]);
             }
-            s += DRAW.taper(segs, b.color, wMin, wMax, 0.08, 0.9);
+            // The selected boat's track in full colour, not faded with age (Greg, 2026-12-28): its
+            // width still tapers.
+            const isSel = b.id === view.sel;
+            const trackColor = isSel ? DRAW.vivid(b.color) : b.color;
+            s += isSel
+                ? DRAW.taper(segs, trackColor, wMin, wMax, 1, 1, ' class="seltrack"')
+                : DRAW.taper(segs, trackColor, wMin, wMax, 0.08, 0.9);
             const hi = b.id === view.sel ? ' class="hi"' : '';
             for (const q of proj) {
                 if (q.newest) {
@@ -762,13 +768,13 @@
                         s += `<text class="bname" ${upright(q.px, q.py)} x="${(q.px + 14).toFixed(1)}" y="${(q.py + 4).toFixed(1)}" font-family="${FONT}" font-size="${ND.prefs.names ? 10 : 13}" fill="${b.color}" stroke="#fff" stroke-width="3" paint-order="stroke">${DRAW.esc(label)}</text>`;
                 } else {
                     const fr = DERIVE.ageFrac(q.t, view.now, spanMs);
-                    const op = (0.1 + 0.55 * fr).toFixed(2);
+                    const op = isSel ? 1 : (0.1 + 0.55 * fr).toFixed(2);
                     if (DRAW.isTracker(q)) {
                         // A tracker fix: a ring, a little larger, so it reads as hollow.
                         anyTracker = true;
-                        s += `<circle cx="${q.px.toFixed(1)}" cy="${q.py.toFixed(1)}" r="3" fill="#fff" stroke="${b.color}" stroke-width="1.4" opacity="${(0.25 + 0.65 * fr).toFixed(2)}"/>`;
+                        s += `<circle cx="${q.px.toFixed(1)}" cy="${q.py.toFixed(1)}" r="3" fill="#fff" stroke="${trackColor}" stroke-width="1.4" opacity="${isSel ? 1 : (0.25 + 0.65 * fr).toFixed(2)}"/>`;
                     } else
-                        s += `<circle cx="${q.px.toFixed(1)}" cy="${q.py.toFixed(1)}" r="2.2" fill="${b.color}" opacity="${op}"/>`;
+                        s += `<circle cx="${q.px.toFixed(1)}" cy="${q.py.toFixed(1)}" r="2.2" fill="${trackColor}" opacity="${op}"/>`;
                 }
             }
         }

@@ -293,6 +293,50 @@ test('TCF: no explanation lines, only a problem (no start time) shown', async ()
     await ctx.close();
 });
 
+test("Chart: the selected boat's track in full colour, not faded with age; the others as before", async () => {
+    const {ctx, page, errors} = await open(TABLET);
+    await page.evaluate(() => ND.setPrefs({show: 'all'}));
+    await tab(page, 'geo');
+    await page.waitForFunction(() => document.querySelectorAll('#mapcontent path').length > 10);
+    assert.equal(await page.locator('#mapcontent .seltrack').count(), 0, 'none selected');
+    await page.evaluate(() => {
+        const b = ND.view.visible.find((x) => !x.isUs && x.cur && x.series.length > 5);
+        ND.select(b.id, 5, 5);
+    });
+    await page.locator('#mapcontent .seltrack').first().waitFor({state: 'attached'});
+    const read = () =>
+        page.evaluate(() => {
+            const of = (sel) =>
+                [...document.querySelectorAll(sel)].map((p) => ({
+                    c: p.getAttribute('stroke'),
+                    o: Number(p.getAttribute('opacity')),
+                    w: Number(p.getAttribute('stroke-width'))
+                }));
+            return {
+                sel: of('#mapcontent .seltrack'),
+                rest: of('#mapcontent path[stroke-linecap]:not(.seltrack)'),
+                hue: DRAW.colorFor(ND.view.sel).split(' ')[0]
+            };
+        });
+    const r = await read();
+    for (const p of r.sel) assert.deepEqual([p.c, p.o], [`${r.hue} 100% 45%)`, 1]);
+    assert.ok(new Set(r.sel.map((p) => p.w)).size > 1, 'still tapered');
+    assert.ok(r.rest.length > 10 && r.rest.every((p) => p.o < 1 && !/ 100% /.test(p.c)), 'the others faded');
+    await shot(page, 'geo-selected-track');
+    // Our own: near black, so only not faded.
+    await page.evaluate(() => ND.select(ND.view.all.find((b) => b.isUs).id, 5, 5));
+    await page.waitForFunction(
+        (c) => {
+            const p = document.querySelector('#mapcontent .seltrack');
+            return p && p.getAttribute('stroke') === c;
+        },
+        await page.evaluate(() => DRAW.US_COLOR)
+    );
+    assert.ok((await read()).sel.every((p) => p.o === 1));
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
 test('display boxes keep the selected boat: Vectors TCF and Wind, the Chart View boxes', async () => {
     const {ctx, page, errors} = await open(TABLET);
     await tab(page, 'vectors');
@@ -984,7 +1028,12 @@ test('Race: tap a next mark to set it by hand, marked as set, back to Auto; shar
         const pop = page.locator('#markpop');
         const auto = await btn.textContent();
         assert.match(auto, /^→ (One|Two|Three|Four)$/);
-        assert.ok((await btn.boundingBox()).height >= 28, 'tall enough to tap');
+        // Measured in the page: the list is rebuilt at each poll, and boundingBox is null then.
+        const tall = await page.evaluate(
+            (id) => document.querySelector(`#tcflist [data-mark="${id}"]`).getBoundingClientRect().height,
+            id
+        );
+        assert.ok(tall >= 28, 'tall enough to tap');
         await btn.tap();
         await pop.waitFor({state: 'visible'});
         assert.equal(await page.locator('#tip').isVisible(), false, 'not the details popup');
@@ -1497,7 +1546,8 @@ test("Geo: our full track back to the start as a thin line, and the selected boa
     // Select a boat: its full track too.
     const id = await page.evaluate(() => ND.view.visible.find((b) => !b.isUs && b.cur).id);
     await page.evaluate((id) => ND.select(id), id);
-    const color = await page.evaluate((id) => ND.view.all.find((b) => b.id === id).color, id);
+    const color = await page.evaluate((id) => DRAW.vivid(ND.view.all.find((b) => b.id === id).color), id);
+    assert.match(color, / 100% /);
     await waitFor(async () => (await lines()).length === 2, "the selected boat's full track");
     ls = await lines();
     const theirs = ls.find((l) => l.stroke === color);
