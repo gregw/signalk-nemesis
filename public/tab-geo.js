@@ -304,17 +304,23 @@
         if (opts) sel.value = product;
     }
 
+    /*
+     * True north, top right: a disc, light or dark as the background, so it stands out over
+     * tracks, tiles and rungs (2026-12-28), with a red arrow turning about its centre and an
+     * upright N at the tip. Taps go through it to the boats below.
+     */
     function northIndicator(rot) {
-        const x = W - 20;
-        const y = 22;
-        const len = 12;
+        const R = 25;
         const a = d2r(-rot);
-        const nx = x + len * Math.sin(a);
-        const ny = y - len * Math.cos(a);
+        const deg = (-rot).toFixed(1);
+        const red = dark() ? '#ff6b7a' : '#cc2033';
+        const nx = 16 * Math.sin(a);
+        const ny = -16 * Math.cos(a);
         return (
-            `<g opacity="0.8"><line x1="${x}" y1="${y}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}" stroke="#cc2033" stroke-width="2"/>` +
-            `<circle cx="${x}" cy="${y}" r="2" fill="#556070"/>` +
-            `<text x="${nx.toFixed(1)}" y="${(ny - 3).toFixed(1)}" text-anchor="middle" font-family="${FONT}" font-size="9" fill="#cc2033">N</text></g>`
+            `<g class="northarrow" pointer-events="none" transform="translate(${W - R - 5} ${R + 5})">` +
+            `<circle r="${R}" fill="${dark() ? BG.dark : '#ffffff'}" fill-opacity="0.9" stroke="${ink()}" stroke-width="1.5"/>` +
+            `<path transform="rotate(${deg})" d="M0 -9L9 18L0 12L-9 18Z" fill="${red}"/>` +
+            `<text x="${nx.toFixed(1)}" y="${(ny + 5).toFixed(1)}" text-anchor="middle" font-family="${FONT}" font-size="14" font-weight="700" fill="${red}">N</text></g>`
         );
     }
     /*

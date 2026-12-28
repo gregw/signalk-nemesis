@@ -175,6 +175,44 @@ test('Downwind: the opposite way up from Upwind', async () => {
     assert.ok(down.n > 0, 'downwind has a ladder');
 });
 
+test('the North arrow: large, on a disc, clear of the edge, turned with the map, taps go through', async () => {
+    const {ctx, page, errors} = await open(srv, {tab: 'geo', up: 'upwind'});
+    const look = () =>
+        page.evaluate(() => {
+            const g = document.querySelector('.northarrow');
+            const box = (e) => e.getBoundingClientRect();
+            const [b, svg, n] = [box(g), box(g.ownerSVGElement), box(g.querySelector('text'))];
+            const disc = box(g.querySelector('circle'));
+            const turn = (e) => Number(/rotate\((-?[\d.]+)/.exec(e.getAttribute('transform'))[1]);
+            const c = [disc.x + disc.width / 2, disc.y + disc.height / 2];
+            return {
+                w: disc.width,
+                inside: b.left >= svg.left && b.right <= svg.right && b.top >= svg.top,
+                turn: turn(g.querySelector('path')),
+                map: turn(document.getElementById('maprot')),
+                n: (Math.atan2(n.x + n.width / 2 - c[0], c[1] - n.y - n.height / 2) * 180) / Math.PI,
+                hit: !!document.elementFromPoint(...c).closest('.northarrow')
+            };
+        });
+    const apart = (a, b) => Math.abs(mod(a - b + 180, 360) - 180);
+    for (const up of ['upwind', 'north', 'downwind']) {
+        await page.selectOption('#upSel', up);
+        await page.waitForTimeout(POLL);
+        const l = await look();
+        assert.ok(l.w >= 48, `${up}: ${l.w} px across`);
+        assert.ok(l.inside, `${up}: within the chart`);
+        assert.ok(apart(l.turn, l.map) < 0.2, `${up}: arrow ${l.turn}, map ${l.map}`);
+        assert.ok(apart(l.n, l.turn) < 12, `${up}: N at ${l.n}, arrow ${l.turn}`);
+        assert.equal(l.hit, false, `${up}: taps go through`);
+        await shot(page, `phone-geo-northarrow-${up}`);
+    }
+    await page.selectOption('#baseSel', 'dark');
+    await page.waitForTimeout(POLL);
+    await shot(page, 'phone-geo-northarrow-dark');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
 test('North up: the ladder lies across the wind, + upwind; the Wind box hides it and is remembered', async () => {
     // Upwind turns the map by -TWD: that gives the TWD the page is using.
     const {ctx: c0, page: p0} = await open(srv, {tab: 'geo', up: 'upwind'});
