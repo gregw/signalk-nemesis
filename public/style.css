@@ -1357,6 +1357,38 @@ svg .hi {
     text-align: left;
 }
 
+/* The popup's report time, between the buttons that step it fix to fix: at the top, and the
+   time of a fixed width, so the buttons do not move as the numbers change. */
+.tip .tipnav {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 4px 0 2px;
+    white-space: nowrap;
+}
+.tip .tipnav span {
+    min-width: 15ch;
+    text-align: center;
+}
+.tip .tipnav button {
+    width: 44px;
+    height: 36px;
+    padding: 0 0 3px;
+    font: 24px/1 var(--mono);
+    color: #fff;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid #8090a0;
+    border-radius: 6px;
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+}
+.tip .tipnav button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
 /* The TCF and nemesis boxes in the boat popup: big enough for a finger. */
 .tip .tiptcf,
 .tip .tipnem {

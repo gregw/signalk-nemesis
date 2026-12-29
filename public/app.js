@@ -148,6 +148,7 @@ const ND = (() => {
     let again = false; // a poll was asked for while one was in flight
     let authNeeded = false;
     let sel = null; // selected boat id (highlight + popup), shared by all tabs
+    let selT = null; // the time of the report its popup shows, ringed on the Chart; null with none open
     // The boats selected since the selection was last cleared, sel among them: the Chart keeps
     // the track of each (Greg, 2026-12-28).
     const picked = new Set();
@@ -703,6 +704,7 @@ const ND = (() => {
             all,
             visible,
             sel,
+            selT,
             picked,
             usSeries: usAll, // our whole track to now, whatever Show draws of it
             usAt
@@ -921,9 +923,10 @@ const ND = (() => {
         for (const id of picked) if (!view.all.some((b) => b.id === id)) picked.delete(id);
         if (sel != null && !picked.has(sel)) {
             sel = null;
-            tip().style.display = 'none';
+            hideTip();
             render(true);
         }
+        tipNavState();
     }
 
     function renderConn() {
@@ -986,6 +989,31 @@ const ND = (() => {
 
     /* ---------- selection and the details popup ---------- */
     const tip = () => $('tip');
+    /** Close the popup; the ring round its report goes at the next render. */
+    function hideTip() {
+        tip().style.display = 'none';
+        selT = null;
+        tipShow = null;
+    }
+
+    const OWN_STEP_MS = 120e3; // our own track is dense: a fix per 2 min is drawn
+    /** A boat's reports in the period, as the Chart draws and the popup steps through them. */
+    function fixes(b, view) {
+        const win = inWindow(b.series, view);
+        if (!b.isUs || b.atReports) return win;
+        const out = [];
+        let lastT = Infinity;
+        for (let j = win.length - 1; j >= 0; j--) {
+            if (j !== win.length - 1 && lastT - win[j].t < OWN_STEP_MS) continue;
+            lastT = win[j].t;
+            out.push(win[j]);
+        }
+        return out.reverse();
+    }
+
+    /** The report of a boat at t (a tapped trail point), else its current one. */
+    const reportAt = (b, t) =>
+        (t != null ? b.series.find((x) => x.t === t) : null) || b.cur || b.series[b.series.length - 1] || null;
 
     /**
      * Select a boat (highlight on every tab) and show its details near the given client point.
@@ -995,6 +1023,9 @@ const ND = (() => {
         if (id == null) return clearSel();
         sel = id;
         picked.add(id);
+        const b = (lastView || buildView()).all.find((x) => x.id === id);
+        const s = b && reportAt(b, t);
+        selT = s ? s.t : null;
         render(true);
         showTip(id, clientX, clientY, t);
     }
@@ -1002,7 +1033,7 @@ const ND = (() => {
         const had = sel != null || picked.size > 0;
         sel = null;
         picked.clear();
-        tip().style.display = 'none';
+        hideTip();
         if (had) render(true);
     }
 
@@ -1011,22 +1042,23 @@ const ND = (() => {
         const b = view.all.find((x) => x.id === id);
         if (!b) return;
         // The report at t (a tapped trail point), else the boat's current report.
-        let s = t != null ? b.series.find((x) => x.t === t) : null;
-        if (!s) s = b.cur || b.series[b.series.length - 1];
+        const s = reportAt(b, t);
         if (!s) return;
-        const i = b.series.indexOf(s);
-        const u = b.isUs ? null : view.usAt(s.t);
+        tipShow = {id, tcf: tipTcf()};
         const el = tip();
         el.innerHTML =
             `<span class="tipx" id="tipClose">&times;</span>` +
             `<b>${DRAW.esc(b.name)}</b><span id="tipNemMark">${b.nemesis ? ' &#9876;' : ''}</span>` +
             (b.design ? ` <span class="tipt" id="tipDesign">${DRAW.esc(b.design)}</span>` : '') +
             (b.aisName ? ` <span class="tipt">AIS: ${DRAW.esc(b.aisName)}</span>` : '') +
-            `<div id="tipBody">${tipTable(view, b, i, u, tipTcf())}</div>` +
+            `<div id="tipBody"></div>` +
             // Mark or clear it as a nemesis here, as its icon on Boats (decided 2026-12-07).
             (b.isUs
                 ? ''
                 : `<label class="tipnem"><input type="checkbox" id="tipNem"${b.nemesis ? ' checked' : ''}>Nemesis</label>`);
+        $('tipBody').before(tipNav());
+        fillTip(view, b, s);
+        tipNavState();
         el.style.display = 'block';
         // Clamp fully inside the viewport, measured after display.
         const m = 8;
@@ -1034,21 +1066,44 @@ const ND = (() => {
         const h = el.offsetHeight;
         const vw = window.innerWidth;
         const vh = window.innerHeight;
-        let x = (cx != null ? cx : vw / 2) + 12;
-        let y = (cy != null ? cy : vh / 2) + 12;
-        if (x + w > vw - m) x = Math.max(m, (cx != null ? cx : x) - 12 - w);
-        if (y + h > vh - m) y = Math.max(m, (cy != null ? cy : y) - 12 - h);
-        x = Math.max(m, Math.min(x, vw - m - w));
-        y = Math.max(m, Math.min(y, vh - m - h));
+        const px = cx != null ? cx : vw / 2;
+        const py = cy != null ? cy : vh / 2;
+        const right = px + 12;
+        const left = px - 12 - w;
+        const below = py + 12;
+        const above = py - 12 - h;
+        const clampX = (v) => Math.max(m, Math.min(v, vw - m - w));
+        const clampY = (v) => Math.max(m, Math.min(v, vh - m - h));
+        const x0 = clampX(right + w > vw - m ? left : right);
+        const y0 = clampY(below + h > vh - m ? above : below);
+        // On the Chart, of the places round the tap then the screen's corners, the first that
+        // hides the fewest of the boat's fixes: ‹ and › step through them.
+        const pts = t != null && prefs.tab === 'geo' ? tabs.geo.fixesOnScreen(id) : [];
+        const hides = ([l, o]) =>
+            pts.filter(([a, c]) => a > l - 8 && a < l + w + 8 && c > o - 8 && c < o + h + 8).length;
+        let best = [x0, y0];
+        if (pts.length)
+            for (const p of [
+                [right, below],
+                [left, below],
+                [right, above],
+                [left, above],
+                [m, m],
+                [vw, m],
+                [m, vh],
+                [vw, vh]
+            ].map(([l, o]) => [clampX(l), clampY(o)]))
+                if (hides(p) < hides(best)) best = p;
+        const [x, y] = best;
         el.style.left = x + 'px';
         el.style.top = y + 'px';
         // TCF: the same report's numbers, corrected or as sailed. For this popup only.
         $('tipBody').addEventListener('change', (e) => {
             if (e.target.id !== 'tipTcf') return;
-            $('tipBody').innerHTML = tipTable(view, b, i, u, e.target.checked);
-            // Other text may be wider: keep it on the screen, else leave it where it is.
-            const right = window.innerWidth - m - el.offsetWidth;
-            if (el.offsetLeft > right) el.style.left = Math.max(m, right) + 'px';
+            tipShow.tcf = e.target.checked;
+            const now = tipNow();
+            if (now) fillTip(now.view, now.b, now.s);
+            tipOnScreen();
         });
         // Closed by the click, not the press: hidden on the press, the click of the same tap
         // went to what was under the popup (a tab). Only for a press that began on the x: the
@@ -1058,7 +1113,9 @@ const ND = (() => {
             pressed = true;
         });
         $('tipClose').addEventListener('click', () => {
-            if (pressed) el.style.display = 'none'; // closes the popup, keeps the highlight
+            if (!pressed) return;
+            hideTip(); // closes the popup, keeps the boat's highlight
+            render(true);
         });
         const nem = $('tipNem');
         if (nem)
@@ -1068,6 +1125,72 @@ const ND = (() => {
                 if (snapB && !!snapB.nemesis !== nem.checked) toggleNemesis(id);
                 $('tipNemMark').innerHTML = nem.checked ? ' &#9876;' : '';
             });
+    }
+
+    /*
+     * ‹ and › in the popup step it from report to report (Greg, 2026-12-29): only its numbers
+     * and the ring on the Chart move, not the time or the view, and the popup stays where it
+     * is so the buttons stay under the finger. The TCF box keeps its choice.
+     */
+    let tipShow = null; // the open popup: {id, tcf}
+    let tipNavEl = null; // made once: holdRepeat listens on the window
+    function tipNav() {
+        if (tipNavEl) return tipNavEl;
+        tipNavEl = document.createElement('div');
+        tipNavEl.className = 'tipnav';
+        tipNavEl.innerHTML =
+            '<button id="tipBack" aria-label="Previous fix" title="the fix before; hold to keep going">&lsaquo;</button>' +
+            '<span id="tipTime"></span>' +
+            '<button id="tipFwd" aria-label="Next fix" title="the next fix; hold to keep going">&rsaquo;</button>';
+        holdRepeat(tipNavEl.querySelector('#tipBack'), () => stepTip(-1));
+        holdRepeat(tipNavEl.querySelector('#tipFwd'), () => stepTip(1));
+        return tipNavEl;
+    }
+    /** The open popup's boat and report as now held, or null. */
+    function tipNow() {
+        const view = lastView;
+        const b = tipShow && view && view.all.find((x) => x.id === tipShow.id);
+        const s = b && b.series.find((x) => x.t === selT);
+        return s ? {view, b, s} : null;
+    }
+    /** The fix before (dir -1) or after (1) the one shown, or null. */
+    function tipNext(dir) {
+        const view = lastView;
+        const b = tipShow && view && view.all.find((x) => x.id === tipShow.id);
+        if (!b || selT == null) return null;
+        const fs = fixes(b, view);
+        return (dir < 0 ? fs.findLast((x) => x.t < selT) : fs.find((x) => x.t > selT)) || null;
+    }
+    function stepTip(dir) {
+        const s = tipNext(dir);
+        if (!s) return false;
+        selT = s.t;
+        render(true);
+        const now = tipNow();
+        if (now) fillTip(now.view, now.b, now.s);
+        tipOnScreen();
+        return !!tipNext(dir);
+    }
+    function tipNavState() {
+        if (!tipShow || !tipNavEl) return;
+        for (const [k, dir] of [
+            [0, -1],
+            [2, 1]
+        ])
+            tipNavEl.children[k].disabled = !tipNext(dir);
+    }
+    function fillTip(view, b, s) {
+        const u = b.isUs ? null : view.usAt(s.t);
+        $('tipBody').innerHTML = tipTable(view, b, b.series.indexOf(s), u, tipShow.tcf);
+        $('tipTime').textContent = `${fmtClock(s.t)} (${UNITS.fmtAge(view.now - s.t)} ago)`;
+    }
+    /** Other text may be larger: keep the popup on the screen, else leave it where it is. */
+    function tipOnScreen() {
+        const el = tip();
+        const right = window.innerWidth - 8 - el.offsetWidth;
+        const low = window.innerHeight - 8 - el.offsetHeight;
+        if (el.offsetLeft > right) el.style.left = Math.max(8, right) + 'px';
+        if (el.offsetTop > low) el.style.top = Math.max(8, low) + 'px';
     }
 
     /**
@@ -1097,7 +1220,7 @@ const ND = (() => {
     /*
      * The popup's numbers, kept to a small table (Greg, 2026-12-28): the speeds of report i of
      * boat b, and less ours at its time (u); then COG, its bearing to its mark (BTW), range and bearing from us, lead, distance
-     * to go, and the report's time. With tcf (the box in its heading) the differences are of
+     * to go (the report's time is above, between ‹ and ›). With tcf (the box in its heading) the differences are of
      * their speed times our TCF / theirs, and the lead is the corrected one (Net on Race); what
      * is measured, their speeds included, stays as it is (Greg, 2026-12-28). The second
      * speed is toward Up as Up measures: VMC toward a point, VMG along a direction; with North
@@ -1188,9 +1311,7 @@ const ND = (() => {
                   : '') +
             (dtg == null ? '' : wide('dtg', to.isCourse ? 'DTF' : 'DTG', `${UNITS.fmt(UNITS.nm(dtg), 1)}nm`)) +
             wide('tcf', 'TCF', b.tcf.toFixed(3)) +
-            '</table>' +
-            `<div class="tipt">${new Date(s.t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hour12: false})} ` +
-            `(${UNITS.fmtAge(view.now - s.t)} ago)</div>`
+            '</table>'
         );
     }
 
@@ -1243,7 +1364,7 @@ const ND = (() => {
             $('pane-' + t).prepend(bar);
             for (const btn of bar.querySelectorAll('button')) btn.classList.toggle('on', btn.dataset.tab === t);
         }
-        tip().style.display = 'none';
+        hideTip();
         if (tabs[t] && tabs[t].shown) tabs[t].shown();
         render(true);
     }
@@ -1304,6 +1425,7 @@ const ND = (() => {
     function holdRepeat(btn, step) {
         let timer = null;
         let repeated = false;
+        let pressed = false;
         const stop = () => {
             clearTimeout(timer);
             timer = null;
@@ -1318,6 +1440,7 @@ const ND = (() => {
         btn.addEventListener('pointerdown', (e) => {
             stop();
             repeated = false;
+            pressed = true;
             if (e.button === 0 && e.isPrimary) timer = setTimeout(again, HOLD_AFTER_MS);
         });
         // On the window: the pointer may be let go off the button.
@@ -1325,9 +1448,10 @@ const ND = (() => {
         document.addEventListener('visibilitychange', stop);
         btn.addEventListener('contextmenu', (e) => e.preventDefault()); // a long press on a phone
         btn.addEventListener('click', (e) => {
-            // The click that ends a hold is not one more step. A key's click has detail 0.
-            if (!repeated || e.detail === 0) step();
-            repeated = false;
+            // The click that ends a hold is not one more step, nor that of a press begun
+            // elsewhere (the tap that opened a popup). A key's click has detail 0.
+            if ((pressed && !repeated) || e.detail === 0) step();
+            repeated = pressed = false;
         });
     }
 
@@ -1489,6 +1613,7 @@ const ND = (() => {
         tabs,
         render,
         inWindow,
+        fixes,
         select,
         clearSel,
         raceRow,

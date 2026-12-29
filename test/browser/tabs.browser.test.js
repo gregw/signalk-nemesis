@@ -2707,3 +2707,146 @@ test('a screen left on the Vectors tab, gone since, opens on Boats with its othe
     assert.deepEqual(errors, []);
     await ctx.close();
 });
+
+test('popup from a past dot: the dot is ringed; ‹ and › step fix to fix, the Chart otherwise as it was', async () => {
+    const {ctx, page, errors} = await open(PHONE);
+    await page.evaluate(() => ND.setPrefs({show: 'all', periodMin: 60}));
+    await tab(page, 'geo');
+    // A boat with plenty of fixes, one in the middle of them picked, as a tap on its dot does.
+    const start = await page.evaluate(() => {
+        const v = ND.view;
+        const b = v.visible.find((x) => !x.isUs && x.cur && ND.fixes(x, v).length > 12);
+        const fs = ND.fixes(b, v);
+        const s = fs[fs.length >> 1];
+        ND.select(b.id, 195, 500, s.t);
+        return {id: b.id, t: s.t};
+    });
+    const now = () =>
+        page.evaluate(() => {
+            const v = ND.view;
+            const b = v.all.find((x) => x.id === v.sel);
+            const ring = document.querySelector('#selfix circle');
+            const s = b.series.find((x) => x.t === v.selT);
+            const dots = [...document.querySelectorAll('#mapcontent > circle')];
+            const box = (id) => {
+                const r = document.getElementById(id).getBoundingClientRect();
+                return [r.x, r.y, r.width, r.height].map(Math.round);
+            };
+            return {
+                k: ND.fixes(b, v).findIndex((x) => x.t === v.selT),
+                n: ND.fixes(b, v).length,
+                t: v.selT,
+                ringed: !!ring,
+                onDot:
+                    !!ring && dots.some((d) => ['cx', 'cy'].every((a) => d.getAttribute(a) === ring.getAttribute(a))),
+                sog: document.querySelector('#tip [data-row="sog"] td').textContent,
+                want: UNITS.fmt(UNITS.kn(s.sogMs), 1),
+                time: document.getElementById('tipTime').textContent.slice(0, 5),
+                clock: new Date(s.t).toTimeString().slice(0, 5),
+                tcf: document.getElementById('tipTcf').checked,
+                back: box('tipBack'),
+                fwd: box('tipFwd'),
+                zoom: ND.tabs.geo.state().zoom,
+                rot: document.getElementById('maprot').getAttribute('transform'),
+                viewT: ND.model.viewT
+            };
+        });
+    const right = (s) => {
+        assert.equal(s.sog, s.want);
+        assert.equal(s.time, s.clock);
+    };
+    const a = await now();
+    right(a);
+    assert.equal(a.t, start.t);
+    assert.ok(a.onDot, 'its dot ringed');
+    assert.ok(a.back[2] >= 40 && a.back[3] >= 34, 'a finger wide');
+    await shot(page, 'phone-popup-past-fix');
+    await page.locator('#tip .tiptcf').tap();
+    const tcf = !a.tcf;
+    await page.tap('#tipBack');
+    const b = await now();
+    right(b);
+    assert.equal(b.k, a.k - 1);
+    assert.ok(b.onDot && b.t < a.t);
+    assert.equal(b.tcf, tcf, 'the TCF box keeps its choice');
+    assert.deepEqual([b.back, b.fwd], [a.back, a.fwd], 'the buttons stay put');
+    assert.deepEqual([b.zoom, b.rot, b.viewT], [a.zoom, a.rot, a.viewT], 'the Chart as it was');
+    await page.tap('#tipFwd');
+    await page.tap('#tipFwd');
+    assert.equal((await now()).k, a.k + 1);
+    // Held: on to the latest fix, its hull, and stops there; no ring on the hull.
+    const f = (await now()).fwd;
+    await page.mouse.move(f[0] + f[2] / 2, f[1] + f[3] / 2);
+    await page.mouse.down();
+    await page.locator('#tipFwd[disabled]').waitFor({timeout: 15000});
+    await page.mouse.up();
+    const e = await now();
+    right(e);
+    assert.equal(e.k, e.n - 1);
+    assert.equal(e.ringed, false);
+    // Back again: ringed; the x takes the ring off and keeps the boat.
+    await page.tap('#tipBack');
+    assert.ok((await now()).ringed);
+    await page.tap('#tipClose');
+    await page.waitForFunction(() => !document.getElementById('selfix'));
+    assert.equal(await page.evaluate(() => ND.view.sel), start.id);
+    // The oldest fix in the period: nothing before it.
+    await page.evaluate((id) => {
+        const v = ND.view;
+        ND.select(
+            id,
+            195,
+            500,
+            ND.fixes(
+                v.all.find((x) => x.id === id),
+                v
+            )[0].t
+        );
+    }, start.id);
+    assert.ok(await page.isDisabled('#tipBack'));
+    assert.equal(await page.isDisabled('#tipFwd'), false);
+    // Our own dots, 2 minutes apart.
+    const own = await page.evaluate(() => {
+        const v = ND.view;
+        const fs = ND.fixes(
+            v.all.find((x) => x.isUs),
+            v
+        );
+        ND.select('self', 195, 500, fs[5].t);
+        return ND.view.selT;
+    });
+    await page.tap('#tipBack');
+    assert.ok(own - (await page.evaluate(() => ND.view.selT)) >= 120e3);
+    assert.ok(await page.locator('#selfix').count());
+    // Another tab: closed, and no ring on coming back.
+    await tab(page, 'boats');
+    await tab(page, 'geo');
+    assert.equal(await page.locator('#selfix').count(), 0);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
+test("popup on the Chart opens where it hides the fewest of the boat's dots", async () => {
+    const {ctx, page, errors} = await open(PHONE);
+    await page.evaluate(() => ND.setPrefs({show: 'all', periodMin: 60}));
+    await tab(page, 'geo');
+    const r = await page.evaluate(() => {
+        const v = ND.view;
+        const b = v.visible.find((x) => !x.isUs && x.cur && ND.fixes(x, v).length > 12);
+        const fs = ND.fixes(b, v);
+        const pts = ND.tabs.geo.fixesOnScreen(b.id);
+        const [x, y] = pts[pts.length >> 1];
+        ND.select(b.id, x, y, fs[fs.length >> 1].t);
+        const t = document.getElementById('tip').getBoundingClientRect();
+        return {
+            n: pts.length,
+            hid: pts.filter(([a, c]) => a > t.left && a < t.right && c > t.top && c < t.bottom).length,
+            inside: t.left >= 0 && t.top >= 0 && t.right <= innerWidth && t.bottom <= innerHeight
+        };
+    });
+    await shot(page, 'phone-popup-placed');
+    assert.ok(r.inside);
+    assert.ok(r.n > 12 && r.hid <= r.n / 2, JSON.stringify(r));
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});

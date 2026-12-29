@@ -19,7 +19,6 @@
     const FONT = 'ui-monospace, Menlo, Consolas, monospace';
     const d2r = (d) => (d * Math.PI) / 180;
     const r2d = (r) => (r * 180) / Math.PI;
-    const OWN_STEP_MS = 120e3;
     const TAP = 6; // px of movement below which a press counts as a tap
     const MIN_Z = 3;
     const MAX_Z = 16;
@@ -533,26 +532,39 @@
 
     /** World points of a boat's trail over the period (our dense track thinned). */
     function trail(b, view) {
-        const win = ND.inWindow(b.series, view);
-        const pts = [];
-        let lastT = Infinity;
-        for (let j = win.length - 1; j >= 0; j--) {
-            const s = win[j];
-            if (b.isUs && !b.atReports && j !== win.length - 1 && lastT - s.t < OWN_STEP_MS) continue;
-            lastT = s.t;
-            pts.unshift({
-                wx: mercX(s.lon),
-                wy: mercY(s.lat),
-                t: s.t,
-                lat: s.lat,
-                lon: s.lon,
-                cogRad: s.cogRad,
-                sogMs: s.sogMs,
-                src: s.src
-            });
-        }
+        const pts = ND.fixes(b, view).map((s) => ({
+            wx: mercX(s.lon),
+            wy: mercY(s.lat),
+            t: s.t,
+            lat: s.lat,
+            lon: s.lon,
+            cogRad: s.cogRad,
+            sogMs: s.sogMs,
+            src: s.src
+        }));
         if (pts.length && view.now - pts[pts.length - 1].t <= view.staleMs) pts[pts.length - 1].newest = true;
         return pts;
+    }
+
+    /*
+     * The report the open popup shows, ringed over everything (Greg, 2026-12-29), in the
+     * selection's orange with a white edge. Not when it is the hull, highlighted already.
+     */
+    function selFix(view) {
+        const b = view.selT != null && view.visible.find((x) => x.id === view.sel);
+        const q = b && b.series.find((x) => x.t === view.selT);
+        if (!q || (q === b.series[b.series.length - 1] && view.now - q.t <= view.staleMs)) return '';
+        const [x, y] = projPx(mercX(q.lon), mercY(q.lat)).map((v) => v.toFixed(1));
+        return (
+            `<g id="selfix"><circle cx="${x}" cy="${y}" r="8" fill="none" stroke="#fff" stroke-width="6"/>` +
+            `<circle cx="${x}" cy="${y}" r="8" fill="none" stroke="#ff9500" stroke-width="3"/>` +
+            `<circle cx="${x}" cy="${y}" r="3.5" fill="${DRAW.vivid(b.color)}" stroke="#fff" stroke-width="1"/></g>`
+        );
+    }
+    /** Where a boat's fixes are drawn, in client px, for placing its popup. */
+    function fixesOnScreen(id) {
+        const r = $('map').getBoundingClientRect();
+        return hits.filter((h) => h.id === id).map((h) => [r.left + (h.x * r.width) / W, r.top + (h.y * r.height) / H]);
     }
 
     /*
@@ -905,6 +917,7 @@
                 }
             }
         }
+        s += selFix(view);
         $('mapcontent').innerHTML = s;
         $('maprings').innerHTML = ladder(view);
         $('windChk').checked = !!ND.prefs.ladder;
@@ -1217,6 +1230,7 @@
             measure();
         },
         state,
+        fixesOnScreen,
         hitTest: (x, y) => hitTest(x, y)
     };
 })();

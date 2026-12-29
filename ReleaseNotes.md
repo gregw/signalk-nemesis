@@ -1,4 +1,6 @@
 ## Unreleased
+ + Popup: ‹ and › either side of the report's time step it from fix to fix (hold to keep
+   going), and the fix it shows is ringed on the Chart, which otherwise stays as it is.
  + The Vectors tab is removed. The Chart's View, COG indicator shows each boat's speed and direction.
  + Chart: View, Current: the ocean current off eastern Australia, as arrows with their speed
    in knots (with View, Labels ticked), darker and thicker the stronger, from the daily maps of IMOS OceanCurrent (three to four days old; no tide or wind
