@@ -10,6 +10,8 @@
  *    boats: {id: [[t, lat, lon, cogRad, sogMs, src], ...]},   in time order
  *    own: [[t, lat, lon, cogRad, sogMs, twdRad, src?], ...]}    in time order (src 'cyca':
  *                                                                 one of our tracker fixes)
+ *    current: {maps: [{f, t}], data: {f: map}}}   the ocean current maps, when exported with
+ *                                                 them (lib/current.js), else absent
  * Loaded in the page (window.ND_STATIC_SOURCE) and in node for tests (module.exports).
  */
 (function (root) {
@@ -186,6 +188,10 @@
                 if (route === '/snapshot') return snapshot();
                 if (route === '/tracks') return tracks(num, q);
                 if (route === '/trails') return trails(num, q);
+                if (route === '/current/map') {
+                    const m = data.current && data.current.data[q.get('f')];
+                    if (m) return m;
+                }
                 throw fail(404, 'not in a review page');
             },
             async put(command, value) {

@@ -270,7 +270,7 @@
     function renderCurrent(view) {
         const g = $('mapcurrent');
         const c = view.snap && view.snap.current;
-        const on = !!(ND.prefs.current && !ND.REVIEW && c);
+        const on = !!(ND.prefs.current && c);
         if (on) for (const f of curMaps.keys()) if (!c.maps.some((x) => x.f === f)) curMaps.delete(f);
         const pick = on ? CUR.pick(c.maps, view.now) : null;
         const m = pick && curMap(pick.f);
@@ -1176,7 +1176,9 @@
         if (ND.REVIEW) {
             $('radarLbl').classList.add('hidden');
             $('satLbl').classList.add('hidden');
-            $('curLbl').classList.add('hidden');
+            // Ocean current only when exported with it.
+            const cur = ND.source.data.current;
+            if (!cur || !cur.maps.length) $('curLbl').classList.add('hidden');
         }
         $('fitBtn').addEventListener('click', () => {
             if (lastView && fitTo(lastView)) {

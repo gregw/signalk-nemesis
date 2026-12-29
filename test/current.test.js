@@ -259,3 +259,21 @@ test('webapp: the map nearest the time shown, within a week; arrows closer when 
         assert.ok(px >= min && px < 2 * min, `zoom ${z}: ${px}`);
     }
 });
+
+test('for an export: the maps shown in its time, waiting for a fetch only so long', async () => {
+    const x = setup({days: ['20261224T000000', '20261225T000000', '20261226T000000', '20261227T000000']});
+    const start = Date.UTC(2026, 11, 25, 2);
+    const e = await x.cur.forExport(start, start - 3600e3, Date.UTC(2026, 11, 26, 6));
+    assert.deepEqual(
+        e.maps.map((m) => m.f),
+        ['20261225T000000', '20261226T000000']
+    );
+    assert.deepEqual(Object.keys(e.data), ['20261225T000000', '20261226T000000']);
+    // IMOS not answering at all: gone on without.
+    const y = setup();
+    y.cur.fetch = () => new Promise(() => {});
+    const t0 = Date.now();
+    assert.deepEqual(await y.cur.forExport(start, start, start + 3600e3, 100), {maps: [], data: {}});
+    assert.ok(Date.now() - t0 < 2000);
+    y.cur.stop();
+});

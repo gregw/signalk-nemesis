@@ -12,6 +12,7 @@ const path = require('node:path');
 const {chromium} = require('playwright');
 const {startDevServer} = require('../sim/dev-server');
 const {oceanSim} = require('../sim/ocean-sim');
+const {tmpdir} = require('../sim/tmpdir');
 const CUR = require('../../public/current');
 
 const POLL = 300;
@@ -213,4 +214,64 @@ test('View, Current: arrows coloured by strength, on a light and the Dark basema
         if (SHOT_DIR) await page.screenshot({path: path.join(SHOT_DIR, `phone-current-strength-${base}.png`)});
     }
     await ctx.close();
+});
+
+test('Export: Ocean current ticked as View, Current; in the review page, offline, for the time shown; left out unticked', async () => {
+    const ctx = await browser.newContext({...PHONE, acceptDownloads: true});
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(8000);
+    sim.fail = null;
+    await page.goto(srv.url + '?poll=' + POLL);
+    await page.locator('#conn', {hasText: 'live'}).waitFor();
+    await page.click('#tabbar button[data-tab="setup"]');
+    await page.click('#subbar button[data-tab="data"]');
+    const save = async (tick) => {
+        await page.click('#exportBtn');
+        await page.locator('#exportGo:not([disabled])').waitFor();
+        const at = await page.isChecked('#exportCur');
+        await page.setChecked('#exportCur', tick);
+        const box = await page.locator('.exportbox').boundingBox();
+        assert.ok(box.y >= 0 && box.y + box.height <= PHONE.viewport.height, 'dialog inside the screen');
+        if (SHOT_DIR && tick) await page.screenshot({path: path.join(SHOT_DIR, 'export-dialog-current.png')});
+        const dl = page.waitForEvent('download');
+        await page.click('#exportGo');
+        const d = await dl;
+        const file = path.join(tmpdir(), `review-${tick}.html`);
+        await d.saveAs(file);
+        return {file, at};
+    };
+    const without = await save(false);
+    const withIt = await save(true);
+    assert.equal(withIt.at, false, 'as View, Current: not ticked');
+    await page.evaluate(() => ND.setPrefs({current: true}));
+    assert.equal((await save(true)).at, true);
+    await ctx.close();
+
+    const rctx = await browser.newContext(PHONE);
+    await rctx.route('**/*', (r) => (r.request().url().startsWith('file:') ? r.continue() : r.abort()));
+    const p = await rctx.newPage();
+    p.setDefaultTimeout(8000);
+    const errors = [];
+    p.on('pageerror', (e) => errors.push(e.message));
+    await p.goto('file://' + withIt.file);
+    await p.locator('#conn', {hasText: /^review/}).waitFor();
+    await p.locator('#mapLine', {hasText: `current ${day}`}).waitFor();
+    assert.ok((await arrows(p)).length > 3);
+    if (SHOT_DIR) await p.screenshot({path: path.join(SHOT_DIR, 'review-current.png')});
+    await p.click('#viewBtn');
+    assert.ok(await p.isVisible('#curLbl'));
+    await p.uncheck('#curChk');
+    assert.equal(await p.locator('#mapcurrent *').count(), 0);
+    await p.click('#tabbar button[data-tab="about"]');
+    assert.ok(await p.isVisible('#aboutImos'), 'the source acknowledged');
+
+    await p.goto('file://' + without.file);
+    await p.locator('#conn', {hasText: /^review/}).waitFor();
+    await p.click('#viewBtn');
+    assert.equal(await p.isVisible('#curLbl'), false);
+    assert.doesNotMatch(await p.textContent('#mapLine'), /current/);
+    await p.click('#tabbar button[data-tab="about"]');
+    assert.equal(await p.isVisible('#aboutImos'), false);
+    assert.deepEqual(errors, []);
+    await rctx.close();
 });

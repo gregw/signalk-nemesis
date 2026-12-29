@@ -84,6 +84,12 @@
                     organiser and the tracking provider.
                 </p>
                 <div class="exportsrcs" id="exportSrcs"></div>
+                <div class="exportsrcs">
+                    <label title="the daily maps of the race's days (View, Current); any not held yet are fetched first"
+                        ><input type="checkbox" id="exportCur" />Ocean current
+                        <span class="note">(about 0.2 MB a day)</span></label
+                    >
+                </div>
                 <div class="trow exportbtns">
                     <button class="mapbtn" id="exportCancel">Cancel</button>
                     <button class="mapbtn" id="exportGo">Export</button>
@@ -443,6 +449,10 @@
                     </li>
                 </ul>
                 <p class="about-note">The links need internet access.</p>
+                <p class="about-note hidden" id="aboutImos">
+                    Ocean current: data was sourced from the Integrated Marine Observing System (IMOS) - IMOS is a
+                    national collaborative research infrastructure, supported by the Australian Government (CC BY 4.0).
+                </p>
             </section>
         </main>
 

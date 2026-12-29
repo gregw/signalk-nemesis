@@ -127,6 +127,7 @@
         const seq = ++dialogSeq;
         list.innerHTML = '<span class="note">reading the sources</span>';
         go.disabled = true;
+        $('exportCur').checked = !!ND.prefs.current; // at first as View, Current
         pop.classList.remove('hidden');
         go.focus();
         fetch(ND.API + '/export/sources', {cache: 'no-store'})
@@ -162,15 +163,15 @@
             .filter((c) => !c.checked)
             .map((c) => c.dataset.src);
         closeExportDialog();
-        exportPage(exclude);
+        exportPage(exclude, $('exportCur').checked);
     }
 
     /*
      * GET /export as a file download. Fetched (not followed as a link) so the button can say
      * it is working (reading the whole race from CYCA takes a while) and show refusals.
-     * exclude: source ids to leave out.
+     * exclude: source ids to leave out. current: with the ocean current maps, shown at first.
      */
-    async function exportPage(exclude = []) {
+    async function exportPage(exclude = [], current = false) {
         if (exporting) return;
         exporting = true;
         const btn = $('exportBtn');
@@ -180,7 +181,9 @@
         try {
             const prefs = Object.fromEntries(EXPORT_PREFS.map((k) => [k, ND.prefs[k]]));
             prefs.tab = 'geo'; // a review page opens on the Chart: the whole course and our track
+            prefs.current = current;
             const q = new URLSearchParams({prefs: JSON.stringify(prefs)});
+            if (current) q.set('current', '1');
             if (ND.model.viewT != null) q.set('toT', String(Math.round(ND.model.viewT)));
             if (exclude.length) q.set('exclude', exclude.join(','));
             const r = await fetch(ND.API + '/export?' + q, {cache: 'no-store'});
@@ -202,7 +205,9 @@
             a.click();
             a.remove();
             setTimeout(() => URL.revokeObjectURL(a.href), 60e3);
-            msg.textContent = `saved ${a.download} (${(blob.size / 1e6).toFixed(1)} MB)`;
+            msg.textContent =
+                `saved ${a.download} (${(blob.size / 1e6).toFixed(1)} MB)` +
+                (current && r.headers.get('X-Current-Maps') === '0' ? ', without ocean current: no map to be had' : '');
         } catch (e) {
             msg.innerHTML = `<span class="err">Export failed: ${DRAW.esc(e.message)}</span>`;
         } finally {

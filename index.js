@@ -917,7 +917,8 @@ module.exports = function (app, deps = {}) {
         // toT (default now) baked in (lib/export.js). With a CYCA race picked, every CYCA
         // boat's track is first read from the start (cyca=0 skips it). prefs: the webapp's
         // settings (JSON). exclude: sources of tracked boats to leave out, comma separated
-        // (lib/export-sources.js; decided 2026-12-14). One export at a time.
+        // (lib/export-sources.js; decided 2026-12-14). current=1: with the ocean current maps
+        // of its days (their licence allows it, unlike radar and satellite). One at a time.
         router.get(prefix + '/export', async (req, res) => {
             const s = running(res);
             if (!s) return;
@@ -939,11 +940,19 @@ module.exports = function (app, deps = {}) {
             if (!exclude) return res.status(400).json({error: 'bad exclude'});
             s.exporting = true;
             try {
-                const data = await exportData(s, {toT, now, prefs, cyca: req.query.cyca !== '0', exclude});
+                const data = await exportData(s, {
+                    toT,
+                    now,
+                    prefs,
+                    cyca: req.query.cyca !== '0',
+                    exclude,
+                    current: req.query.current === '1'
+                });
                 if (state !== s) return res.status(503).json({error: 'plugin restarted'});
                 if (data.error) return res.status(data.status).json({error: data.error});
                 res.setHeader('Content-Type', 'text/html; charset=utf-8');
                 res.setHeader('Content-Disposition', `attachment; filename="${data.fileName}"`);
+                if (data.data.current) res.setHeader('X-Current-Maps', String(data.data.current.maps.length));
                 await exporter.writeHtml(data.data, (c) => res.write(c));
                 res.end();
             } catch (e) {
@@ -1416,7 +1425,7 @@ module.exports = function (app, deps = {}) {
     // An hour before the start is kept: the webapp's windows reach back before the period.
     const EXPORT_LEAD_MS = 3600e3;
 
-    async function exportData(s, {toT, now, prefs, cyca, exclude = new Set()}) {
+    async function exportData(s, {toT, now, prefs, cyca, exclude = new Set(), current = false}) {
         const st = s.startTime.get();
         const startT = st && st.t < toT ? st.t : null;
         const noCyca = exclude.has('cyca');
@@ -1445,6 +1454,9 @@ module.exports = function (app, deps = {}) {
         const snapshot = snapshotOf(s, toT, exporter.cutView(view, toT), snapOpts);
         snapshot.oldestT = fromT;
         snapshot.excludedSources = [...exclude];
+        // The ocean current maps, when asked: listed in the snapshot as the live one's.
+        const cur = current ? await s.current.forExport(startT ?? fromT, fromT, toT) : null;
+        if (cur) snapshot.current = {maps: cur.maps, state: 'ok', error: null};
         const listing = snapshot.cyca && snapshot.cyca.listing;
         const name = (listing && listing.name) || (snapshot.ownName ? snapshot.ownName : 'race');
         const stamp = new Date(toT).toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
@@ -1463,7 +1475,8 @@ module.exports = function (app, deps = {}) {
                 prefs,
                 snapshot,
                 boats: rows.boats,
-                own: rows.own
+                own: rows.own,
+                ...(cur ? {current: cur} : {})
             }
         };
     }

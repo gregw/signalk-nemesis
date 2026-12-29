@@ -12,6 +12,7 @@ const {tmpdir} = require('./sim/tmpdir');
 const {handicapFeed} = require('./sim/cyca-sim');
 const {recordedId} = require('../lib/recorded-race');
 const {create} = require('../public/static-source');
+const {oceanSim} = require('./sim/ocean-sim');
 
 const API = '/signalk/v1/api/nemesis';
 
@@ -195,4 +196,47 @@ test('export leaves out the sources asked (exclude), listed by /export/sources; 
     assert.equal(liveAfter.ownFinishT ?? null, liveBefore.ownFinishT ?? null);
     await new Promise((r) => setTimeout(r, 50));
     assert.equal(fs.existsSync(finishesFile) ? fs.readFileSync(finishesFile, 'utf8') : null, fileBefore);
+});
+
+test('export with the ocean current of its days when asked (current=1), fetched first; none otherwise', async (t) => {
+    const stampOf = (x) => new Date(x).toISOString().replace(/[-:]/g, '').slice(0, 15);
+    const DAY = 86400e3;
+    const today = Math.floor(Date.now() / DAY) * DAY;
+    // The replay is 24 h into the race: maps from 5 days ago to today.
+    const days = [5, 4, 3, 2, 1, 0].map((d) => stampOf(today - d * DAY));
+    const sim = oceanSim({days, field: () => [0.5, -0.25]});
+    const {app, plugin} = await replayTo(24, {fetch: sim.fetch});
+    t.after(() => plugin.stop());
+    await plugin.whenReady();
+    const plain = dataOf((await app.call('GET', API + '/export')).body);
+    assert.equal(plain.current, undefined);
+    assert.equal(plain.snapshot.current, undefined);
+    assert.ok(!sim.log.some((u) => /thredds/.test(u)), 'nothing asked of IMOS');
+
+    const r = await app.call('GET', API + '/export', {query: {current: '1'}});
+    const d = dataOf(r.body);
+    const held = d.current.maps.map((m) => m.f);
+    assert.equal(r.headers['x-current-maps'], String(held.length));
+    assert.ok(held.length >= 1 && held.length <= 3, `only its own days: ${held}`);
+    assert.ok(held.includes(stampOf(today)) || held.includes(stampOf(today - DAY)), held.join());
+    assert.deepEqual(d.snapshot.current, {maps: d.current.maps, state: 'ok', error: null});
+    const m = await create(d).get('/current/map?f=' + held[0]);
+    assert.equal(m.u.length, m.w * m.h);
+    assert.equal(m.u[0], 0.5);
+    assert.equal(m.v[0], -0.25);
+
+    // Offline later: those held.
+    sim.fail = 503;
+    const again = dataOf((await app.call('GET', API + '/export', {query: {current: '1'}})).body);
+    assert.deepEqual(again.current.maps, d.current.maps);
+});
+
+test('export with ocean current asked and none to be had: still exported, saying none', async (t) => {
+    const {app, plugin} = await replayTo(2);
+    t.after(() => plugin.stop());
+    await plugin.whenReady();
+    const r = await app.call('GET', API + '/export', {query: {current: '1'}});
+    assert.equal(r.status, 200);
+    assert.equal(r.headers['x-current-maps'], '0');
+    assert.deepEqual(dataOf(r.body).current, {maps: [], data: {}});
 });

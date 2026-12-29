@@ -139,3 +139,12 @@ test('tracks: each report carries its held mark from a walk of the whole export 
     );
     assert.ok(t.own.length && t.own.every((o) => o.mk === 1));
 });
+
+test('static source: the ocean current maps exported, and none without', async () => {
+    const base = {version: 1, toT: 1000, snapshot: {boats: []}, boats: {}, own: []};
+    const map = {t: 1, u: [0.1], v: [null]};
+    const s = create({...base, current: {maps: [{f: '20261226T000000', t: 1}], data: {'20261226T000000': map}}});
+    assert.deepEqual(await s.get('/current/map?f=20261226T000000'), map);
+    await assert.rejects(s.get('/current/map?f=20261227T000000'), /not in a review page/);
+    await assert.rejects(create(base).get('/current/map?f=20261226T000000'), /not in a review page/);
+});

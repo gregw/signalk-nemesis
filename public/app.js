@@ -1445,6 +1445,7 @@ const ND = (() => {
         const st = d.snapshot && d.snapshot.start ? d.snapshot.start.t : null;
         if (Number.isFinite(st) && st < d.toT) M.viewT = st;
         const race = d.snapshot && d.snapshot.cyca && d.snapshot.cyca.listing && d.snapshot.cyca.listing.name;
+        $('aboutImos').classList.toggle('hidden', !(d.current && d.current.maps.length));
         document.title = 'Nemesis Delta review' + (race ? ': ' + race : '');
     }
 
