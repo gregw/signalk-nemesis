@@ -40,6 +40,7 @@
     let satKey = '';
     let satShown = false;
     let curKey = '';
+    let curAge = ''; // how old its map is at the time shown
     let curCount = 0; // places on the chart with a current
     let lastView = null;
 
@@ -289,6 +290,7 @@
             g.innerHTML = svg;
             curCount = n;
         }
+        curAge = CUR.ageText(pick.t, view.now);
         return curCount ? `current ${ND.day(pick.t)}` : 'current: none here';
     }
     function currentArrows(m) {
@@ -939,6 +941,9 @@
         ].filter(Boolean);
         if (attr.length)
             o += `<text x="${W - 4}" y="${H - 5}" text-anchor="end" font-family="${FONT}" font-size="8" fill="${dark() ? '#a8b6c4' : '#8090a0'}">${attr.join(' &middot; ')}</text>`;
+        // The current's age at the time shown (Greg, 2026-12-29), over the attribution.
+        if (curCount)
+            o += `<text id="curage" x="${W - 4}" y="${H - 17}" text-anchor="end" font-family="${FONT}" font-size="11" fill="${dark() ? '#7fe3d4' : '#00796b'}" stroke="${dark() ? BG.dark : '#ffffff'}" stroke-width="3" paint-order="stroke">current ${curAge}</text>`;
         $('mapoverlay').innerHTML = o;
         $('mapLine').innerHTML =
             `<b>Chart</b> &middot; ${DRAW.esc(view.upName)} up` +

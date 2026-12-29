@@ -3,6 +3,7 @@
    in knots (with View, Labels ticked), darker and thicker the stronger, from the daily maps of IMOS OceanCurrent (three to four days old; no tide or wind
    drift, and unreliable close to the coast). Off at first; needs internet to fetch, then kept.
    Looking back shows the map of that day: the race's maps are fetched as they come out.
+   A label on the chart says how old the map is at the time shown.
    Exporting a review page can include them (Ocean current, in its dialog).
  + Time: hold down ‹ or › to keep stepping, about an hour of the race a second.
  + Time and Period sliders: the page is redrawn as the finger moves, not only when it stops.

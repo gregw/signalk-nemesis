@@ -18,6 +18,17 @@
     }
 
     /**
+     * How old a map of time mt is at t, the time the Chart shows: '75 hours old'. Looking back,
+     * the nearest map can be of a later time: '5 hours later'.
+     */
+    function ageText(mt, t) {
+        const h = Math.round((t - mt) / 3600e3);
+        const n = Math.abs(h);
+        if (!n) return 'under 1 hour old';
+        return `${n} hour${n === 1 ? '' : 's'} ${h > 0 ? 'old' : 'later'}`;
+    }
+
+    /**
      * The current {u, v} (m/s, east and north) of map m at a place, between the four grid
      * points round it; those with none (land) left out. Null off the map, or when the nearest
      * has none.
@@ -69,7 +80,19 @@
     /** Which of them a current of kn knots has. */
     const band = (kn) => Math.max(0, Math.min(COLORS.length - 1, Math.floor(kn * 2)));
 
-    const CUR = {MAX_APART_MS, MIN_STEP_PX, NEAR_STEP_PX, COLORS, COLORS_DARK, WIDTHS, pick, at, stepFor, band};
+    const CUR = {
+        MAX_APART_MS,
+        MIN_STEP_PX,
+        NEAR_STEP_PX,
+        COLORS,
+        COLORS_DARK,
+        WIDTHS,
+        pick,
+        ageText,
+        at,
+        stepFor,
+        band
+    };
     if (typeof module !== 'undefined' && module.exports) module.exports = CUR;
     else root.CUR = CUR;
 })(this);

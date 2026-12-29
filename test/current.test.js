@@ -219,6 +219,19 @@ test('webapp: the current at a place, between grid points; none on land or off t
     assert.equal(CUR.at(m, -42, 149.85), null, 'nearest to land');
 });
 
+test("webapp: a map's age at the time shown, or how much later it is", () => {
+    const t = Date.UTC(2026, 11, 26);
+    const at = (h) => CUR.ageText(t, t + h * 3600e3);
+    assert.deepEqual([75.2, 1, 0.4, -0.4, -1, -11.6].map(at), [
+        '75 hours old',
+        '1 hour old',
+        'under 1 hour old',
+        'under 1 hour old',
+        '1 hour later',
+        '12 hours later'
+    ]);
+});
+
 test('webapp: a colour each half knot, the last from 2 kn, further from the background the stronger', () => {
     assert.deepEqual([0.1, 0.49, 0.5, 1, 1.6, 2, 4].map(CUR.band), [0, 0, 1, 2, 3, 4, 4]);
     const lum = (hex) =>

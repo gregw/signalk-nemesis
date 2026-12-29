@@ -125,10 +125,19 @@ test('View, Current: arrows and speeds, the right way whatever Up is; asked for 
     await shot('phone-current-dark');
     await page.selectOption('#baseSel', 'white');
 
-    // Looking back an hour: the same map.
-    await page.click('#timeBack');
+    // Its age at the time shown, on the chart. Looking back 2 hours: the same map, 2 hours less old.
+    const age = async () => Number(/^current (\d+) hours old$/.exec(await page.textContent('#curage'))[1]);
+    const was = await age();
+    assert.ok(Math.abs(was - (Date.now() - mapT) / 3600e3) <= 1, `${was} hours`);
+    for (let i = 0; i < 12; i++) await page.click('#timeBack');
     await page.locator('#mapLine', {hasText: `current ${day}`}).waitFor();
-    await page.click('#timeFwd');
+    assert.equal(await age(), was - 2);
+    while (!(await page.isDisabled('#timeFwd'))) await page.click('#timeFwd');
+    const inside = await page.evaluate(() => {
+        const [a, m] = ['curage', 'map'].map((id) => document.getElementById(id).getBoundingClientRect());
+        return a.left >= m.left && a.right <= m.right && a.bottom <= m.bottom;
+    });
+    assert.ok(inside, 'on the chart');
 
     // Offline, and the page loaded again: still ticked, from the map held.
     sim.fail = 503;
@@ -145,7 +154,7 @@ test('View, Current: arrows and speeds, the right way whatever Up is; asked for 
     await page.click('#tabbar button[data-tab="geo"]');
     await page.click('#viewBtn');
     await page.uncheck('#curChk');
-    assert.equal(await page.locator('#mapcurrent *').count(), 0);
+    assert.equal(await page.locator('#mapcurrent *, #curage').count(), 0);
     assert.doesNotMatch(await page.textContent('#mapLine'), /current/);
     assert.doesNotMatch(await page.textContent('#mapoverlay'), /IMOS/);
     assert.deepEqual(errors, []);
