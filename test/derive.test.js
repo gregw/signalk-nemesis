@@ -682,19 +682,6 @@ test('lead along a fixed direction: + = ahead along it', () => {
     assert.equal(D.leadAlong(there, null, 0), null);
 });
 
-test('vector points rotate Up to +y; relative subtracts ours', () => {
-    const s = at(0, 0, 0, 90, 10); // east at 10 kn
-    let p = D.vectorPoint(s, null, 'abs', 0);
-    near(p.x / KN, 10, 1e-9, 'north up: east is +x');
-    near(p.y, 0, 1e-9, 'y');
-    p = D.vectorPoint(s, null, 'abs', 90 * DEG);
-    near(p.x, 0, 1e-9, 'east up: x');
-    near(p.y / KN, 10, 1e-9, 'east up: east is +y');
-    p = D.vectorPoint(s, at(0, 0, 0, 90, 8), 'rel', 90 * DEG);
-    near(p.y / KN, 2, 1e-9, 'relative: 2 kn faster');
-    assert.equal(D.vectorPoint(s, null, 'rel', 0), null, 'relative needs our state');
-});
-
 test('TCF row: Should from elapsed time and the smoothed VMG at their report time', () => {
     const startT = 0;
     const T = 6 * 3600e3;

@@ -67,11 +67,6 @@
         return {lat: (p2 * 180) / Math.PI, lon: (normPi(l2) * 180) / Math.PI};
     }
 
-    /** Velocity east/north components (m/s) from COG (rad) and SOG (m/s). */
-    function velocity(cogRad, sogMs) {
-        return {e: sogMs * Math.sin(cogRad), n: sogMs * Math.cos(cogRad)};
-    }
-
     /** Shortest-way interpolation between two angles (rad), f in [0,1]. */
     function lerpAngle(a, b, f) {
         return norm2pi(a + normPi(b - a) * f);
@@ -85,7 +80,6 @@
         bearing,
         displacement,
         destination,
-        velocity,
         lerpAngle
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = GEO;

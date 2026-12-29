@@ -20,7 +20,6 @@ const TCFS = [0.987, 1.034, 1.005, 1.021];
 const SHOTS = [
     {tab: 'geo', file: 'chart', periodMin: 60, hoursIn: 1.5, base: 'sea', zoomOut: 6},
     {tab: 'boats', file: 'boats', periodMin: 60, hoursIn: null},
-    {tab: 'vectors', file: 'vectors', periodMin: 15, hoursIn: null},
     {tab: 'tcf', file: 'race', periodMin: 60, hoursIn: null}
 ];
 
@@ -32,7 +31,8 @@ async function main() {
         return servers.get(h);
     };
     // The nemeses are the boats nearest us at the main time.
-    const snap = (await (await serverAt(hoursIn)).app.call('GET', '/signalk/v1/api/nemesis/snapshot', {query: {}})).body;
+    const snap = (await (await serverAt(hoursIn)).app.call('GET', '/signalk/v1/api/nemesis/snapshot', {query: {}}))
+        .body;
     const nearest = snap.boats
         .filter((b) => b.current && b.rangeM != null)
         .sort((a, b) => a.rangeM - b.rangeM)

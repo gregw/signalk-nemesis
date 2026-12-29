@@ -83,7 +83,6 @@ async function noPageScroll(page) {
     assert.ok(m.sh <= m.vh + 1, `no vertical page scroll (${m.sh} > ${m.vh})`);
 }
 
-const ND_OWN = 'self'; // ND.OWN_ID
 const num = (s) => Number(String(s).replace('−', '-').replace('+', ''));
 
 test('every tab renders on phone and tablet, without errors or page scroll', async () => {
@@ -102,11 +101,6 @@ test('every tab renders on phone and tablet, without errors or page scroll', asy
         assert.equal(await page.locator('#blist .brow.us .rg').count(), 0, 'not on our row');
         await noPageScroll(page);
         await shot(page, `${name}-boats`);
-        await tab(page, 'vectors');
-        assert.ok((await page.locator('#polar polygon').count()) > 10, 'hulls on the vector plot');
-        assert.match(await page.locator('#modeLine').textContent(), /^Vectors · waypoint up$/);
-        await noPageScroll(page);
-        await shot(page, `${name}-vectors`);
         await tab(page, 'tcf');
         assert.ok((await page.locator('#tcflist .tcfin').count()) > 10, 'TCF boxes');
         assert.ok((await page.locator('#tcflist .spk .dot').count()) > 10, 'Net strip charts');
@@ -335,7 +329,7 @@ async function withDivisions(page) {
     await page.waitForFunction(() => ND.view.all.some((b) => b.division === '2'));
 }
 
-test('a colour per division, one for sailing boats of none, one for other vessels; a key on Chart and Vectors', async () => {
+test('a colour per division, one for sailing boats of none, one for other vessels; a key on the Chart', async () => {
     const {ctx, page, errors} = await open(PHONE);
     const key = (el) => page.locator(`${el} .colorkey text`).allTextContents();
     await page.evaluate(() => ND.setPrefs({show: 'all'}));
@@ -368,10 +362,6 @@ test('a colour per division, one for sailing boats of none, one for other vessel
     await waitFor(async () => (await key('#mapoverlay')).length === 5, 'the key');
     assert.deepEqual(await key('#mapoverlay'), all);
     await shot(page, 'phone-geo-divisions');
-    await tab(page, 'vectors');
-    await waitFor(async () => (await key('#polar')).length > 0, 'the key on Vectors');
-    assert.deepEqual(await key('#polar'), all);
-    await shot(page, 'phone-vectors-divisions');
     // Only what is shown.
     await page.evaluate(() => ND.setPrefs({show: 'div:1'}));
     await tab(page, 'geo');
@@ -473,19 +463,12 @@ test("Chart: the selected boat's track in full colour, not faded with age; the o
     await ctx.close();
 });
 
-test('display boxes keep the selected boat: Vectors TCF and Wind, the Chart View boxes', async () => {
+test('display boxes keep the selected boat: the Chart View boxes', async () => {
     const {ctx, page, errors} = await open(TABLET);
-    await tab(page, 'vectors');
-    await page.locator('#polar polygon').nth(5).waitFor({state: 'attached'});
     const other = await page.evaluate(() => ND.view.visible.find((b) => !b.isUs && b.cur).id);
     await page.evaluate((id) => ND.select(id), other);
     const sel = () => page.evaluate(() => ND.view.sel);
     await page.waitForFunction((id) => ND.view.sel === id, other);
-    for (const lbl of ['#velTcfLbl', '#velWindLbl', '#velTcfLbl', '#velWindLbl']) {
-        await page.click(lbl);
-        await page.waitForTimeout(POLL);
-        assert.equal(await sel(), other, `still selected after ${lbl}`);
-    }
     await tab(page, 'geo');
     await page.click('#viewBtn');
     await page.click('#namesLbl');
@@ -507,100 +490,6 @@ test('Up lists North, Course, Waypoint, COG, Upwind, Downwind, then the marks of
     assert.deepEqual(opts.slice(0, 6), ['north', 'course', 'waypoint', 'cog', 'upwind', 'downwind']);
     assert.ok(opts.length > 6 && opts.slice(6).every((v) => v.startsWith('wpt:')), JSON.stringify(opts));
     assert.deepEqual(errors, []);
-    await ctx.close();
-});
-
-test('vectors: see-through hulls, no tails; the TCF box scales each velocity by our TCF / its TCF', async () => {
-    const {ctx, page, errors} = await open(TABLET);
-    await tab(page, 'vectors');
-    await page.locator('#polar polygon').nth(5).waitFor({state: 'attached'});
-    const seen = await page.evaluate(() => ({
-        tails: document.querySelectorAll('#polar path[fill="none"]').length,
-        hulls: document.querySelectorAll('#polar polygon').length,
-        others: [...document.querySelectorAll('#polar polygon')].filter(
-            (p) => p.getAttribute('stroke') === '#fff' && Number(p.getAttribute('opacity')) === 0.65
-        ).length,
-        tails2: !!document.getElementById('vecTailsChk')
-    }));
-    assert.deepEqual([seen.tails, seen.tails2], [0, false], 'no tails, no Tails box');
-    assert.ok(seen.hulls > 10 && seen.others > 5, JSON.stringify(seen));
-    assert.equal(await page.isChecked('#velTcfChk'), false, 'off by default');
-    // One boat at 1.25 against our 1.0: every point 0.8 as far from the origin; ours unchanged.
-    const pts = () => page.evaluate(() => ND.tabs.vectors.drawn());
-    const id = (await pts()).find((d) => d.id !== ND_OWN && d.ps.some((p) => Math.hypot(p.x, p.y) > 2)).id;
-    assert.equal((await srv.app.put(PUT_PATHS.setTcf, {id, tcf: 1.25})).status, 200);
-    await page.waitForFunction((id) => ND.view.all.find((b) => b.id === id).tcf === 1.25, id);
-    const before = await pts();
-    await page.check('#velTcfChk');
-    await page.locator('#scaleLine', {hasText: 'TCF corrected'}).waitFor();
-    const after = await pts();
-    const pair = (ds, id) => ds.find((d) => d.id === id);
-    const [b0, b1] = [pair(before, id), pair(after, id)];
-    let n = 0;
-    b1.ts.forEach((t, i) => {
-        const k = b0.ts.indexOf(t);
-        if (k < 0) return;
-        n++;
-        assert.ok(Math.abs(b1.ps[i].x - 0.8 * b0.ps[k].x) < 1e-6 && Math.abs(b1.ps[i].y - 0.8 * b0.ps[k].y) < 1e-6);
-    });
-    assert.ok(n > 3, `compared ${n}`);
-    const u0 = pair(before, ND_OWN);
-    const u1 = pair(after, ND_OWN);
-    if (u0 && u1) assert.deepEqual(u1.ps.at(-1), u0.ps.at(-1), 'ours unchanged');
-    await page.reload();
-    await page.locator('#conn', {hasText: 'live'}).waitFor();
-    assert.equal(await page.isChecked('#velTcfChk'), true, 'remembered');
-    await page.uncheck('#velTcfChk');
-    assert.equal((await srv.app.put(PUT_PATHS.setTcf, {id, tcf: 1})).status, 200);
-    assert.deepEqual(errors, []);
-    await ctx.close();
-});
-
-test('vectors: tapping a boat selects it, draws its velocity shafts, popup inside the viewport', async () => {
-    const {ctx, page} = await open(PHONE);
-    await tab(page, 'vectors');
-    // The current hull furthest right and lowest, so the popup has to be clamped.
-    const pt = await page.$$eval('#polar polygon[stroke="#fff"]', (ps) => {
-        let best = null;
-        for (const p of ps) {
-            const r = p.getBoundingClientRect();
-            const c = {x: r.left + r.width / 2, y: r.top + r.height / 2};
-            if (!best || c.x + c.y > best.x + best.y) best = c;
-        }
-        return best;
-    });
-    await page.touchscreen.tap(pt.x, pt.y);
-    await page.locator('#tip').waitFor({state: 'visible'});
-    const tip = await page.locator('#tip').boundingBox();
-    assert.ok(tip.x >= 0 && tip.y >= 0 && tip.x + tip.width <= 390 && tip.y + tip.height <= 844, 'tip in viewport');
-    assert.match(await page.locator('#tip').textContent(), /SOG\d+\.\d/);
-    assert.ok((await page.locator('#polar > g > line[stroke-dasharray]').count()) > 0, 'velocity shafts');
-    await shot(page, 'phone-vectors-selected');
-    // Another boat selected: only it and us, ours at its report times.
-    const other = await page.evaluate(
-        () => ND.view.visible.find((b) => !b.isUs && b.cur && ND.view.visible.length > 3).id
-    );
-    await page.evaluate((id) => ND.select(id), other);
-    await page.waitForTimeout(POLL);
-    const d = await page.evaluate(() => ND.tabs.vectors.drawn());
-    assert.deepEqual(d.map((x) => x.id).sort(), [ND_OWN, other].sort(), JSON.stringify(d.map((x) => x.id)));
-    const theirs = d.find((x) => x.id === other).ts;
-    const ours = d.find((x) => x.id === ND_OWN).ts;
-    assert.ok(theirs.length > 2 && ours.length > 2);
-    assert.ok(
-        ours.every((t) => theirs.includes(t)),
-        'ours only at its report times'
-    );
-    await shot(page, 'phone-vectors-selected-other');
-    // Us selected: every boat again.
-    await page.evaluate((id) => ND.select(id), ND_OWN);
-    await page.waitForTimeout(POLL);
-    assert.ok((await page.evaluate(() => ND.tabs.vectors.drawn().length)) > 3, 'us selected: all boats');
-    // Tapping empty space clears the selection.
-    const box = await page.locator('#polar').boundingBox();
-    await page.touchscreen.tap(box.x + 5, box.y + 5);
-    await page.locator('#tip').waitFor({state: 'hidden'});
-    assert.equal(await page.locator('#polar > g > line[stroke-dasharray]').count(), 0);
     await ctx.close();
 });
 
@@ -797,7 +686,7 @@ test('boat popup: its x over a tab closes the popup and leaves the tab, by touch
     for (const how of ['tap', 'click']) {
         const {ctx, page, errors} = await open(how === 'tap' ? PHONE : TABLET);
         await tab(page, 'boats');
-        for (const over of ['#tabbar [data-tab="vectors"]', '#tabbar [data-tab="geo"]', '#timeBtn']) {
+        for (const over of ['#tabbar [data-tab="tcf"]', '#tabbar [data-tab="geo"]', '#timeBtn']) {
             const id = await page.evaluate((q) => {
                 const b = ND.model.snap.boats.find((x) => !x.isUs && x.name);
                 ND.select(b.id, 100, 300);
@@ -1064,7 +953,7 @@ test('a boat selected on one tab stays selected on the others', async () => {
     await row.locator('.bn').click();
     await page.locator('#tip').waitFor({state: 'visible'});
     await page.locator('#tipClose').click();
-    for (const t of ['tcf', 'geo', 'vectors', 'boats']) {
+    for (const t of ['tcf', 'geo', 'boats']) {
         await tab(page, t);
         assert.equal(await page.evaluate(() => ND.view.sel), id, `selected on ${t}`);
     }
@@ -1240,23 +1129,23 @@ test('popup: a small table of speeds, less ours, COG, range, lead and time; its 
             assert.notEqual(seen.true.sog[2], seen.false.sog[2], `${up}: the box changes the difference`);
             assert.equal(seen.true.sog[1], seen.false.sog[1], `${up}: not the SOG`);
         }
-        // On Vectors it opens as the TCF box there. A finger's tap changes this popup only, and
+        // It opens as View's TCF. A finger's tap changes this popup only, and
         // keeps it open and on the screen.
-        await page.evaluate(() => ND.setPrefs({vecTcf: true, velTcf: false}));
-        await tab(page, 'vectors');
+        await page.evaluate(() => ND.setPrefs({vecTcf: false}));
+        await tab(page, 'geo');
         await page.evaluate((id) => ND.select(id, 380, 400), id);
-        assert.equal(await page.isChecked('#tipTcf'), false, 'as Vectors');
+        assert.equal(await page.isChecked('#tipTcf'), false, 'as View, TCF');
         const lbl = await page.locator('#tip .tiptcf').boundingBox();
         assert.ok(lbl.height >= 28 && lbl.width >= 44, `a finger's size: ${JSON.stringify(lbl)}`);
         await page.locator('#tip .tiptcf').tap();
         assert.equal(await page.isChecked('#tipTcf'), true);
         assert.equal(await page.locator('#tip').isVisible(), true, 'still open');
-        assert.deepEqual(await page.evaluate(() => [ND.prefs.vecTcf, ND.prefs.velTcf]), [true, false]);
+        assert.deepEqual(await page.evaluate(() => ND.prefs.vecTcf), false);
         const wide = await page.locator('#tip').boundingBox();
         assert.ok(wide.x >= 0 && wide.x + wide.width <= PHONE.viewport.width, JSON.stringify(wide));
         await shot(page, 'phone-popup-tcf');
         await page.evaluate((id) => ND.select(id, 380, 400), id);
-        assert.equal(await page.isChecked('#tipTcf'), false, 'opened again: as Vectors');
+        assert.equal(await page.isChecked('#tipTcf'), false, 'opened again: as View, TCF');
         await shot(page, 'phone-popup-sailed');
         await page.evaluate(() => ND.setPrefs({vecTcf: false}));
         await tab(page, 'boats');
@@ -2014,9 +1903,7 @@ test('Boats VMG heading: VMG and delta VMG each way; delta stays until VMG is so
     // Sorting by VMC again goes back from delta.
     await page.click('#bhead [data-sort="vmg"]');
     assert.equal(await head(), 'VMC ▼');
-    // Vectors and Chart: no relative view.
-    await tab(page, 'vectors');
-    assert.match(await page.locator('#modeLine').textContent(), /^Vectors · /);
+    // Chart: no relative view.
     await tab(page, 'geo');
     assert.match(await page.locator('#mapLine').textContent(), / · z\d/);
     assert.deepEqual(errors, []);
@@ -2537,22 +2424,20 @@ test('configured boat: its configured name everywhere, the AIS name in the popup
     await ctx.close();
 });
 
-test('Up is kept per tab: Boats, Vectors and Chart each their own; disabled on TCF and Setup', async () => {
+test('Up is kept per tab: Boats and Chart each their own; disabled on TCF and Setup', async () => {
     const {ctx, page, errors} = await open(TABLET);
     const up = () => page.locator('#upSel').inputValue();
-    const want = {boats: 'north', vectors: 'cog', geo: 'course'};
+    const want = {boats: 'north', geo: 'course'};
     for (const [t, v] of Object.entries(want)) {
         await tab(page, t);
         await page.selectOption('#upSel', v);
     }
-    for (const t of ['boats', 'vectors', 'geo']) {
+    for (const t of ['boats', 'geo']) {
         await tab(page, t);
         assert.equal(await up(), want[t], t);
         assert.equal(await page.locator('#upSel').isDisabled(), false, t);
     }
     assert.match(await page.locator('#mapLine').textContent(), /course → /);
-    await tab(page, 'vectors');
-    assert.match(await page.locator('#modeLine').textContent(), /^Vectors · COG up/);
     for (const t of ['tcf', 'course', 'data']) {
         await tab(page, t);
         assert.ok(await page.locator('#upSel').isDisabled(), `disabled on ${t}`);
@@ -2568,7 +2453,7 @@ test('Up is kept per tab: Boats, Vectors and Chart each their own; disabled on T
     await page.reload();
     await page.locator('#conn', {hasText: 'live'}).waitFor();
     assert.ok(await page.locator('#upSel').isDisabled(), 'still on Data: disabled');
-    for (const t of ['geo', 'boats', 'vectors']) {
+    for (const t of ['geo', 'boats']) {
         await tab(page, t);
         assert.equal(await up(), want[t], `${t} after a reload`);
     }
@@ -2593,9 +2478,6 @@ test('Up: a named waypoint picked by hand; one no longer found stays picked and 
         `long name: Up control inside the bar (right edge ${up.x + up.width}, bar ${bar.x + bar.width})`
     );
     await page.selectOption('#upSel', 'wpt:Mark A');
-    await tab(page, 'vectors');
-    await page.selectOption('#upSel', 'wpt:Mark A'); // each tab has its own Up
-    assert.match(await page.locator('#modeLine').textContent(), /^Vectors · Mark A up$/);
     await tab(page, 'boats');
     assert.doesNotMatch(await page.locator('#bhead').textContent(), /no waypoint/);
     assert.ok((await page.locator('#blist .spk .dot').count()) > 5, 'charts toward Mark A');
@@ -2630,10 +2512,10 @@ test('Up = Course: each boat toward its own next mark of the named waypoints; CO
     await tab(page, 'boats');
     assert.equal(await page.locator('#blist .rd.nm .nx').count(), 0, 'no next mark unless Up = Course');
     await page.selectOption('#upSel', 'course');
-    await tab(page, 'vectors');
+    await tab(page, 'geo');
     await page.selectOption('#upSel', 'course');
     // The course is Mark A then Cape Byron ("Gone" is configured but not found).
-    assert.match(await page.locator('#modeLine').textContent(), /course → Mark A \(not found: Gone\) up$/);
+    assert.match(await page.locator('#mapLine').textContent(), /course → Mark A \(not found: Gone\) up · /);
     await tab(page, 'boats');
     const head = await page.locator('#bhead').textContent();
     assert.match(head, /VMC/);
@@ -2799,6 +2681,29 @@ test('the boat popup has a Nemesis box: tick to mark, untick to clear; none for 
     await page.locator('#blist .brow.us .bn').tap();
     await page.locator('#tip').waitFor({state: 'visible'});
     assert.equal(await page.locator('#tip #tipNem').count(), 0);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
+test('a screen left on the Vectors tab, gone since, opens on Boats with its other choices kept', async () => {
+    const ctx = await browser.newContext(PHONE);
+    await ctx.addInitScript((p) => localStorage.setItem('nd_prefs', JSON.stringify(p)), {
+        tab: 'vectors',
+        velTcf: true,
+        velWind: false,
+        up: 'cog',
+        upV: 2,
+        upBy: {boats: 'north', vectors: 'cog', geo: 'course'}
+    });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(srv.url + '?poll=' + POLL);
+    await page.locator('#conn', {hasText: 'live'}).waitFor();
+    assert.ok(await page.isVisible('#pane-boats'));
+    assert.equal(await page.locator('#upSel').inputValue(), 'north');
+    const left = await page.evaluate(() => [ND.prefs.tab, ND.prefs.upBy, 'velTcf' in ND.prefs, 'velWind' in ND.prefs]);
+    assert.deepEqual(left, ['boats', {boats: 'north', geo: 'course'}, false, false]);
     assert.deepEqual(errors, []);
     await ctx.close();
 });

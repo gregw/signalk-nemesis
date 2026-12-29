@@ -1,4 +1,5 @@
 ## Unreleased
+ + The Vectors tab is removed. The Chart's View, COG indicator shows each boat's speed and direction.
  + Chart: View, Current: the ocean current off eastern Australia, as arrows with their speed
    in knots (with View, Labels ticked), darker and thicker the stronger, from the daily maps of IMOS OceanCurrent (three to four days old; no tide or wind
    drift, and unreliable close to the coast). Off at first; needs internet to fetch, then kept.
@@ -20,7 +21,7 @@
  + The track journal is written every 5 s (was 1 s): a power cut loses at most that much.
  + Waypoints are read every 5 minutes (was 30 s), and at once on the Course tab.
  + Boats are coloured by their division of the picked race; with none known, one colour for
-   sailing boats and another for other vessels. A key on Chart and Vectors.
+   sailing boats and another for other vessels. A key on the Chart.
  + Race: on a phone, a tap on the lower half of a boat's name selects the boat; it opened the
    next mark picker.
  + Chart: the selected boat's track is drawn in full colour, not faded with age, and stays
@@ -33,8 +34,8 @@
  + Popup: text 20% larger.
  + Popup: BTW under COG, the boat's own bearing to its next mark (or the Waypoint).
  + Popup: the boat's TCF.
- + Popup: a TCF box at the top, at first as the TCF box in the Chart's View (on Vectors, its
-   own). Ticked, the differences in speed are TCF corrected, and Lead is Lead TCF: the lead
+ + Popup: a TCF box at the top, at first as the TCF box in the Chart's View.
+   Ticked, the differences in speed are TCF corrected, and Lead is Lead TCF: the lead
    corrected for TCF, the same as Net on Race, and its change over the period.
  + Popup: a small table: SOG and VMC (VMG with Up a direction), each with the difference from
    us at the time of the boat's report; then COG and

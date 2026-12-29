@@ -63,13 +63,12 @@ async function assertLayout(page) {
     });
     assert.ok(m.scrollW <= m.vw, `no horizontal page scroll (${m.scrollW} > ${m.vw})`);
     assert.ok(m.docH <= m.vh + 1, `page itself does not scroll vertically (${m.docH} > ${m.vh})`);
-    assert.equal(m.tabs.length, 5, 'Chart, Boats, Vectors, Race and the Setup gear');
+    assert.equal(m.tabs.length, 4, 'Chart, Boats, Race and the Setup gear');
     assert.deepEqual(
         await page.$$eval('#tabbar button', (bs) => bs.map((b) => [b.dataset.tab, b.textContent.trim()])),
         [
             ['geo', 'Chart'],
             ['boats', 'Boats'],
-            ['vectors', 'Vectors'],
             ['tcf', 'Race'],
             ['setup', '\u2699']
         ]

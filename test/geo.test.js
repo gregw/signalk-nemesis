@@ -46,12 +46,6 @@ test('normPi range', () => {
     near(geo.normPi(-Math.PI / 2), -Math.PI / 2, 1e-12, '-90 stays');
 });
 
-test('velocity components', () => {
-    const v = geo.velocity(Math.PI / 2, 5);
-    near(v.e, 5, 1e-12, 'east');
-    near(v.n, 0, 1e-12, 'north');
-});
-
 test('destination: 1 degree east along the equator, and round trip', () => {
     const p = geo.destination({lat: 0, lon: 0}, Math.PI / 2, (2 * Math.PI * geo.EARTH_RADIUS_M) / 360);
     near(p.lat, 0, 1e-9, 'lat');

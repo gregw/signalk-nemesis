@@ -100,7 +100,6 @@
         <nav class="tabbar" id="tabbar">
             <button data-tab="geo">Chart</button>
             <button data-tab="boats">Boats</button>
-            <button data-tab="vectors">Vectors</button>
             <button data-tab="tcf" title="Race: handicap standings (TCF), sailed and to finish">Race</button>
             <button data-tab="setup" class="gear" aria-label="Setup" title="Setup: course, CYCA, weather, data">
                 &#9881;
@@ -111,27 +110,6 @@
             <section class="tabpane" id="pane-boats">
                 <div class="bhead" id="bhead"></div>
                 <div class="blist" id="blist"></div>
-            </section>
-            <section class="tabpane hidden" id="pane-vectors">
-                <div class="plothead">
-                    <div class="mode" id="modeLine"></div>
-                    <div class="mode" id="scaleLine"></div>
-                    <div class="hbtns">
-                        <label
-                            class="mapbtn chk"
-                            id="velTcfLbl"
-                            title="each boat's velocity x our TCF / its TCF, so speeds compare on corrected time"
-                            ><input type="checkbox" id="velTcfChk" />TCF</label
-                        >
-                        <label
-                            class="mapbtn chk"
-                            id="velWindLbl"
-                            title="rungs across the wind, in kn made good toward it"
-                            ><input type="checkbox" id="velWindChk" />Wind</label
-                        >
-                    </div>
-                </div>
-                <div class="svgwrap"><svg class="polar" id="polar" viewBox="0 0 400 400"></svg></div>
             </section>
             <section class="tabpane hidden" id="pane-tcf">
                 <div class="coursebar err hidden" id="tcfErr"></div>
@@ -469,7 +447,6 @@
         <script src="static-source.js"></script>
         <script src="app.js"></script>
         <script src="tab-boats.js"></script>
-        <script src="tab-vectors.js"></script>
         <script src="tab-tcf.js"></script>
         <script src="tab-geo.js"></script>
         <script src="tab-course.js"></script>

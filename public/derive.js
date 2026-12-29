@@ -912,20 +912,6 @@
         return null;
     }
 
-    /** A velocity rotated so Up is +y: {x, y} in m/s (section 3.7). Relative subtracts ours. */
-    function vectorPoint(s, u, mode, upRad) {
-        if (!s || !fin(s.sogMs) || !fin(s.cogRad)) return null;
-        let v = G.velocity(s.cogRad, s.sogMs);
-        if (mode === 'rel') {
-            if (!u || !fin(u.sogMs) || !fin(u.cogRad)) return null;
-            const o = G.velocity(u.cogRad, u.sogMs);
-            v = {e: v.e - o.e, n: v.n - o.n};
-        }
-        const c = Math.cos(upRad);
-        const sn = Math.sin(upRad);
-        return {x: v.e * c - v.n * sn, y: v.e * sn + v.n * c};
-    }
-
     /**
      * Smoothed VMC toward the waypoint (m/s, + closing) of a series at time t: from the
      * latest item at or before t - windowMs to the latest at or before t. Uses the oldest
@@ -1109,7 +1095,6 @@
         leadAlong,
         leadChange,
         lead,
-        vectorPoint,
         vmcOver,
         should,
         tcfRow,

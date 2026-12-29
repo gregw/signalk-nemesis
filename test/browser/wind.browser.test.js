@@ -77,33 +77,16 @@ async function arrows(page, sel) {
     );
 }
 
-test('Wind arrows on the central rung point the way the wind blows: down with Up = Upwind, up with Downwind; Chart and Vectors', async () => {
+test('Wind arrows on the central rung point the way the wind blows: down with Up = Upwind, up with Downwind', async () => {
     for (const [up, uy] of [
         ['upwind', 1],
         ['downwind', -1]
     ]) {
-        const {ctx, page, errors} = await open(srv, {tab: 'geo', up, velWind: true});
+        const {ctx, page, errors} = await open(srv, {tab: 'geo', up});
         await page.waitForTimeout(POLL * 3);
-        let as = await arrows(page, '#maprings');
+        const as = await arrows(page, '#maprings');
         assert.equal(as.length, 3, `three on the Chart, ${up}`);
         for (const a of as) assert.ok(Math.abs(a.uy - uy) < 0.01, `Chart ${up}: ${JSON.stringify(a)}`);
-        await page.click('#tabbar button[data-tab="vectors"]');
-        await page.selectOption('#upSel', up);
-        await page.waitForTimeout(POLL * 2);
-        as = await arrows(page, '#polar .ladder');
-        assert.equal(as.length, 3, `three on Vectors, ${up}`);
-        for (const a of as) assert.ok(Math.abs(a.uy - uy) < 0.01, `Vectors ${up}: ${JSON.stringify(a)}`);
-        await shot(page, `phone-vectors-arrows-${up}`);
-        // North up: away from the wind's bearing, the way it blows.
-        await page.selectOption('#upSel', 'north');
-        await page.waitForTimeout(POLL * 2);
-        const twd = await page.evaluate(() => ND.view.twd);
-        for (const a of await arrows(page, '#polar .ladder')) {
-            assert.ok(
-                Math.abs(a.ux + Math.sin(twd)) < 0.01 && Math.abs(a.uy - Math.cos(twd)) < 0.01,
-                JSON.stringify(a)
-            );
-        }
         assert.deepEqual(errors, []);
         await ctx.close();
     }
@@ -273,68 +256,6 @@ test('North up: the ladder lies across the wind, + upwind; the Wind box hides it
     await ctx.close();
 });
 
-/** The Vectors wind ladder: rungs, labels, and the origin (from the axis lines) in svg px. */
-async function vecLadder(page) {
-    return page.evaluate(() => {
-        const n = (l, k) => Number(l.getAttribute(k));
-        const ax = [...document.querySelectorAll('#polar > g > line')];
-        const rs = [...document.querySelectorAll('#polar .ladder line')].map((l) => ({
-            x1: n(l, 'x1'),
-            y1: n(l, 'y1'),
-            x2: n(l, 'x2'),
-            y2: n(l, 'y2')
-        }));
-        const labels = [...document.querySelectorAll('#polar .ladder text')].map((t) => t.textContent);
-        return {rs, labels, oX: n(ax[0], 'x1'), oY: n(ax[1], 'y1')};
-    });
-}
-
-test('Vectors: the Wind box draws rungs across the wind in kn toward it; level with Up = Upwind', async () => {
-    const {ctx, page, errors} = await open(srv, {tab: 'vectors', up: 'upwind'});
-    assert.equal(await page.locator('#velWindChk').isChecked(), true, 'on by default');
-    await page.waitForFunction(() => document.querySelectorAll('#polar .ladder line').length > 2);
-    const {rs, labels, oY} = await vecLadder(page);
-    for (const l of rs) assert.ok(Math.abs(l.y1 - l.y2) < 0.2, `level: ${JSON.stringify(l)}`);
-    const z = labels.indexOf('0');
-    assert.ok(z >= 0 && Math.abs(rs[z].y1 - oY) < 0.2, 'the 0 rung through the origin');
-    // + above the origin (upwind is up), each rung one ring step apart.
-    for (let i = 0; i < rs.length; i++)
-        if (i !== z) assert.equal(Math.sign(Number(labels[i])), Math.sign(oY - rs[i].y1), labels[i]);
-    const ys = rs.map((l) => l.y1).sort((a, b) => a - b);
-    const gaps = ys.slice(1).map((y, i) => y - ys[i]);
-    assert.ok(
-        gaps.every((g) => Math.abs(g - gaps[0]) < 0.3),
-        `even: ${gaps}`
-    );
-    await shot(page, 'phone-vectors-wind');
-    // North up: the rungs lie across the wind, at screen angle TWD (mod 180).
-    await page.selectOption('#upSel', 'north');
-    await page.waitForTimeout(POLL * 2);
-    const twdDeg = await page.evaluate(() => (ND.view.twd * 180) / Math.PI);
-    for (const l of (await vecLadder(page)).rs) {
-        const d = mod(lineDeg(l) - mod(twdDeg, 180) + 90, 180) - 90;
-        assert.ok(Math.abs(d) < 1, `rung at ${lineDeg(l).toFixed(1)} deg, wind ${twdDeg.toFixed(1)}`);
-    }
-    await page.reload();
-    await page.locator('#conn', {hasText: 'live'}).waitFor();
-    await page.locator('#velWindLbl').tap();
-    await page.waitForFunction(() => !document.querySelector('#polar .ladder'));
-    await page.reload();
-    await page.locator('#conn', {hasText: 'live'}).waitFor();
-    assert.equal(await page.locator('#velWindChk').isChecked(), false, 'unticked: remembered');
-    assert.deepEqual(errors, []);
-    await ctx.close();
-});
-
-test('Vectors: no wind instruments, the Wind box is greyed out and no ladder is drawn', async () => {
-    const {ctx, page, errors} = await open(still, {tab: 'vectors', velWind: true});
-    await page.locator('#polar polygon').first().waitFor({state: 'attached'});
-    assert.equal(await page.locator('#velWindChk').isDisabled(), true);
-    assert.equal((await vecLadder(page)).rs.length, 0);
-    assert.deepEqual(errors, []);
-    await ctx.close();
-});
-
 test('no wind instruments: Upwind says no wind, draws no ladder, and does not throw', async () => {
     const {ctx, page, errors} = await open(still, {tab: 'boats', up: 'upwind'});
     assert.match(await page.locator('#bhead').textContent(), /no wind/);
@@ -346,10 +267,8 @@ test('no wind instruments: Upwind says no wind, draws no ladder, and does not th
     await page.selectOption('#upSel', 'north');
     await page.waitForTimeout(POLL * 2);
     assert.equal((await rungs(page)).length, 0, 'no ladder in another frame either');
-    for (const t of ['vectors', 'tcf']) {
-        await page.click(`#tabbar button[data-tab="${t}"]`);
-        await page.waitForTimeout(POLL * 2);
-    }
+    await page.click('#tabbar button[data-tab="tcf"]');
+    await page.waitForTimeout(POLL * 2);
     assert.deepEqual(errors, []);
     await ctx.close();
 });

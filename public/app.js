@@ -73,8 +73,6 @@ const ND = (() => {
             ladder: true, // Chart wind ladder
             courseLine: true, // Chart course
             vecTcf: true, // Chart: COG indicator lines and relative performance halos TCF corrected (View, TCF)
-            velTcf: false, // Vectors: velocities TCF corrected (x our TCF / its TCF)
-            velWind: true, // Vectors: wind ladder (rungs across the wind, kn toward it)
             cogLines: false, // Chart: each boat's SOG/COG line ahead (View, COG indicator)
             names: false, // Chart: names beside the hulls, and other labels (View, Labels)
             initials: false, // Chart: their initials instead (View, Initials); never with names
@@ -102,7 +100,6 @@ const ND = (() => {
     if (typeof prefs.cogLines !== 'boolean') prefs.cogLines = true;
     if (typeof prefs.names !== 'boolean') prefs.names = false;
     if (typeof prefs.initials !== 'boolean' || prefs.names) prefs.initials = false;
-    if (typeof prefs.velWind !== 'boolean') prefs.velWind = true;
     if (typeof prefs.radar !== 'boolean') prefs.radar = true;
     if (typeof prefs.satellite !== 'boolean') prefs.satellite = false;
     if (typeof prefs.current !== 'boolean') prefs.current = false;
@@ -110,19 +107,20 @@ const ND = (() => {
     if (![64, 128, 256, 512].includes(prefs.radarRange)) prefs.radarRange = 128;
     // The satellite product shown (lib/satellite.js PRODUCTS): each screen's own choice.
     if (typeof prefs.satProduct !== 'string' || !/^IDE\d{5}$/.test(prefs.satProduct)) prefs.satProduct = 'IDE00431';
-    delete prefs.vecTails; // the Vectors Tails box went (2026-12-07)
+    for (const k of ['vecTails', 'velTcf', 'velWind']) delete prefs[k]; // the Vectors tab went (2026-12-29)
     // Up 'course' used to mean our COG (now 'cog'); 'course' is now the course of marks.
     if (!prefs.upV) {
         if (prefs.up === 'course') prefs.up = 'cog';
         prefs.upV = 2;
     }
     /*
-     * Up is kept per tab (decided 2026-12-06): Boats, Vectors and Chart each remember their
+     * Up is kept per tab (decided 2026-12-06): Boats and Chart each remember their
      * own; prefs.up is the shown tab's (or the last one's, on a tab that does not use Up).
-     * An older single Up carries over to all three.
+     * An older single Up carries over to both.
      */
-    const UP_TABS = ['boats', 'vectors', 'geo'];
+    const UP_TABS = ['boats', 'geo'];
     if (!prefs.upBy || typeof prefs.upBy !== 'object') prefs.upBy = {};
+    delete prefs.upBy.vectors;
     for (const t of UP_TABS) if (typeof prefs.upBy[t] !== 'string') prefs.upBy[t] = prefs.up;
     if (UP_TABS.includes(prefs.tab)) prefs.up = prefs.upBy[prefs.tab];
 
@@ -1093,8 +1091,8 @@ const ND = (() => {
         });
     }
 
-    /** TCF in a popup as it opens: the TCF box of Vectors on that tab, else the Chart's in View. */
-    const tipTcf = () => !!(prefs.tab === 'vectors' ? prefs.velTcf : prefs.vecTcf);
+    /** TCF in a popup as it opens: the Chart's in View. */
+    const tipTcf = () => !!prefs.vecTcf;
 
     /*
      * The popup's numbers, kept to a small table (Greg, 2026-12-28): the speeds of report i of
@@ -1203,13 +1201,13 @@ const ND = (() => {
         if (sel == null && !picked.size) return;
         const t = ev.target;
         // Tabs, the top bar, sorting, chart layout and the display controls above a plot
-        // (Vectors TCF and Wind, the Chart's buttons and View boxes) keep it: the selection
+        // (the Chart's buttons and View boxes) keep it: the selection
         // is across tabs.
         if (
             t &&
             t.closest &&
             t.closest(
-                '[data-hit], #tip, #markpop, #map, #polar, #tabbar, .topbar, #timepop, [data-sort], [data-chart], .hbtns, #viewpop'
+                '[data-hit], #tip, #markpop, #map, #tabbar, .topbar, #timepop, [data-sort], [data-chart], .hbtns, #viewpop'
             )
         )
             return;
@@ -1219,7 +1217,7 @@ const ND = (() => {
     /* ---------- controls ---------- */
     // The gear tab is Setup: its sub-tabs share one bar, moved into whichever is shown.
     const SETUP = ['course', 'cyca', 'radar', 'data', 'about'];
-    const TABS = ['boats', 'tcf', 'vectors', 'geo', ...SETUP];
+    const TABS = ['boats', 'tcf', 'geo', ...SETUP];
     function setTab(t) {
         if (t === 'setup') t = SETUP.includes(prefs.setupTab) ? prefs.setupTab : 'course';
         if (!TABS.includes(t)) t = 'boats';

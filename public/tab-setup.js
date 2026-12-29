@@ -103,9 +103,7 @@
         'names',
         'initials',
         'relPerf',
-        'relPerfAvg',
-        'velTcf',
-        'velWind'
+        'relPerfAvg'
     ];
     let exporting = false;
 

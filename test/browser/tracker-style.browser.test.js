@@ -56,7 +56,7 @@ function kinds(page, sel) {
     }, sel);
 }
 
-test('Geo and Vectors: tracker boats hollow with a key, AIS boats solid', async () => {
+test('Chart: tracker boats hollow with a key, AIS boats solid', async () => {
     const ctx = await browser.newContext(TABLET);
     const page = await ctx.newPage();
     const errors = [];
@@ -93,11 +93,6 @@ test('Geo and Vectors: tracker boats hollow with a key, AIS boats solid', async 
     assert.ok(ais > 50 && trk >= 3, `strip chart dots: ${ais} AIS, ${trk} tracker`);
     if (SHOT_DIR) await page.screenshot({path: path.join(SHOT_DIR, 'tracker-boats.png')});
 
-    await page.click('#tabbar button[data-tab="vectors"]');
-    await page.locator('#scaleLine .trkkey').waitFor();
-    const [solidV, hollowV] = await kinds(page, '#polar polygon');
-    assert.ok(hollowV >= 15 && solidV >= 15, `vectors: ${solidV} solid, ${hollowV} hollow`);
-    if (SHOT_DIR) await page.screenshot({path: path.join(SHOT_DIR, 'tracker-vectors.png')});
     assert.deepEqual(errors, []);
     await ctx.close();
 });
@@ -132,7 +127,7 @@ test('Show Nemeses: our track drawn only at the nemeses report times, the maths 
     await page.locator('#conn', {hasText: 'live'}).waitFor();
     assert.equal((await srv.app.put(PUT_PATHS.setNemesis, {id: '503098600', nemesis: true})).status, 200);
     await page.selectOption('#showSel', 'nemeses');
-    await page.click('#tabbar button[data-tab="vectors"]');
+    await page.click('#tabbar button[data-tab="geo"]');
     await page.waitForFunction(() => {
         const v = ND.view;
         const b = v && v.visible.find((x) => x.id === '503098600');
@@ -147,61 +142,23 @@ test('Show Nemeses: our track drawn only at the nemeses report times, the maths 
             whole: v.usSeries.length,
             extra: us.slice(0, -1).filter((u) => !nem.has(u.t)).length,
             latest: us.at(-1).t === v.usSeries.at(-1).t,
-            // Our newest hull a polygon, the older ones subpaths of one path per age step.
-            hulls:
-                document.querySelectorAll('#polar polygon[fill="#1a2a3a"]').length +
-                [...document.querySelectorAll('#polar path[fill="#1a2a3a"]')].reduce(
-                    (n, e) => n + (e.getAttribute('d').match(/Z/g) || []).length,
-                    0
-                ),
+            // Our newest fix a hull, the older ones dots.
+            hulls: document.querySelectorAll(
+                '#mapcontent polygon[fill="#1a2a3a"], #mapcontent circle[r="2.2"][fill="#1a2a3a"]'
+            ).length,
             inWin: ND.inWindow(us, v).length
         };
     });
     assert.equal(r.extra, 0, 'no sample of ours away from a nemesis report');
     assert.ok(r.drawn > 10 && r.drawn < r.whole / 2, `${r.drawn} of ${r.whole} drawn`);
     assert.ok(r.latest, 'our latest kept');
-    // Every one drawn on Vectors, not thinned to one per 2 minutes.
+    // Every one drawn on the Chart, not thinned to one per 2 minutes.
     assert.equal(r.hulls, r.inWin);
     // Show All: our whole track again.
     await page.selectOption('#showSel', 'all');
     await page.waitForFunction(() => ND.view.all[0].series.length === ND.view.usSeries.length);
     assert.deepEqual(errors, []);
     await ctx.close();
-});
-
-test('Vectors, Up = COG: our newest hull is on the vertical axis', async () => {
-    const ctx = await browser.newContext(TABLET);
-    const page = await ctx.newPage();
-    await page.goto(srv.url + '?poll=' + POLL);
-    await page.locator('#conn', {hasText: 'live'}).waitFor();
-    await page.click('#tabbar button[data-tab="vectors"]');
-    await page.selectOption('#upSel', 'cog');
-    await page.locator('#polar text', {hasText: 'US'}).waitFor();
-    // Our instruments keep going, COG swinging 20 degrees, as on a live server: each fetch
-    // of the snapshot and of the tracks sees a different latest sample.
-    const {toDelta} = require('../sim/ais-sim');
-    const last = srv.sim.own.at(-1);
-    let n = 0;
-    const feed = setInterval(() => {
-        n++;
-        const t = Date.now();
-        srv.app.deliver(toDelta(srv.app.selfContext, {...last, t, cogRad: last.cogRad + (n % 2 ? 0.35 : -0.35)}));
-    }, 150);
-    try {
-        await page.waitForTimeout(1500);
-        for (let i = 0; i < 6; i++) {
-            const off = await page.evaluate(() => {
-                const axis = document.querySelector('#polar line[stroke="#8ea3bc"]');
-                const us = [...document.querySelectorAll('#polar text')].find((t) => t.textContent === 'US');
-                return Number(us.getAttribute('x')) - Number(axis.getAttribute('x1'));
-            });
-            assert.ok(Math.abs(off) < 0.2, `US ${off.toFixed(1)} px off the axis`);
-            await page.waitForTimeout(POLL * 2);
-        }
-    } finally {
-        clearInterval(feed);
-        await ctx.close();
-    }
 });
 
 test('IRC TCFs from CYCA: set automatically on boats at 1.000; Reset sets them all, after a confirm', async () => {

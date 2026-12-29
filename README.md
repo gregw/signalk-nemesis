@@ -6,9 +6,9 @@ toward where we are heading, who is gaining or losing on us, and who is beating 
 handicap. It works from AIS, and for CYCA races it can add the CYCA race tracker for boats
 out of AIS range.
 
-| Chart | Boats | Vectors | Race |
-| --- | --- | --- | --- |
-| ![Chart tab](docs/screenshots/chart.png) | ![Boats tab](docs/screenshots/boats.png) | ![Vectors tab](docs/screenshots/vectors.png) | ![Race tab](docs/screenshots/race.png) |
+| Chart | Boats | Race |
+| --- | --- | --- |
+| ![Chart tab](docs/screenshots/chart.png) | ![Boats tab](docs/screenshots/boats.png) | ![Race tab](docs/screenshots/race.png) |
 
 Six hours into the 2026 Sydney Gold Coast race, from recorded AIS data.
 
@@ -48,7 +48,6 @@ The tabs (the **?** beside the title links to [Using the webapp](https://github.
   delta VMG (theirs minus ours).
 - **TCF**: time-on-time handicap. See who is beating us on corrected time; TCFs come from the
   CYCA results, or enter them.
-- **Vectors**: every boat's speed and direction, with Up at the top.
 - **Chart**: the boats on a map, with Up at the top, each with a SOG/COG line as far as it
   sails in the period (optionally TCF corrected), and our track (and the selected boat's)
   back to the start. A halo round each boat shows how it is doing against us: a disc for

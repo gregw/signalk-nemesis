@@ -590,35 +590,12 @@ select:disabled {
     opacity: 0.4;
     cursor: default;
 }
-.mapbtn.chk {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-}
-.mapbtn.chk input {
-    margin: 0;
-}
-.mapbtn.chk.off {
-    opacity: 0.4;
-    cursor: default;
-}
 .mapbtn:disabled {
     opacity: 0.4;
     cursor: default;
 }
 
-/* ---------- vectors and geo ---------- */
-.svgwrap {
-    flex: 1 1 auto;
-    min-height: 0;
-    display: flex;
-}
-svg.polar {
-    width: 100%;
-    height: 100%;
-    display: block;
-    touch-action: none;
-}
+/* ---------- geo ---------- */
 .mapbox {
     flex: 1 1 auto;
     min-width: 0;
@@ -639,8 +616,7 @@ svg.map:active {
 }
 /* Content is re-rendered on every move and poll; keep it out of hit-testing so every
    event targets the persistent <svg> root (a replaced child would orphan a gesture). */
-svg.map *,
-svg.polar * {
+svg.map * {
     pointer-events: none;
 }
 svg .hi {
@@ -1345,7 +1321,7 @@ svg .hi {
     color: var(--warn);
 }
 
-/* The key for hollow tracker fixes on the Geo and Vectors info lines. */
+/* The key for hollow tracker fixes on the Chart info line. */
 .trkkey {
     white-space: nowrap;
 }
