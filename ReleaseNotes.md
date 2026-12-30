@@ -1,4 +1,8 @@
 ## Unreleased
+ + Chart: the relative performance halos are orange for a boat faster than us and purple for a
+   slower one (were green and red), which can be told apart with red-green colour blindness, in
+   shades for each basemap, with a key. The selected boat is outlined in pink (was orange), and
+   the divisions have new colours, none of them orange or purple.
  + Chart: View, Range circles: circles round us, labelled in nm. Off at first.
  + Chart: the wind ladder is drawn in a colour for each basemap, dark with a pale edge on OSM and
    Sea, where it was hard to see.

@@ -619,8 +619,14 @@ svg.map:active {
 svg.map * {
     pointer-events: none;
 }
+svg .hiedge {
+    fill: #fff;
+    stroke: #fff;
+    stroke-width: 7;
+    stroke-linejoin: round;
+}
 svg .hi {
-    stroke: #ff9500;
+    stroke: #ff2d9b; /* DRAW.SEL_COLOR */
     stroke-width: 3;
     opacity: 1;
 }
@@ -749,7 +755,7 @@ svg .hi {
     background: #eef3fb;
 }
 .brow.hi {
-    background: #fff3d0;
+    background: #ffe3f1;
 }
 .brow .bico {
     align-self: center;

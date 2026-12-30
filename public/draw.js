@@ -11,19 +11,20 @@ const DRAW = (() => {
     /*
      * A colour per division of the race, in the order the race lists them (Greg, 2026-12-28).
      * Chosen by search for the largest differences, and checked: any two of the first six are
-     * at least 19 apart (OKLab x 100), 9 with red-green colour blindness, neighbours of all
-     * eight 16 and 14; all at least 11 from the halos' green and red, the selection's orange,
-     * our colour and the two greys. Eight at most: a race has had no more (0 to 6, Cr. Racer).
+     * at least 19 apart (OKLab x 100), 10 with red-green colour blindness, all eight 14 and 6;
+     * all at least 11 from the halos' orange and purple, the selection's pink, our colour and
+     * the greys (test/colors.test.js). No purple or orange hull: those are the halos' (2026-12-30).
+     * Eight at most: a race has had no more (0 to 6, Cr. Racer).
      */
     const DIV_COLORS = [
-        'hsl(72 65% 42%)',
-        'hsl(36 85% 35%)',
-        'hsl(204 65% 50%)',
-        'hsl(252 85% 50%)',
-        'hsl(336 85% 58%)',
-        'hsl(288 65% 42%)',
-        'hsl(336 65% 35%)',
-        'hsl(300 85% 58%)'
+        'hsl(204 95% 50%)',
+        'hsl(144 45% 42%)',
+        'hsl(228 95% 28%)',
+        'hsl(300 45% 58%)',
+        'hsl(0 65% 22%)',
+        'hsl(336 95% 35%)',
+        'hsl(300 85% 22%)',
+        'hsl(300 98% 58%)'
     ];
     // Boats of no known division: sailing, or any other vessel.
     const SAILING_COLOR = '#66717d';
@@ -112,14 +113,26 @@ const DRAW = (() => {
      * perfHalo explains it; tools/halo-examples.js draws the wiki's examples with it).
      * avg and now are m/s gained on us (null for none): avg a disc with no border, now a ring
      * with no fill on the same scale, left out when the two are the same (same colour, radii
-     * within PERF_SAME_PX). Green gaining, red losing, grey level (within PERF_LEVEL_MS
+     * within PERF_SAME_PX). Orange gaining, purple losing, grey level (within PERF_LEVEL_MS
      * either way, 2026-12-21); only the size shows how much, full at PERF_FULL_MS.
-     * opts: id (data-id), dashed (the ring dashed: a boat with no TCF when TCF is ticked).
+     * opts: base (the basemap, for its colours: PERF_COLORS), id (data-id), dashed (the ring dashed: a boat with no TCF when TCF is ticked).
      */
     const PERF_KN = 1852 / 3600;
     const PERF_FULL_MS = 2 * PERF_KN; // grows up to 2 kn (Greg, 2026-12-21; was 1 kn)
-    const PERF_GOOD = '#1e9e3a';
-    const PERF_BAD = '#d23a2a';
+    /*
+     * Orange a boat faster than us, purple a slower one (Greg, 2026-12-30; was green and red,
+     * which look the same with red-green colour blindness), in shades that show on each
+     * basemap. edge: a pale line under the ring, on map tiles.
+     */
+    const PERF_COLORS = {
+        white: {faster: '#e66100', slower: '#6a3fc0'},
+        dark: {faster: '#ff9a4d', slower: '#c4adff'},
+        osm: {faster: '#c94a00', slower: '#5a2fb0', edge: '#ffffff'},
+        sea: {faster: '#c94a00', slower: '#5a2fb0', edge: '#ffffff'}
+    };
+    const perfColors = (base) => PERF_COLORS[base] || PERF_COLORS.white;
+    /** The selected boat: its hull's outline (style.css .hi has the same) and the fix ringed. */
+    const SEL_COLOR = '#ff2d9b';
     const PERF_LEVEL = '#8a9099';
     const PERF_LEVEL_MS = (0.1 * 1852) / 3600; // 0.1 kn, either way: level (Greg)
     const PERF_SAME_PX = 1;
@@ -128,21 +141,44 @@ const DRAW = (() => {
     const PERF_FILL = 0.5;
     // 0.23 len a knot, as since 2026-12-16; the largest 1.06 len at 2 kn.
     const perfRadius = (dv, len) => len * (0.6 + (0.23 * Math.min(PERF_FULL_MS, Math.abs(dv))) / PERF_KN);
-    const perfColour = (dv) => (Math.abs(dv) <= PERF_LEVEL_MS ? PERF_LEVEL : dv > 0 ? PERF_GOOD : PERF_BAD);
+    const perfColour = (dv, c) => (Math.abs(dv) <= PERF_LEVEL_MS ? PERF_LEVEL : dv > 0 ? c.faster : c.slower);
     function perfHalo(cx, cy, len, avg, now, opts = {}) {
+        const c = perfColors(opts.base);
         const dash = opts.dashed ? ' stroke-dasharray="3 2"' : '';
         const at = `data-id="${esc(opts.id ?? '')}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}"`;
         let s = '';
         if (avg != null)
-            s += `<circle class="perf" ${at} data-dv="${avg.toFixed(4)}" r="${perfRadius(avg, len).toFixed(1)}" fill="${perfColour(avg)}" fill-opacity="${PERF_FILL}" stroke="none"/>`;
+            s += `<circle class="perf" ${at} data-dv="${avg.toFixed(4)}" r="${perfRadius(avg, len).toFixed(1)}" fill="${perfColour(avg, c)}" fill-opacity="${PERF_FILL}" stroke="none"/>`;
         const same =
             avg != null &&
             now != null &&
-            perfColour(now) === perfColour(avg) &&
+            perfColour(now, c) === perfColour(avg, c) &&
             Math.abs(perfRadius(now, len) - perfRadius(avg, len)) < PERF_SAME_PX;
-        if (now != null && !same)
-            s += `<circle class="perfnow" ${at} data-dv="${now.toFixed(4)}" r="${perfRadius(now, len).toFixed(1)}" fill="none" stroke="${perfColour(now)}" stroke-width="2" stroke-opacity="0.9"${dash}/>`;
+        if (now != null && !same) {
+            const r = perfRadius(now, len).toFixed(1);
+            if (c.edge)
+                s += `<circle class="perfedge" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r}" fill="none" stroke="${c.edge}" stroke-width="4.5" stroke-opacity="0.8"${dash}/>`;
+            s += `<circle class="perfnow" ${at} data-dv="${now.toFixed(4)}" r="${r}" fill="none" stroke="${perfColour(now, c)}" stroke-width="2" stroke-opacity="0.9"${dash}/>`;
+        }
         return s;
+    }
+    /** The key to the halos' colours, two lines down from (x, y), as colorKey's. */
+    function perfKey(base, x, y, font, ink, halo) {
+        const c = perfColors(base);
+        return (
+            '<g class="perfkey">' +
+            [
+                [c.faster, 'faster than us'],
+                [c.slower, 'slower than us']
+            ]
+                .map(
+                    ([col, label], k) =>
+                        `<circle cx="${x + 4}" cy="${y + 14 * k}" r="4" fill="${col}" fill-opacity="${PERF_FILL}" stroke="${col}" stroke-width="1.5"/>` +
+                        `<text x="${x + 12}" y="${y + 14 * k + 3.5}" font-family="${font}" font-size="10" fill="${ink}" stroke="${halo}" stroke-width="3" paint-order="stroke">${label}</text>`
+                )
+                .join('') +
+            '</g>'
+        );
     }
 
     const W = 100;
@@ -371,6 +407,9 @@ const DRAW = (() => {
         isTracker,
         hullStyle,
         perfHalo,
+        perfKey,
+        PERF_COLORS,
+        SEL_COLOR,
         perfRadius,
         PERF_FULL_MS,
         PERF_SAME_PX,

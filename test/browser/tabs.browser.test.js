@@ -372,6 +372,53 @@ test('a colour per division, one for sailing boats of none, one for other vessel
     await ctx.close();
 });
 
+test("Chart: the halos in each basemap's colours, with a key under the divisions'; the selected hull edged", async () => {
+    const {ctx, page, errors} = await open(TABLET);
+    await page.route(/^https?:\/\/(?!localhost|127\.)/, (r) => r.abort()); // no tiles
+    await withDivisions(page);
+    await tab(page, 'geo');
+    for (const base of ['white', 'dark', 'osm', 'sea']) {
+        await page.evaluate((b) => ND.setPrefs({show: 'all', base: b, relPerf: true, relPerfAvg: true}), base);
+        await page.waitForFunction((b) => {
+            const c = DRAW.PERF_COLORS[b];
+            const k = [...document.querySelectorAll('#mapoverlay .perfkey circle')].map((x) => x.getAttribute('fill'));
+            return k.join() === [c.faster, c.slower].join();
+        }, base);
+        const r = await page.evaluate(() => {
+            const all = (q) => [...document.querySelectorAll(q)];
+            const box = (q) => document.querySelector(q).getBoundingClientRect();
+            return {
+                used: [
+                    ...all('#mapcontent .perf').map((c) => c.getAttribute('fill')),
+                    ...all('#mapcontent .perfnow').map((c) => c.getAttribute('stroke'))
+                ],
+                rings: all('#mapcontent .perfnow').length,
+                edges: all('#mapcontent .perfedge').length,
+                want: DRAW.PERF_COLORS[ND.prefs.base],
+                gap: box('#mapoverlay .perfkey').top - box('#mapoverlay .colorkey').bottom
+            };
+        });
+        assert.ok(r.used.length > 5 && r.rings > 0, base);
+        for (const c of r.used) assert.ok([r.want.faster, r.want.slower, '#8a9099'].includes(c), `${base} ${c}`);
+        assert.equal(r.edges, base === 'osm' || base === 'sea' ? r.rings : 0, base);
+        assert.ok(r.gap > -3 && r.gap < 14, `${base}: under the divisions' key ${r.gap}`);
+    }
+    await page.evaluate(() => ND.select(ND.view.visible.find((x) => !x.isUs && x.cur).id, 5, 5));
+    await page.locator('#mapcontent .hi').waitFor({state: 'attached'});
+    const hi = await page.evaluate(() => ({
+        edge: document.querySelectorAll('#mapcontent .hiedge').length,
+        line: getComputedStyle(document.querySelector('#mapcontent .hi')).stroke,
+        want: DRAW.SEL_COLOR
+    }));
+    assert.equal(hi.edge, 1);
+    assert.equal(hi.line, `rgb(${[1, 3, 5].map((i) => parseInt(hi.want.slice(i, i + 2), 16)).join(', ')})`);
+    // No halos, no key.
+    await page.evaluate(() => ND.setPrefs({relPerf: false, relPerfAvg: false}));
+    await page.waitForFunction(() => !document.querySelector('#mapoverlay .perfkey'));
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
 test("Chart: the selected boat's track in full colour, not faded with age; the others as before", async () => {
     const {ctx, page, errors} = await open(TABLET);
     await withDivisions(page);
@@ -399,7 +446,7 @@ test("Chart: the selected boat's track in full colour, not faded with age; the o
             };
         });
     const r = await read();
-    for (const p of r.sel) assert.deepEqual([p.c, p.o], [`${r.hue} 100% 35%)`, 1]);
+    for (const p of r.sel) assert.deepEqual([p.c, p.o], [`${r.hue} 100% 42%)`, 1]);
     assert.ok(new Set(r.sel.map((p) => p.w)).size > 1, 'still tapered');
     assert.ok(r.rest.length > 10 && r.rest.every((p) => p.o < 1 && !/ 100% /.test(p.c)), 'the others faded');
     await shot(page, 'geo-selected-track');
@@ -1495,7 +1542,7 @@ test('Chart: a relative performance halo per other boat, as sailed or TCF correc
                 const lvl = Math.abs(h.want) <= (0.1 * 1852) / 3600; // full precision: data-dv is rounded
                 assert.equal(
                     h.fill,
-                    lvl ? '#8a9099' : h.want > 0 ? '#1e9e3a' : '#d23a2a',
+                    lvl ? '#8a9099' : h.want > 0 ? '#e66100' : '#6a3fc0',
                     `${up} colour ${JSON.stringify(h)}`
                 );
                 assert.equal(h.dashed, h.dashWant, `${up} dashed only corrected, without a TCF`);
@@ -1673,7 +1720,7 @@ test('Chart: relative performance averaged over the period as a borderless disc,
         const len = 22;
         // Grows 0.23 len a knot up to 2 kn; grey within 0.1 kn either way.
         const radius = (dv) => len * (0.6 + 0.23 * Math.min(2, Math.abs(dv) / (1852 / 3600)));
-        const colour = (dv) => (Math.abs(dv) <= (0.1 * 1852) / 3600 ? '#8a9099' : dv > 0 ? '#1e9e3a' : '#d23a2a');
+        const colour = (dv) => (Math.abs(dv) <= (0.1 * 1852) / 3600 ? '#8a9099' : dv > 0 ? '#e66100' : '#6a3fc0');
         const out = await read();
         let rings = 0;
         let inside = 0;
