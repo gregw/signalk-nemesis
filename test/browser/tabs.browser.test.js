@@ -104,7 +104,7 @@ test('every tab renders on phone and tablet, without errors or page scroll', asy
         await tab(page, 'tcf');
         assert.ok((await page.locator('#tcflist .tcfin').count()) > 10, 'TCF boxes');
         assert.ok((await page.locator('#tcflist .spk .dot').count()) > 10, 'Net strip charts');
-        assert.ok((await page.locator('#tcflist .spk .fx.ais').count()) > 50, 'a dot per AIS report');
+        assert.ok((await page.locator('#tcflist .spk .fx').count()) > 50, 'a dot per AIS report');
         const dtg = await page.locator('#tcflist .dtg').allTextContents();
         assert.ok(dtg.length > 10 && dtg.every((d) => /^\d+(\.\d)?$/.test(d)), `DTF column: ${dtg.slice(0, 3)}`);
         // The Net chart is not squeezed out on a phone.
@@ -1124,7 +1124,7 @@ test('popup: a small table of speeds, less ours, COG, range, lead and time; its 
         assert.ok(us.instant <= us.sog, 'never above SOG');
         assert.deepEqual(us.rows.vmg, ['VMC', us.instantKn]);
         assert.deepEqual(us.head, ['kn'], 'no differences on us');
-        assert.deepEqual(Object.keys(us.rows), ['sog', 'vmg', 'cog', 'btw', 'dtg', 'tcf']);
+        assert.deepEqual(Object.keys(us.rows), ['sog', 'vmg', 'cog', 'btw', 'dtg', 'tcf', 'src']);
         assert.match(us.rows.tcf[1], /^\d\.\d{3}$/);
         assert.deepEqual(us.rows.btw, ['BTW', us.btw]);
         assert.deepEqual(us.rows.dtg, [us.dtgName, `${us.dtg}nm`]);
@@ -1155,7 +1155,7 @@ test('popup: a small table of speeds, less ours, COG, range, lead and time; its 
                 const lead = p.tcf && p.net !== null ? 'net' : 'lead';
                 assert.deepEqual(
                     Object.keys(p.rows),
-                    ['sog', ...inst, 'vmg', 'cog', 'btw', 'range', lead, 'dtg', 'tcf'],
+                    ['sog', ...inst, 'vmg', 'cog', 'btw', 'range', lead, 'dtg', 'tcf', 'src'],
                     at
                 );
                 assert.deepEqual(p.rows.btw, ['BTW', p.btw], at);

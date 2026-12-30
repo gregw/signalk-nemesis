@@ -1,4 +1,6 @@
 ## Unreleased
+ + Boats and their dots are drawn alike whatever their fixes come from, solid in the boat's colour
+   (tracker fixes were hollow). The popup has a Source line: AIS, tracker (YB) or, for us, instruments.
  + Chart: the relative performance halos are orange for a boat faster than us and purple for a
    slower one (were green and red), which can be told apart with red-green colour blindness, in
    shades for each basemap, with a key. The selected boat is outlined in pink (was orange), and

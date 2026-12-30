@@ -67,17 +67,12 @@ const DRAW = (() => {
 
     /**
      * A report from a race tracker (YB units through the CYCA feed, src 'cyca'), not heard
-     * on AIS: drawn hollow, as an outline hull or a ring, so the two can be told apart.
+     * on AIS. Drawn like any other, solid in the boat's colour (Greg, 2026-12-30; hollow until
+     * then): its popup says where a fix is from.
      */
     const isTracker = (r) => !!r && r.src != null && r.src !== 'ais';
-    /** Fill and stroke for a current hull: solid for AIS and us, hollow for a tracker fix. */
-    function hullStyle(r, color, strokeW) {
-        return isTracker(r)
-            ? `fill="#fff" fill-opacity="0.85" stroke="${color}" stroke-width="${(strokeW + 1).toFixed(1)}"`
-            : `fill="${color}" stroke="#fff" stroke-width="${strokeW}"`;
-    }
-    /** The key for hollow tracker fixes, for a tab's info line. */
-    const TRACKER_KEY = '<span class="trkkey">&#9675; tracker (YB)</span>';
+    /** Where report r is from, for the popup: ours with no src is from our own instruments. */
+    const sourceOf = (r, isUs) => (isTracker(r) ? 'tracker (YB)' : isUs ? 'instruments' : 'AIS');
 
     /* Top-view hull outline, forward = +x, length about size (prototype boatIcon). */
     const HULL = [
@@ -222,8 +217,7 @@ const DRAW = (() => {
     /**
      * Strip chart, read left to right with the newest on the RIGHT, comet taper (thick and solid recent, thin and faint
      * old). pts = [{t, v, src?}] oldest first (v may be null). Lines bridge gaps up to
-     * staleMs. With fixDots, a small dot marks every report: solid for AIS, a ring for a
-     * tracker fix (as on Chart).
+     * staleMs. With fixDots, a small dot marks every report.
      */
     function spark(pts, color, lo, hi, nowT, periodMs, staleMs, fixDots = false) {
         const valid = pts.filter((p) => p.v != null && Number.isFinite(p.v));
@@ -244,8 +238,7 @@ const DRAW = (() => {
         }
         const lines = taper(segs, color, 0.6, 3.6, 0.18, 1, ' vector-effect="non-scaling-stroke"');
         const last = valid[valid.length - 1];
-        // Zero-length round-capped lines stay circular when the chart is stretched; a ring
-        // is a white one on a coloured one.
+        // Zero-length round-capped lines stay circular when the chart is stretched.
         const cap = (x, y, w, c, op) =>
             `<line x1="${x}" y1="${y}" x2="${x}" y2="${y}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" opacity="${op}" vector-effect="non-scaling-stroke"/>`;
         let dots = '';
@@ -254,16 +247,12 @@ const DRAW = (() => {
                 if (p === last) continue;
                 const [px, py] = [X(p.t).toFixed(2), Y(p.v).toFixed(2)];
                 const op = (0.35 + 0.65 * DERIVE.ageFrac(p.t, nowT, periodMs)).toFixed(2);
-                dots += isTracker(p)
-                    ? `<g class="fx trk">${cap(px, py, 5.5, color, op)}${cap(px, py, 2.5, '#fff', op)}</g>`
-                    : `<g class="fx ais">${cap(px, py, 4.5, color, op)}</g>`;
+                dots += `<g class="fx">${cap(px, py, 4.5, color, op)}</g>`;
             }
         const x = X(last.t).toFixed(2);
         const y = Y(last.v).toFixed(2);
         // A zero-length round-capped line stays circular when the chart is stretched.
-        const dot = isTracker(last)
-            ? `<g class="dot">${cap(x, y, 7, color, 1)}${cap(x, y, 3.5, '#fff', 1)}</g>`
-            : `<line class="dot" x1="${x}" y1="${y}" x2="${x}" y2="${y}" stroke="${color}" stroke-width="6" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
+        const dot = `<line class="dot" x1="${x}" y1="${y}" x2="${x}" y2="${y}" stroke="${color}" stroke-width="6" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
         return `<svg class="spk" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${zero}${lines}${dots}${dot}</svg>`;
     }
 
@@ -405,7 +394,7 @@ const DRAW = (() => {
         vivid,
         boatIcon,
         isTracker,
-        hullStyle,
+        sourceOf,
         perfHalo,
         perfKey,
         PERF_COLORS,
@@ -414,7 +403,6 @@ const DRAW = (() => {
         PERF_FULL_MS,
         PERF_SAME_PX,
         PERF_LEVEL_MS,
-        TRACKER_KEY,
         listIcon,
         taper,
         spark,

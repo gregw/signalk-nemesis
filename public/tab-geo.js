@@ -952,7 +952,6 @@
             if (b) s += fullTrack(trailTo(boatTrails.get(id), view), DRAW.vivid(b.color), 1.2, 1);
         }
         hits = [];
-        let anyTracker = false;
         // The boats selected before, us, then the selection, on top.
         const z = (x) => (x.b.id === view.sel ? 3 : x.b.isUs ? 2 : view.picked.has(x.b.id) ? 1 : 0);
         boats.sort((a, b) => z(a) - z(b));
@@ -1007,8 +1006,7 @@
                     const hull = DRAW.boatIcon(q.px, q.py, ang, len);
                     // The selected hull's pink outline has a white edge, to show on any basemap.
                     if (hi) s += `<polygon class="hiedge" points="${hull}"/>`;
-                    s += `<polygon${hi} points="${hull}" ${DRAW.hullStyle(q, b.color, 1.3)}/>`;
-                    anyTracker = anyTracker || DRAW.isTracker(q);
+                    s += `<polygon${hi} points="${hull}" fill="${b.color}" stroke="#fff" stroke-width="1.3"/>`;
                     const label = ND.prefs.names ? b.name : ND.prefs.initials ? DRAW.initials(b.name) : '';
                     if (label)
                         // Beside the hull, upright whatever the rotation, haloed to read over tracks.
@@ -1016,12 +1014,7 @@
                 } else {
                     const fr = DERIVE.ageFrac(q.t, view.now, spanMs);
                     const op = full ? 1 : (0.1 + 0.55 * fr).toFixed(2);
-                    if (DRAW.isTracker(q)) {
-                        // A tracker fix: a ring, a little larger, so it reads as hollow.
-                        anyTracker = true;
-                        s += `<circle cx="${q.px.toFixed(1)}" cy="${q.py.toFixed(1)}" r="3" fill="#fff" stroke="${trackColor}" stroke-width="1.4" opacity="${full ? 1 : (0.25 + 0.65 * fr).toFixed(2)}"/>`;
-                    } else
-                        s += `<circle cx="${q.px.toFixed(1)}" cy="${q.py.toFixed(1)}" r="2.2" fill="${trackColor}" opacity="${op}"/>`;
+                    s += `<circle cx="${q.px.toFixed(1)}" cy="${q.py.toFixed(1)}" r="2.2" fill="${trackColor}" opacity="${op}"/>`;
                 }
             }
         }
@@ -1080,7 +1073,6 @@
             `<b>Chart</b> &middot; ${DRAW.esc(view.upName)} up` +
             (view.up == null && view.frame !== 'north' ? ' (unknown: north up)' : '') +
             ` &middot; z${zoom.toFixed(1)}` +
-            (anyTracker ? ' &middot; ' + DRAW.TRACKER_KEY : '') +
             (radarT != null
                 ? ` &middot; radar ${new Date(radarT).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}`
                 : '') +

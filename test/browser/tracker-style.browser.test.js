@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Tracker fixes drawn hollow, AIS fixes solid, in headless Chromium against the plugin
+ * Tracker and AIS fixes drawn alike, the popup saying which, in headless Chromium against the plugin
  * replaying the Tollgate Islands Race 2026 two hours in: AIS simulated from the YB fixes,
  * and the same fixes as a recorded race (already picked). A new nemesis's history shows
  * within seconds, not at the next full resync.
@@ -47,16 +47,7 @@ test.after(async () => {
     await srv?.close();
 });
 
-/** The fills of the drawn hulls and dots, by kind: [solid, hollow] counts. */
-function kinds(page, sel) {
-    return page.evaluate((sel) => {
-        const els = [...document.querySelectorAll(sel)];
-        const hollow = els.filter((e) => e.getAttribute('fill') === '#fff').length;
-        return [els.length - hollow, hollow];
-    }, sel);
-}
-
-test('Chart: tracker boats hollow with a key, AIS boats solid', async () => {
+test('tracker and AIS boats drawn alike, solid; the popup says where a fix is from', async () => {
     const ctx = await browser.newContext(TABLET);
     const page = await ctx.newPage();
     const errors = [];
@@ -66,31 +57,55 @@ test('Chart: tracker boats hollow with a key, AIS boats solid', async () => {
     await page.selectOption('#showSel', 'all');
 
     await page.click('#tabbar button[data-tab="geo"]');
-    await page.locator('#mapLine .trkkey').waitFor();
+    await page.locator('#mapcontent polygon').first().waitFor({state: 'attached'});
     // A tracker boat only has its live fix until it is a nemesis; then the plugin fills in
     // its history (Ragtime's entry is 19066), and the page shows it within a few polls.
-    assert.equal(await page.locator('#mapcontent circle[r="3"]').count(), 0, 'no tracker history yet');
+    const fixes = () => page.evaluate(() => ND.view.all.find((b) => b.id === 'cyca:19066').series.length);
+    assert.equal(await fixes(), 1, 'no tracker history yet');
     assert.equal((await srv.app.put(PUT_PATHS.setNemesis, {id: 'cyca:19066', nemesis: true})).status, 200);
     const t0 = Date.now();
-    await page.locator('#mapcontent circle[r="3"]').first().waitFor({state: 'attached', timeout: 5000});
+    await page.waitForFunction(() => ND.view.all.find((b) => b.id === 'cyca:19066').series.length > 3, null, {
+        timeout: 5000
+    });
     const quick = Date.now() - t0;
     assert.ok(quick < 3000, `history shown after ${quick} ms`);
-    const [solidHulls, hollowHulls] = await kinds(page, '#mapcontent polygon');
-    assert.ok(hollowHulls >= 15, `tracker hulls hollow: ${hollowHulls}`);
-    assert.ok(solidHulls >= 15, `AIS hulls solid: ${solidHulls}`);
-    const [solidDots, hollowDots] = await kinds(page, '#mapcontent circle[r="2.2"], #mapcontent circle[r="3"]');
-    // Ragtime's slots over the period before its live one.
-    assert.ok(solidDots > 100 && hollowDots >= 3, `dots ${solidDots} solid, ${hollowDots} rings`);
-    assert.match(await page.textContent('#mapLine'), /tracker \(YB\)/);
+    // Every hull and dot in its boat's own colour, whatever the source.
+    const r = await page.evaluate(() => {
+        const colors = new Set(ND.view.visible.map((b) => b.color));
+        const fills = [...document.querySelectorAll('#mapcontent polygon, #mapcontent circle[r="2.2"]')].map((e) =>
+            e.getAttribute('fill')
+        );
+        const now = (f) => ND.view.visible.filter((b) => !b.isUs && b.cur && f(b.cur)).map((b) => b.id);
+        return {
+            n: fills.length,
+            odd: fills.filter((c) => !colors.has(c)).length,
+            trk: now((c) => c.src === 'cyca'),
+            ais: now((c) => c.src !== 'cyca')
+        };
+    });
+    assert.ok(r.n > 100 && r.trk.length >= 15 && r.ais.length >= 15, JSON.stringify(r));
+    assert.equal(r.odd, 0, 'none hollow');
+    assert.doesNotMatch(await page.textContent('#mapLine'), /tracker/);
+    for (const [id, want] of [
+        [r.trk[0], 'tracker (YB)'],
+        [r.ais[0], 'AIS'],
+        ['self', 'instruments']
+    ]) {
+        await page.evaluate((id) => ND.select(id === 'self' ? ND.OWN_ID : id, 200, 200), id);
+        await page.locator('#tip tr[data-row="src"] td', {hasText: want}).waitFor();
+        assert.equal(await page.locator('#tip tr[data-row="src"]').textContent(), 'Source' + want);
+        if (SHOT_DIR && want !== 'AIS')
+            await page.screenshot({path: path.join(SHOT_DIR, `source-${id.slice(0, 4)}.png`)});
+    }
+    await page.click('#tipClose');
     if (SHOT_DIR) await page.screenshot({path: path.join(SHOT_DIR, 'tracker-geo.png')});
 
-    // Boats strip charts: a small dot per report, solid for AIS, a ring for the tracker.
+    // Boats strip charts: a small dot per report, all alike.
     await page.click('#tabbar button[data-tab="boats"]');
     await page.selectOption('#upSel', 'upwind'); // the replay has our wind, and no waypoint
-    await page.locator('#blist .spk .fx.trk').first().waitFor({state: 'attached'});
-    const ais = await page.locator('#blist .spk .fx.ais').count();
-    const trk = await page.locator('#blist .spk .fx.trk').count();
-    assert.ok(ais > 50 && trk >= 3, `strip chart dots: ${ais} AIS, ${trk} tracker`);
+    await page.locator('#blist .spk .fx').first().waitFor({state: 'attached'});
+    assert.ok((await page.locator('#blist .spk .fx').count()) > 50);
+    assert.equal(await page.locator('#blist .spk [stroke="#fff"]').count(), 0, 'no rings');
     if (SHOT_DIR) await page.screenshot({path: path.join(SHOT_DIR, 'tracker-boats.png')});
 
     assert.deepEqual(errors, []);

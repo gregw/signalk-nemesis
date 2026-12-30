@@ -1313,6 +1313,8 @@ const ND = (() => {
                   : '') +
             (dtg == null ? '' : wide('dtg', to.isCourse ? 'DTF' : 'DTG', `${UNITS.fmt(UNITS.nm(dtg), 1)}nm`)) +
             wide('tcf', 'TCF', b.tcf.toFixed(3)) +
+            // Where this fix is from (Greg, 2026-12-30): the boats are drawn alike.
+            wide('src', 'Source', DRAW.sourceOf(s, b.isUs)) +
             '</table>'
         );
     }

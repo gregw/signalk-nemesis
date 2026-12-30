@@ -1327,10 +1327,6 @@ svg .hi {
     color: var(--warn);
 }
 
-/* The key for hollow tracker fixes on the Chart info line. */
-.trkkey {
-    white-space: nowrap;
-}
 .nx.fin {
     color: var(--accent);
     font-weight: 600;
