@@ -438,6 +438,16 @@
      * space, outside the rotated group.
      */
     const LADDER_RUNGS = 12;
+    /*
+     * Its colours on each basemap (Greg, 2026-12-30: the one pale blue was lost on the Sea
+     * chart). On map tiles, of many colours, dark with a pale edge under it.
+     */
+    const LADDER = {
+        white: {line: '#4a7fb8', text: '#3d6a9c', w: 0.9},
+        dark: {line: '#9cc4ee', text: '#b9d4f0', w: 0.9},
+        osm: {line: '#1f3f8f', text: '#1f3f8f', w: 1.2, halo: '#ffffff'},
+        sea: {line: '#0b2a66', text: '#0b2a66', w: 1.2, halo: '#ffffff'}
+    };
     function ladder(view) {
         if (!ND.prefs.ladder || view.twd == null) return '';
         const ppn = pxPerNm();
@@ -472,7 +482,9 @@
             [W, H]
         ].map(([x, y]) => (x - x0) * ax + (y - y0) * ay);
         const dp = Math.max(0, -Math.floor(Math.log10(stepNm) + 1e-9));
+        const c = LADDER[ND.prefs.base] || LADDER.white;
         let out = '';
+        let under = ''; // the pale edges, below every rung and label
         for (let k = Math.ceil(Math.min(...proj) / stepPx); k <= Math.floor(Math.max(...proj) / stepPx); k++) {
             const cx = x0 + k * stepPx * ax;
             const cy = y0 + k * stepPx * ay;
@@ -480,16 +492,19 @@
             if (!seg) continue;
             const [[x1, y1], [x2, y2]] = seg;
             const nm = k * stepNm;
-            out += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#8fb3d9" stroke-width="${k === 0 ? 1.4 : 0.8}"${k === 0 ? '' : ' stroke-dasharray="5 4"'}/>`;
+            const w = k === 0 ? c.w + 0.8 : c.w;
+            if (c.halo)
+                under += `<path class="rungedge" d="M${x1.toFixed(1)} ${y1.toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}" stroke="${c.halo}" stroke-width="${w + 2}" stroke-opacity="0.45"/>`;
+            out += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${c.line}" stroke-width="${w}"${k === 0 ? '' : ' stroke-dasharray="5 4"'}/>`;
             // Label at the rung's left end (top end if the rung is near vertical), just inside.
             const [lx, ly] = Math.abs(x1 - x2) > 1 ? (x1 < x2 ? [x1, y1] : [x2, y2]) : y1 < y2 ? [x1, y1] : [x2, y2];
             const tx = Math.min(W - 30, Math.max(4, lx + 4));
             const ty = Math.min(H - 4, Math.max(11, ly - 3));
-            out += `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-family="${FONT}" font-size="9" fill="${dark() ? '#a9c4e0' : '#6f8fb3'}">${k === 0 ? 'us' : (nm > 0 ? '+' : '') + nm.toFixed(dp)}</text>`;
+            out += `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-family="${FONT}" font-size="10" fill="${c.text}"${c.halo ? ` stroke="${c.halo}" stroke-width="2.5" paint-order="stroke"` : ''}>${k === 0 ? 'us' : (nm > 0 ? '+' : '') + nm.toFixed(dp)}</text>`;
             // Arrows the way the wind blows on the rung through us.
-            if (k === 0) out += DRAW.windArrows(x1, y1, x2, y2, -up * ax, -up * ay);
+            if (k === 0) out += DRAW.windArrows(x1, y1, x2, y2, -up * ax, -up * ay, c.line, c.halo);
         }
-        return out;
+        return under + out;
     }
     /** The part of the line through (cx, cy) along unit (px, py) inside the view, or null. */
     function clipLine(cx, cy, px, py) {

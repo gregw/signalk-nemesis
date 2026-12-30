@@ -310,9 +310,9 @@ const DRAW = (() => {
      * way the wind blows (downwind) along unit (ux, uy), as wind arrows conventionally do
      * (decided 2026-12-07): three, at a fifth, half and four fifths along, so upwind and
      * downwind read at a glance whichever way the ladder lies. Paths, not lines, so they
-     * are not taken for rungs.
+     * are not taken for rungs. halo: the colour of an edge round them, or none.
      */
-    function windArrows(x1, y1, x2, y2, ux, uy, color = '#4f7fb3') {
+    function windArrows(x1, y1, x2, y2, ux, uy, color, halo) {
         const L = 16;
         const hw = 4;
         let out = '';
@@ -324,8 +324,11 @@ const DRAW = (() => {
             const hx = tx - ux * 6;
             const hy = ty - uy * 6;
             const p = (x, y) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+            const d = `M${p(bx, by)}L${p(hx, hy)}M${p(tx, ty)}L${p(hx - uy * hw, hy + ux * hw)}L${p(hx + uy * hw, hy - ux * hw)}Z`;
+            if (halo)
+                out += `<path d="${d}" stroke="${halo}" stroke-width="4.5" stroke-opacity="0.7" stroke-linejoin="round"/>`;
             out +=
-                `<path class="windarrow" d="M${p(bx, by)}L${p(hx, hy)}M${p(tx, ty)}L${p(hx - uy * hw, hy + ux * hw)}L${p(hx + uy * hw, hy - ux * hw)}Z" ` +
+                `<path class="windarrow" d="${d}" ` +
                 `fill="${color}" stroke="${color}" stroke-width="1.6" stroke-linejoin="round"/>`;
         }
         return out;

@@ -272,3 +272,41 @@ test('no wind instruments: Upwind says no wind, draws no ladder, and does not th
     assert.deepEqual(errors, []);
     await ctx.close();
 });
+
+test('the ladder stands out on every basemap: contrast with its background, an edge on map tiles', async () => {
+    const {ctx, page, errors} = await open(srv, {tab: 'geo', up: 'upwind'});
+    await page.route(/^https?:\/\/(?!localhost|127\.)/, (r) => r.abort()); // no tiles: colours only
+    const lum = (hex) => {
+        const f = (i) => {
+            const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+            return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        };
+        return 0.2126 * f(1) + 0.7152 * f(3) + 0.0722 * f(5);
+    };
+    const ratio = (a, b) => {
+        const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+        return (x + 0.05) / (y + 0.05);
+    };
+    // The sea (shallow to deep) and land of the tiles, about, from them (2026-12-30); 3 is WCAG's for graphics.
+    const over = {
+        white: ['#ffffff'],
+        dark: ['#2f4f4f'],
+        osm: ['#aad3df', '#aad3a0', '#f2efe9'],
+        sea: ['#b8d4ef', '#7894bc', '#6080b0', '#e8e8e0']
+    };
+    for (const [base, backs] of Object.entries(over)) {
+        await page.selectOption('#baseSel', base);
+        const r = await page.evaluate(() => ({
+            line: document.querySelector('#maprings line').getAttribute('stroke'),
+            text: document.querySelector('#maprings text').getAttribute('fill'),
+            arrow: document.querySelector('#maprings .windarrow').getAttribute('fill'),
+            rungs: document.querySelectorAll('#maprings line').length,
+            edges: document.querySelectorAll('#maprings .rungedge').length
+        }));
+        for (const k of ['line', 'text', 'arrow'])
+            for (const b of backs) assert.ok(ratio(r[k], b) >= 3, `${base} ${k} on ${b}: ${ratio(r[k], b).toFixed(1)}`);
+        assert.equal(r.edges, backs.length > 1 ? r.rungs : 0, base);
+    }
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
