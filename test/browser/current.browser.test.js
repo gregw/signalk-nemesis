@@ -60,7 +60,7 @@ const arrows = (page) =>
             });
     });
 
-test('View, Current: arrows and speeds, the right way whatever Up is; asked for only when shown', async () => {
+test('View, Current: arrows and their legend, the right way whatever Up is; asked for only when shown', async () => {
     const ctx = await browser.newContext(PHONE);
     const page = await ctx.newPage();
     page.setDefaultTimeout(8000);
@@ -94,24 +94,26 @@ test('View, Current: arrows and speeds, the right way whatever Up is; asked for 
     const n = await arrows(page);
     assert.ok(n.length >= 6 && n.length <= 170, `${n.length} arrows`);
     for (const a of n) assert.ok(Math.abs(a.deg - 45) < 1 && a.len > 15, JSON.stringify(a));
-    // The speeds only with Labels, off at first; Initials instead: none.
-    const speeds = page.locator('#mapcurrent .curkn');
-    assert.equal(await speeds.count(), 0, 'no speeds without Labels');
+    // No speeds at the arrows, Labels or not: a legend of the slowest, average and fastest.
+    const legend = () => page.locator('#curlegend text').allTextContents();
+    assert.deepEqual(await legend(), ['min 1.0 kn', 'avg 1.0 kn', 'max 1.0 kn']);
     await page.click('#viewBtn');
-    assert.equal((await page.textContent('#namesLbl')).trim(), 'Labels');
     await page.check('#namesChk');
-    assert.equal(await speeds.count(), n.length);
-    await page.check('#initialsChk');
-    assert.equal(await speeds.count(), 0);
-    await page.check('#namesChk');
+    assert.equal(await page.locator('#mapcurrent text').count(), 0);
     await page.click('#viewBtn');
-    const kn = await page.locator('#mapcurrent .curkn').allTextContents();
-    assert.equal(kn.length, n.length);
-    assert.deepEqual([...new Set(kn)], ['1.0']);
+    // On the chart, clear of the age below it.
+    const lb = await page.evaluate(() => {
+        const [l, a, m, k] = ['#curlegend', '#curage', '#map', '.curback'].map((q) =>
+            document.querySelector(q).getBoundingClientRect()
+        );
+        const backed = [l, a].every((x) => x.left >= k.left && x.right <= k.right && x.top >= k.top);
+        return l.bottom <= a.top + 2 && k.right <= m.right && k.left > m.left && backed;
+    });
+    assert.ok(lb, 'the legend over the age');
     assert.match(await page.textContent('#mapoverlay'), /Current: IMOS/);
     await shot('phone-current');
 
-    // Turned: the arrows turn with the chart, the speeds stay upright.
+    // Turned: the arrows turn with the chart.
     await page.selectOption('#upSel', 'cog');
     await page.waitForFunction(() => Math.abs(ND.tabs.geo.state().rotDeg) > 1);
     const up = await page.evaluate(() => ND.tabs.geo.state().rotDeg);
@@ -119,8 +121,6 @@ test('View, Current: arrows and speeds, the right way whatever Up is; asked for 
         const off = ((a.deg - (45 - up) + 540) % 360) - 180;
         assert.ok(Math.abs(off) < 1, `${a.deg} with ${up} up`);
     }
-    const lean = await page.$eval('#mapcurrent .curkn', (t) => Math.abs(t.getScreenCTM().b));
-    assert.ok(lean < 0.01, `upright: ${lean}`);
     await page.selectOption('#baseSel', 'dark');
     await shot('phone-current-dark');
     await page.selectOption('#baseSel', 'white');
@@ -154,7 +154,7 @@ test('View, Current: arrows and speeds, the right way whatever Up is; asked for 
     await page.click('#tabbar button[data-tab="geo"]');
     await page.click('#viewBtn');
     await page.uncheck('#curChk');
-    assert.equal(await page.locator('#mapcurrent *, #curage').count(), 0);
+    assert.equal(await page.locator('#mapcurrent *, #curage, #curlegend, .curback').count(), 0);
     assert.doesNotMatch(await page.textContent('#mapLine'), /current/);
     assert.doesNotMatch(await page.textContent('#mapoverlay'), /IMOS/);
     assert.deepEqual(errors, []);
@@ -198,15 +198,17 @@ test('View, Current: arrows coloured by strength, on a light and the Dark basema
         [box.x + box.width / 2, box.y + box.height / 2]
     );
     await page.waitForFunction(() => document.querySelectorAll('#mapcurrent .curline').length === 5);
-    // Zoomed out: many, with a speed (Labels) at every other one each way.
     const many = (await arrows(page)).length;
     assert.ok(many >= 80, `${many} arrows`);
-    await page.evaluate(() => {
-        ND.setPrefs({names: true});
-        ND.render(true);
-    });
-    const speeds = await page.locator('#mapcurrent .curkn').count();
-    assert.ok(speeds > many / 8 && speeds < many / 2.5, `${speeds} speeds on ${many} arrows`);
+    // The legend: the range on the chart, each arrow as those on it of that strength.
+    const texts = await page.locator('#curlegend text').allTextContents();
+    const [lo, mid, hi] = texts.map((t) => Number(/^(?:min|avg|max) (\d\.\d) kn$/.exec(t)[1]));
+    assert.ok(lo < 0.5 && mid > lo + 0.3 && hi > mid + 0.3 && hi > 2 && hi <= 2.6, texts.join());
+    const drawn = await page.$$eval('#curlegend .curline', (ps) => ps.map((p) => p.getAttribute('stroke')));
+    assert.deepEqual(
+        drawn,
+        [lo, mid, hi].filter((kn) => kn >= 0.1).map((kn) => CUR.COLORS[CUR.band(kn)])
+    );
     for (const [base, name] of [
         ['white', 'COLORS'],
         ['dark', 'COLORS_DARK']

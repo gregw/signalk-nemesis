@@ -72,7 +72,7 @@
 
     /*
      * Colours by strength (Greg, 2026-12-29), a step each half knot, the last from 2 kn: one
-     * hue, further from the background the stronger. Not green to red, which are the halos'.
+     * hue, further from the background the stronger. Not orange or purple, which are the halos'.
      */
     const COLORS = ['#5fb8ab', '#2b968a', '#00756a', '#00524a', '#002e29'];
     const COLORS_DARK = ['#5fa89f', '#70bcb1', '#87d2c6', '#a9ebe0', '#ffffff'];

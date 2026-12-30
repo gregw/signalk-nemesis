@@ -41,6 +41,7 @@
     let curKey = '';
     let curAge = ''; // how old its map is at the time shown
     let curCount = 0; // places on the chart with a current
+    let curSpeeds = null; // kn, of the arrows shown: {min, avg, max}, and cap, the longest they may be in px
     let lastView = null;
 
     const mercX = (lon) => lon / 360 + 0.5;
@@ -248,8 +249,8 @@
 
     /*
      * Ocean current (View, Current): the held map nearest the time shown (public/current.js),
-     * as arrows the way the water goes, longer, darker (brighter on Dark) and thicker the faster, with View, Labels each with its speed in knots; a dot
-     * where it is under 0.1 kn. Over radar and satellite, under the tracks. Rebuilt only when
+     * as arrows the way the water goes, longer, darker (brighter on Dark) and thicker the faster; a dot where it is under 0.1 kn.
+     * Their speeds are in a legend (currentLegend), not at each arrow (Greg, 2026-12-30). Over radar and satellite, under the tracks. Rebuilt only when
      * the view or the map changes. Returns what the line above the chart says of it, or null.
      */
     const curMaps = new Map(); // stamp -> map, or 'reading'; at most those the server holds
@@ -282,20 +283,68 @@
             if (pick || c.state === 'fetching' || c.state === 'idle') return 'current: fetching';
             return 'current: no map' + (c.error ? ` (${DRAW.esc(c.error)})` : '');
         }
-        const key = `${center.wx}|${center.wy}|${zoom}|${W}x${H}|${rotDeg.toFixed(3)}|${pick.f}|${dark()}|${!!ND.prefs.names}`;
+        const key = `${center.wx}|${center.wy}|${zoom}|${W}x${H}|${rotDeg.toFixed(3)}|${pick.f}|${dark()}`;
         if (key !== curKey) {
             curKey = key;
-            const [svg, n] = currentArrows(m);
-            g.innerHTML = svg;
-            curCount = n;
+            const a = currentArrows(m);
+            g.innerHTML = a.svg;
+            curCount = a.n;
+            curSpeeds = a.speeds;
         }
         curAge = CUR.ageText(pick.t, view.now);
         return curCount ? `current ${ND.day(pick.t)}` : 'current: none here';
     }
+    /** An arrow's shape: centred at x, y, along dir (rad, clockwise from up), for kn knots, at most cap px long. */
+    function currentArrow(x, y, dir, kn, cap) {
+        const len = Math.min(46, cap, 12 + 14 * kn);
+        const dx = Math.sin(dir);
+        const dy = -Math.cos(dir);
+        const p = (a, b) => `${(x + a * dx - b * dy).toFixed(1)} ${(y + a * dy + b * dx).toFixed(1)}`;
+        const k = CUR.band(kn);
+        const hw = 3.3 + CUR.WIDTHS[k] / 2;
+        return {
+            k,
+            line: `M${p(-len / 2, 0)}L${p(len / 2 - 5, 0)}`,
+            head: `M${p(len / 2, 0)}L${p(len / 2 - 8, hw)}L${p(len / 2 - 8, -hw)}Z`
+        };
+    }
+    /*
+     * The slowest, average and fastest of the arrows on the chart, each as an arrow drawn as
+     * they are, with its speed (Greg, 2026-12-30): lower right, over the current's age.
+     */
+    function currentLegend() {
+        const {min, avg, max, cap} = curSpeeds;
+        const col = dark() ? '#7fe3d4' : '#00796b';
+        const halo = dark() ? BG.dark : '#ffffff';
+        const colors = dark() ? CUR.COLORS_DARK : CUR.COLORS;
+        const rows = [
+            ['min', min],
+            ['avg', avg],
+            ['max', max]
+        ].map(([name, kn], i) => {
+            const y = H - 35 - 16 * (2 - i);
+            const x = W - 100;
+            const a = currentArrow(x, y, Math.PI / 2, kn, cap);
+            const mark =
+                kn < CUR_DOT_KN
+                    ? `<circle cx="${x}" cy="${y}" r="1.5" fill="${col}"/>`
+                    : `<path d="${a.line}" fill="none" stroke="${halo}" stroke-width="5" stroke-opacity="0.7"/>` +
+                      `<path class="curline" d="${a.line}" fill="none" stroke="${colors[a.k]}" stroke-width="${CUR.WIDTHS[a.k]}"/>` +
+                      `<path class="curhead" d="${a.head}" fill="${colors[a.k]}"/>`;
+            return (
+                mark +
+                `<text x="${W - 4}" y="${y + 3.5}" text-anchor="end" font-family="${FONT}" font-size="11" fill="${col}" stroke="${halo}" stroke-width="3" paint-order="stroke">${name} ${UNITS.fmt(kn, 1)} kn</text>`
+            );
+        });
+        // On a backing, with the age, or it is lost among the arrows.
+        const back = `<rect class="curback" x="${W - 148}" y="${H - 78}" width="146" height="66" rx="4" fill="${halo}" fill-opacity="0.88"/>`;
+        return `${back}<g id="curlegend">${rows.join('')}</g>`;
+    }
+    const CUR_DOT_KN = 0.1; // slower: a dot
     function currentArrows(m) {
         const sc = scale();
         const step = CUR.stepFor(sc, m.d);
-        const close = step * sc < CUR.NEAR_STEP_PX; // too close for a speed at each: every other one
+        const cap = 0.85 * step * sc; // px: no longer than their spacing
         const R = Math.hypot(W, H) / 2 / sc;
         const col = dark() ? '#7fe3d4' : '#00796b';
         const halo = dark() ? BG.dark : '#ffffff';
@@ -303,8 +352,10 @@
         const lines = colors.map(() => ''); // by strength
         const heads = colors.map(() => '');
         let dots = '';
-        let text = '';
         let n = 0;
+        let sum = 0;
+        let min = Infinity;
+        let max = 0;
         for (let i = Math.ceil((center.wx - R) / step); i * step <= center.wx + R; i++)
             for (let j = Math.ceil((center.wy - R) / step); j * step <= center.wy + R; j++) {
                 const [x, y] = projPx(i * step, j * step);
@@ -314,26 +365,16 @@
                 if (!c) continue;
                 n++;
                 const kn = UNITS.kn(Math.hypot(c.u, c.v));
-                if (kn < 0.1) {
+                sum += kn;
+                min = Math.min(min, kn);
+                max = Math.max(max, kn);
+                if (kn < CUR_DOT_KN) {
                     dots += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.5" fill="${col}"/>`;
                     continue;
                 }
-                const dir = Math.atan2(c.u, c.v); // toward, rad true
-                const len = Math.min(46, 0.85 * step * sc, 12 + 14 * kn);
-                const dx = Math.sin(dir);
-                const dy = -Math.cos(dir);
-                const p = (a, b) => `${(x + a * dx - b * dy).toFixed(1)} ${(y + a * dy + b * dx).toFixed(1)}`;
-                const k = CUR.band(kn);
-                lines[k] += `M${p(-len / 2, 0)}L${p(len / 2 - 5, 0)}`;
-                const hw = 3.3 + CUR.WIDTHS[k] / 2;
-                heads[k] += `M${p(len / 2, 0)}L${p(len / 2 - 8, hw)}L${p(len / 2 - 8, -hw)}Z`;
-                if (!ND.prefs.names || (close && (i % 2 || j % 2))) continue;
-                // Its speed beside its middle, below or to the right, upright whatever the rotation.
-                const a = dir - d2r(rotDeg);
-                const side = Math.sin(a) > 0.3 || (Math.sin(a) > -0.3 && Math.cos(a) > 0) ? 1 : -1;
-                const tx = x + side * Math.cos(a) * 14;
-                const ty = y + side * Math.sin(a) * 10 + 3.5;
-                text += `<text class="curkn" transform="rotate(${rotDeg.toFixed(3)}, ${x.toFixed(1)}, ${y.toFixed(1)})" x="${tx.toFixed(1)}" y="${ty.toFixed(1)}">${UNITS.fmt(kn, 1)}</text>`;
+                const a = currentArrow(x, y, Math.atan2(c.u, c.v), kn, cap); // toward, rad true
+                lines[a.k] += a.line;
+                heads[a.k] += a.head;
             }
         const svg =
             `<path d="${lines.join('')}" fill="none" stroke="${halo}" stroke-width="5" stroke-opacity="0.7"/>` +
@@ -345,9 +386,8 @@
                         : ''
                 )
                 .join('') +
-            dots +
-            `<g font-family="${FONT}" font-size="10" text-anchor="middle" fill="${col}" stroke="${halo}" stroke-width="3" paint-order="stroke">${text}</g>`;
-        return [n ? svg : '', n];
+            dots;
+        return {svg: n ? svg : '', n, speeds: n ? {min, avg: sum / n, max, cap} : null};
     }
 
     /*
@@ -1032,7 +1072,9 @@
             o += `<text x="${W - 4}" y="${H - 5}" text-anchor="end" font-family="${FONT}" font-size="8" fill="${dark() ? '#a8b6c4' : '#8090a0'}">${attr.join(' &middot; ')}</text>`;
         // The current's age at the time shown (Greg, 2026-12-29), over the attribution.
         if (curCount)
-            o += `<text id="curage" x="${W - 4}" y="${H - 17}" text-anchor="end" font-family="${FONT}" font-size="11" fill="${dark() ? '#7fe3d4' : '#00796b'}" stroke="${dark() ? BG.dark : '#ffffff'}" stroke-width="3" paint-order="stroke">current ${curAge}</text>`;
+            o +=
+                currentLegend() +
+                `<text id="curage" x="${W - 4}" y="${H - 17}" text-anchor="end" font-family="${FONT}" font-size="11" fill="${dark() ? '#7fe3d4' : '#00796b'}" stroke="${dark() ? BG.dark : '#ffffff'}" stroke-width="3" paint-order="stroke">current ${curAge}</text>`;
         $('mapoverlay').innerHTML = o;
         $('mapLine').innerHTML =
             `<b>Chart</b> &middot; ${DRAW.esc(view.upName)} up` +

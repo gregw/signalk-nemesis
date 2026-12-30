@@ -9,8 +9,8 @@
  + Popup: ‹ and › either side of the report's time step it from fix to fix (hold to keep
    going), and the fix it shows is ringed on the Chart, which otherwise stays as it is.
  + The Vectors tab is removed. The Chart's View, COG indicator shows each boat's speed and direction.
- + Chart: View, Current: the ocean current off eastern Australia, as arrows with their speed
-   in knots (with View, Labels ticked), darker and thicker the stronger, from the daily maps of IMOS OceanCurrent (three to four days old; no tide or wind
+ + Chart: View, Current: the ocean current off eastern Australia, as arrows, darker and thicker the stronger, with a legend of the slowest, average and
+   fastest shown in knots, from the daily maps of IMOS OceanCurrent (three to four days old; no tide or wind
    drift, and unreliable close to the coast). Off at first; needs internet to fetch, then kept.
    Looking back shows the map of that day: the race's maps are fetched as they come out.
    A label on the chart says how old the map is at the time shown.
