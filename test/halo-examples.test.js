@@ -27,8 +27,8 @@ test('perfHalo: disc and ring radii on the 22 px hull, full at 2 kn', () => {
             ['perfnow', 23.3]
         ]
     );
-    assert.match(c[0].tag, /fill="#e66100" fill-opacity="0.5" stroke="none"/);
-    assert.match(c[1].tag, /fill="none" stroke="#e66100" stroke-width="2"/);
+    assert.match(c[0].tag, /fill="#1e9e3a" fill-opacity="0.5" stroke="none"/);
+    assert.match(c[1].tag, /fill="none" stroke="#1e9e3a" stroke-width="2"/);
     assert.doesNotMatch(c[1].tag, /dasharray/);
 });
 
@@ -36,8 +36,8 @@ test('perfHalo: the ring left out when the same, kept when the sign differs', ()
     assert.equal(circles(DRAW.perfHalo(0, 0, 22, 0.5 * KN, 0.52 * KN)).length, 1);
     const opp = circles(DRAW.perfHalo(0, 0, 22, -0.5 * KN, 0.5 * KN));
     assert.equal(opp.length, 2);
-    assert.match(opp[0].tag, /fill="#6a3fc0"/);
-    assert.match(opp[1].tag, /stroke="#e66100"/);
+    assert.match(opp[0].tag, /fill="#d23a2a"/);
+    assert.match(opp[1].tag, /stroke="#1e9e3a"/);
     assert.equal(opp[0].r, opp[1].r);
 });
 
@@ -64,8 +64,8 @@ test('halo examples: each case drawn as its caption says', () => {
     assert.equal(inside('slower-less'), true);
     assert.equal(ring('faster-steady').length, 1);
     assert.equal(ring('slower-steady').length, 1);
-    assert.match(ring('faster-now-slower')[1].tag, /stroke="#6a3fc0"/);
-    assert.match(ring('slower-now-faster')[1].tag, /stroke="#e66100"/);
+    assert.match(ring('faster-now-slower')[1].tag, /stroke="#d23a2a"/);
+    assert.match(ring('slower-now-faster')[1].tag, /stroke="#1e9e3a"/);
     assert.equal(circles(out['halo-scale.svg']).length, 12);
 });
 
@@ -81,13 +81,13 @@ test('perfHalo: level, within 0.1 kn either way, is grey, disc and ring', () => 
     assert.equal(fill(0), '#8a9099');
     assert.equal(fill(0.1), '#8a9099');
     assert.equal(fill(-0.1), '#8a9099');
-    assert.equal(fill(0.11), '#e66100');
-    assert.equal(fill(-0.11), '#6a3fc0');
+    assert.equal(fill(0.11), '#1e9e3a');
+    assert.equal(fill(-0.11), '#d23a2a');
     assert.match(DRAW.perfHalo(0, 0, 22, null, -0.05 * KN), /perfnow[^>]*stroke="#8a9099"/);
     // Level on average, just gaining now: radii 13.7 and 13.8, but the colour differs, so the ring shows.
     const c = circles(DRAW.perfHalo(0, 0, 22, 0.09 * KN, 0.12 * KN));
     assert.equal(c.length, 2);
-    assert.match(c[1].tag, /stroke="#e66100"/);
+    assert.match(c[1].tag, /stroke="#1e9e3a"/);
     // Both level: the same, no ring.
     assert.equal(circles(DRAW.perfHalo(0, 0, 22, 0.05 * KN, -0.05 * KN)).length, 1);
 });

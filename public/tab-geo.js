@@ -653,7 +653,7 @@
 
     /*
      * The report the open popup shows, ringed over everything (Greg, 2026-12-29), in the
-     * selection's pink with a white edge. Not when it is the hull, highlighted already.
+     * selection's orange with a white edge. Not when it is the hull, highlighted already.
      */
     function selFix(view) {
         const b = view.selT != null && view.visible.find((x) => x.id === view.sel);
@@ -662,7 +662,7 @@
         const [x, y] = projPx(mercX(q.lon), mercY(q.lat)).map((v) => v.toFixed(1));
         return (
             `<g id="selfix"><circle cx="${x}" cy="${y}" r="8" fill="none" stroke="#fff" stroke-width="6"/>` +
-            `<circle cx="${x}" cy="${y}" r="8" fill="none" stroke="${DRAW.SEL_COLOR}" stroke-width="3"/>` +
+            `<circle cx="${x}" cy="${y}" r="8" fill="none" stroke="#ff9500" stroke-width="3"/>` +
             `<circle cx="${x}" cy="${y}" r="3.5" fill="${DRAW.vivid(b.color)}" stroke="#fff" stroke-width="1"/></g>`
         );
     }
@@ -685,8 +685,8 @@
         return projPx(mercX(end.lon), mercY(end.lat));
     }
     /*
-     * Relative performance halos under each other boat's hull, orange when it gains on us,
-     * purple when it loses, grey when level (within 0.1 kn), larger up to DRAW.PERF_FULL_MS (only the size varies, decided 2026-12-21). On corrected time when
+     * Relative performance halos under each other boat's hull, green when it gains on us,
+     * red when it loses, grey when level (within 0.1 kn), larger up to DRAW.PERF_FULL_MS (only the size varies, decided 2026-12-21). On corrected time when
      * View, TCF is ticked, else as sailed. Every boat with a value gets one, however
      * small. Corrected, dashed when the boat has no TCF set (the server gives 1.000,
      * which also is what setting 1.000 stores).
@@ -708,7 +708,7 @@
         const now = ND.prefs.relPerf ? DERIVE.relPerfNow(b.series, k, view.usSeries, j, view.ctx, ratio) : null;
         const avg = ND.prefs.relPerfAvg ? DERIVE.relPerfAvg(b.series, k, view.ctx, ratio, view.periodMs) : null;
         const dashed = ND.prefs.vecTcf && b.tcf === 1;
-        return DRAW.perfHalo(q.px, q.py, len, avg, now, {base: ND.prefs.base, id: b.id, dashed});
+        return DRAW.perfHalo(q.px, q.py, len, avg, now, {id: b.id, dashed});
     }
 
     /** Our TCF over the boat's (1 for us, or with either unknown). */
@@ -1003,10 +1003,7 @@
                     const th = Number.isFinite(q.cogRad) ? q.cogRad : 0;
                     const ang = Math.atan2(-Math.cos(th), Math.sin(th)); // north-up screen direction
                     const len = hullLen(b);
-                    const hull = DRAW.boatIcon(q.px, q.py, ang, len);
-                    // The selected hull's pink outline has a white edge, to show on any basemap.
-                    if (hi) s += `<polygon class="hiedge" points="${hull}"/>`;
-                    s += `<polygon${hi} points="${hull}" fill="${b.color}" stroke="#fff" stroke-width="1.3"/>`;
+                    s += `<polygon${hi} points="${DRAW.boatIcon(q.px, q.py, ang, len)}" fill="${b.color}" stroke="#fff" stroke-width="1.3"/>`;
                     const label = ND.prefs.names ? b.name : ND.prefs.initials ? DRAW.initials(b.name) : '';
                     if (label)
                         // Beside the hull, upright whatever the rotation, haloed to read over tracks.
@@ -1051,8 +1048,7 @@
         const divKey = DRAW.colorKey(view.visible, 6, 12, ...keyArgs);
         let o = scaleBar() + northIndicator(rotDeg) + divKey;
         // Under the divisions' key, a line of 14 px each, while a halo is drawn.
-        if (s.includes('class="perf'))
-            o += DRAW.perfKey(ND.prefs.base, 6, 12 + 14 * divKey.split('<circle').slice(1).length, ...keyArgs);
+        if (s.includes('class="perf')) o += DRAW.perfKey(6, 12 + 14 * (divKey.split('<circle').length - 1), ...keyArgs);
         $('satChk').checked = !!ND.prefs.satellite;
         $('curChk').checked = !!ND.prefs.current;
         const bom = [radarShown ? 'Radar' : null, satShown ? 'Satellite' : null].filter(Boolean);

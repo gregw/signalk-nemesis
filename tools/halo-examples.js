@@ -19,7 +19,7 @@ function loadDraw() {
 
 const KN = 1852 / 3600;
 const LEN = 22; // the Chart's hull length for other boats (tab-geo.js baseLen)
-const BOAT = 'hsl(204 95% 50%)';
+const BOAT = 'hsl(210 55% 45%)';
 const BG = '#ffffff';
 const EDGE = '#d0d7de';
 
@@ -54,7 +54,7 @@ function example(DRAW, avg, now, dashed, px = 120) {
     );
 }
 
-/** The scale: discs for 0 to 3 kn gained (orange) and lost (purple), labelled. */
+/** The scale: discs for 0 to 3 kn gained (green) and lost (red), labelled. */
 function scale(DRAW) {
     const kns = [0, 0.5, 1, 1.5, 2, 3];
     const step = 2.3 * LEN;
