@@ -155,6 +155,11 @@
                                     ><input type="checkbox" id="windChk" />Wind</label
                                 >
                                 <label
+                                    id="rangeLbl"
+                                    title="circles round us, labelled in nm: about five, the step following the zoom"
+                                    ><input type="checkbox" id="rangeChk" />Range circles</label
+                                >
+                                <label
                                     id="namesLbl"
                                     title="each boat's name beside it, each radar's, and the speed of each current arrow"
                                     ><input type="checkbox" id="namesChk" />Labels</label
@@ -228,7 +233,9 @@
                                 <g id="mapcurrent"></g>
                                 <g id="mapcontent"></g>
                             </g>
+                            <g id="mapcircles"></g>
                             <g id="maprings"></g>
+                            <g id="mapcirclelabels"></g>
                         </g>
                         <g id="mapoverlay"></g>
                     </svg>

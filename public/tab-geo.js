@@ -506,6 +506,56 @@
         }
         return under + out;
     }
+    /*
+     * Range circles round us (Greg, 2026-12-30), with the Range circles box ticked: every
+     * step, 1, 2 or 5 x 10^n nm, about five from the middle of the view to its corners, those
+     * that cross the view (we may be off it). Solid and grey, unlike the wind ladder. Each is
+     * labelled where it is nearest to straight up from us and in view. Screen space.
+     */
+    const RANGE_RINGS = 5;
+    const RING = {
+        white: {line: '#76808c', text: '#4a5562'},
+        dark: {line: '#b4bec8', text: '#d5dde5'},
+        osm: {line: '#33383f', text: '#23272c', halo: '#ffffff'},
+        sea: {line: '#33383f', text: '#23272c', halo: '#ffffff'}
+    };
+    function rangeCircles(view) {
+        const us = view.usNow;
+        const none = {circles: '', labels: ''};
+        if (!ND.prefs.rangeRings || !us) return none;
+        // At our latitude, not the view's: the map's scale changes with it.
+        const ppn = Math.abs(mercY(us.lat + 1 / 60) - mercY(us.lat)) * scale();
+        if (!Number.isFinite(ppn) || ppn <= 0) return none;
+        const [ox, oy] = rotXY((mercX(us.lon) - center.wx) * scale(), (mercY(us.lat) - center.wy) * scale(), -rotDeg);
+        const x0 = W / 2 + ox;
+        const y0 = H / 2 + oy;
+        const step = DERIVE.niceStep(Math.hypot(W, H) / 2 / ppn, RANGE_RINGS);
+        const near = Math.hypot(Math.max(0, -x0, x0 - W), Math.max(0, -y0, y0 - H));
+        const far = Math.hypot(Math.max(x0, W - x0), Math.max(y0, H - y0));
+        const dp = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
+        const c = RING[ND.prefs.base] || RING.white;
+        let out = '';
+        let labels = '';
+        for (let k = Math.max(1, Math.ceil(near / ppn / step)); k * step * ppn <= far; k++) {
+            const r = k * step * ppn;
+            const at = `cx="${x0.toFixed(1)}" cy="${y0.toFixed(1)}" r="${r.toFixed(1)}" fill="none"`;
+            if (c.halo)
+                out += `<circle class="ringedge" ${at} stroke="${c.halo}" stroke-width="3" stroke-opacity="0.45"/>`;
+            out += `<circle class="range" data-nm="${+(k * step).toFixed(dp)}" ${at} stroke="${c.line}" stroke-width="1" stroke-opacity="0.8"/>`;
+            for (let j = 0; j < 72; j++) {
+                const a = d2r(5 * (j % 2 ? -(j + 1) / 2 : j / 2)); // from straight up, either way
+                const x = x0 + r * Math.sin(a);
+                const y = y0 - r * Math.cos(a);
+                if (x < 24 || x > W - 24 || y < 14 || y > H - 8) continue;
+                if (x > W - 80 && y < 70) continue; // under the North arrow
+                labels +=
+                    `<text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" font-family="${FONT}" font-size="10" fill="${c.text}" ` +
+                    `stroke="${c.halo || BG[ND.prefs.base] || '#ffffff'}" stroke-width="3" paint-order="stroke">${(k * step).toFixed(dp)} nm</text>`;
+                break;
+            }
+        }
+        return {circles: out, labels};
+    }
     /** The part of the line through (cx, cy) along unit (px, py) inside the view, or null. */
     function clipLine(cx, cy, px, py) {
         let lo = -Infinity;
@@ -934,7 +984,13 @@
         }
         s += selFix(view);
         $('mapcontent').innerHTML = s;
+        const range = rangeCircles(view);
+        $('mapcircles').innerHTML = range.circles;
         $('maprings').innerHTML = ladder(view);
+        $('mapcirclelabels').innerHTML = range.labels; // over the rungs, which would strike them out
+        $('rangeChk').checked = !!ND.prefs.rangeRings;
+        $('rangeChk').disabled = !view.usNow;
+        $('rangeLbl').classList.toggle('off', !view.usNow);
         $('windChk').checked = !!ND.prefs.ladder;
         $('windChk').disabled = view.twd == null;
         $('windLbl').classList.toggle('off', view.twd == null);
@@ -1186,6 +1242,7 @@
         for (const [id, key] of [
             ['courseChk', 'courseLine'],
             ['windChk', 'ladder'],
+            ['rangeChk', 'rangeRings'],
             ['vecTcfChk', 'vecTcf'],
             ['cogChk', 'cogLines'],
             ['namesChk', 'names'],

@@ -98,6 +98,7 @@
         'base',
         'ladder',
         'courseLine',
+        'rangeRings',
         'vecTcf',
         'cogLines',
         'names',

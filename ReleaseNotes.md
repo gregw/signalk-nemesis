@@ -1,4 +1,5 @@
 ## Unreleased
+ + Chart: View, Range circles: circles round us, labelled in nm. Off at first.
  + Chart: the wind ladder is drawn in a colour for each basemap, dark with a pale edge on OSM and
    Sea, where it was hard to see.
  + Popup: ‹ and › either side of the report's time step it from fix to fix (hold to keep

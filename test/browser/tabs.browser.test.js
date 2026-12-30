@@ -2183,6 +2183,7 @@ test('Chart: basemap selector; View popup with Course, Wind, Labels, Initials, R
     assert.deepEqual(labels, [
         'Course',
         'Wind',
+        'Range circles',
         'Labels',
         'Initials',
         'Radar',
@@ -2847,6 +2848,76 @@ test("popup on the Chart opens where it hides the fewest of the boat's dots", as
     await shot(page, 'phone-popup-placed');
     assert.ok(r.inside);
     assert.ok(r.n > 12 && r.hid <= r.n / 2, JSON.stringify(r));
+    assert.deepEqual(errors, []);
+    await ctx.close();
+});
+
+test('Chart: View, Range circles: round us, at their distance, a round step following the zoom; off at first, remembered', async () => {
+    const {ctx, page, errors} = await open(PHONE);
+    await tab(page, 'geo');
+    const read = () =>
+        page.evaluate(() => {
+            const n = (e, k) => Number(e.getAttribute(k));
+            const us = document.querySelector('#mapcontent polygon[fill="#1a2a3a"]');
+            const map = document.getElementById('map').getBoundingClientRect();
+            const u = us && us.getBoundingClientRect();
+            const v = ND.view;
+            const pts = [...document.querySelectorAll('#mapcircles .range')];
+            return {
+                cs: pts.map((c) => ({nm: Number(c.dataset.nm), r: n(c, 'r'), x: n(c, 'cx'), y: n(c, 'cy')})),
+                us: u && {x: u.x + u.width / 2 - map.x, y: u.y + u.height / 2 - map.y},
+                labels: [...document.querySelectorAll('#mapcirclelabels text')].map((t) => t.textContent),
+                boats: v.visible
+                    .filter((b) => !b.isUs && b.cur && v.now - b.cur.t <= v.staleMs)
+                    .map((b) => {
+                        const p = ND.tabs.geo.fixesOnScreen(b.id).at(-1);
+                        return {nm: GEO.distance(v.usNow, b.cur) / 1852, x: p[0] - map.x, y: p[1] - map.y};
+                    }),
+                w: map.width,
+                h: map.height
+            };
+        });
+    assert.equal((await read()).cs.length, 0, 'off at first');
+    await page.click('#viewBtn');
+    await page.locator('#rangeLbl').tap();
+    await shot(page, 'phone-range-view');
+    await page.click('#viewBtn');
+    const a = await read();
+    const check = (r) => {
+        assert.ok(r.cs.length >= 3 && r.cs.length <= 12, `${r.cs.length} circles`);
+        const step = r.cs[1].nm - r.cs[0].nm;
+        const m = step / 10 ** Math.floor(Math.log10(step) + 1e-9);
+        assert.ok(
+            [1, 2, 5].some((x) => Math.abs(x - m) < 1e-6),
+            `step ${step}`
+        );
+        for (const c of r.cs) assert.ok(Math.abs(c.r / c.nm - r.cs[0].r / r.cs[0].nm) < 0.5, 'even');
+        assert.ok(r.labels.length >= 2 && r.labels.every((l) => /^[\d.]+ nm$/.test(l)), r.labels.join());
+    };
+    check(a);
+    assert.ok(Math.hypot(a.us.x - a.cs[0].x, a.us.y - a.cs[0].y) < 4, 'centred on us');
+    let n = 0;
+    for (const b of a.boats) {
+        if (b.nm < 1) continue;
+        const nm = Math.hypot(b.x - a.cs[0].x, b.y - a.cs[0].y) / (a.cs[0].r / a.cs[0].nm);
+        assert.ok(
+            Math.abs(nm - b.nm) <= 0.02 * b.nm + 0.05,
+            `${nm.toFixed(2)} on the circles, ${b.nm.toFixed(2)} away`
+        );
+        n++;
+    }
+    assert.ok(n > 3, `boats compared: ${n}`);
+    await shot(page, 'phone-range-white');
+    // Zoomed in, a finer step.
+    await page.mouse.move(a.us.x, a.us.y + 200);
+    for (let i = 0; i < 9; i++) await page.mouse.wheel(0, -100);
+    await page.waitForTimeout(POLL);
+    const z = await read();
+    check(z);
+    assert.ok(z.cs[1].nm - z.cs[0].nm < a.cs[1].nm - a.cs[0].nm);
+    await page.reload();
+    await page.locator('#conn', {hasText: 'live'}).waitFor();
+    assert.ok((await read()).cs.length > 2, 'remembered');
     assert.deepEqual(errors, []);
     await ctx.close();
 });

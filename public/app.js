@@ -72,6 +72,7 @@ const ND = (() => {
             base: 'white',
             ladder: true, // Chart wind ladder
             courseLine: true, // Chart course
+            rangeRings: false, // Chart: range circles round us (View, Range circles)
             vecTcf: true, // Chart: COG indicator lines and relative performance halos TCF corrected (View, TCF)
             cogLines: false, // Chart: each boat's SOG/COG line ahead (View, COG indicator)
             names: false, // Chart: names beside the hulls, and other labels (View, Labels)
@@ -97,6 +98,7 @@ const ND = (() => {
         prefs.show = 'nemeses';
     if (typeof prefs.ladder !== 'boolean') prefs.ladder = true;
     if (typeof prefs.courseLine !== 'boolean') prefs.courseLine = true;
+    if (typeof prefs.rangeRings !== 'boolean') prefs.rangeRings = false;
     if (typeof prefs.cogLines !== 'boolean') prefs.cogLines = true;
     if (typeof prefs.names !== 'boolean') prefs.names = false;
     if (typeof prefs.initials !== 'boolean' || prefs.names) prefs.initials = false;
