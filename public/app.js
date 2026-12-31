@@ -1335,7 +1335,7 @@ const ND = (() => {
             t &&
             t.closest &&
             t.closest(
-                '[data-hit], #tip, #markpop, #map, #tabbar, .topbar, #timepop, [data-sort], [data-chart], .hbtns, #viewpop'
+                '[data-hit], #tip, #markpop, #map, #tabbar, .topbar, #timepop, [data-sort], [data-chart], .hbtns, #viewpop, #curstep'
             )
         )
             return;

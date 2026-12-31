@@ -619,6 +619,46 @@ svg.map:active {
 svg.map * {
     pointer-events: none;
 }
+/* Steps through the ocean current's maps: on the top of its legend's backing, which is drawn
+   on the chart (tab-geo.js currentLegend). */
+.curstep {
+    position: absolute;
+    right: 6px;
+    bottom: 81px;
+    width: 150px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: #00796b;
+    pointer-events: none;
+}
+.curstep button {
+    width: 44px;
+    height: 38px;
+    padding: 0 0 3px;
+    font: 24px/1 var(--mono);
+    color: inherit;
+    background: rgba(0, 121, 107, 0.1);
+    border: 1px solid currentColor;
+    border-radius: 6px;
+    cursor: pointer;
+    pointer-events: auto;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+}
+.curstep button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+.curstep.dark {
+    color: #7fe3d4;
+}
+.curstep.dark button {
+    background: rgba(127, 227, 212, 0.12);
+}
 /* What the overlays are waiting for (tab-geo.js showWaits): between the keys and the north
    arrow, taps going through to the chart. Shown after a moment, so a quick one never flashes. */
 .mapwait {

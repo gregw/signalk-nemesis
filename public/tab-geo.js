@@ -41,6 +41,10 @@
     let curKey = '';
     let curAge = ''; // how old its map is at the time shown
     let curCount = 0; // places on the chart with a current
+    let curPick = null; // the stamp of a map stepped to by hand, or null: the one for the time shown
+    let curPickT = null; // ND.model.viewT then: moving the time goes back to that time's map
+    let curDrawn = null; // {f, t} of the map drawn
+    let curSteps = false; // whether there is more than one map to step through
     let curSpeeds = null; // kn, of the arrows shown: {min, avg, max}, and cap, the longest they may be in px
     let lastView = null;
 
@@ -310,9 +314,21 @@
         const c = view.snap && view.snap.current;
         const on = !!(ND.prefs.current && c);
         if (on) for (const f of curMaps.keys()) if (!c.maps.some((x) => x.f === f)) curMaps.delete(f);
-        const pick = on ? CUR.pick(c.maps, view.now) : null;
-        const m = pick && curMap(pick.f);
+        const auto = on ? CUR.pick(c.maps, view.now) : null;
+        const byHand =
+            on && curPick && curPickT === ND.model.viewT ? c.maps.find((x) => x.f === curPick) || null : null;
+        if (!byHand) curPick = null;
+        let pick = byHand || auto;
+        let m = pick && curMap(pick.f);
         waits.current = null;
+        syncCurStep(on ? c.maps : [], pick);
+        if (!m && byHand && curDrawn && typeof curMaps.get(curDrawn.f) === 'object') {
+            // The one stepped from stays, with its legend and buttons, until the next is read.
+            waits.current = 'wait';
+            pick = curDrawn;
+            m = curMaps.get(pick.f);
+        }
+        curDrawn = m ? pick : null;
         if (!m) {
             if (curKey) g.innerHTML = '';
             curKey = '';
@@ -335,6 +351,30 @@
         }
         curAge = CUR.ageText(pick.t, view.now);
         return curCount ? `current ${ND.day(pick.t)}` : 'current: none here';
+    }
+    /*
+     * The legend's ‹ and › (Greg, 2026-12-31): the maps held, one a day, whatever the time
+     * shown. The date between them is of the one picked. Not part of the drawing, which is
+     * made again on every render: a button must outlive the press.
+     */
+    function syncCurStep(maps, pick) {
+        curSteps = !!pick && maps.length > 1;
+        if (!curSteps) return;
+        const k = maps.findIndex((x) => x.f === pick.f);
+        $('curDay').textContent = ND.day(pick.t);
+        $('curPrev').disabled = k <= 0;
+        $('curNext').disabled = k < 0 || k >= maps.length - 1;
+    }
+    function stepCurrent(d) {
+        const c = lastView && lastView.snap && lastView.snap.current;
+        const auto = c && CUR.pick(c.maps, lastView.now);
+        if (!auto) return;
+        const at = curPick || auto.f;
+        const next = c.maps[c.maps.findIndex((x) => x.f === at) + d];
+        if (!next) return;
+        curPick = next.f === auto.f ? null : next.f;
+        curPickT = ND.model.viewT;
+        redraw();
     }
     /** An arrow's shape: centred at x, y, along dir (rad, clockwise from up), for kn knots, at most cap px long. */
     function currentArrow(x, y, dir, kn, cap) {
@@ -379,7 +419,8 @@
             );
         });
         // On a backing, with the age, or it is lost among the arrows.
-        const back = `<rect class="curback" x="${W - 148}" y="${H - 78}" width="146" height="66" rx="4" fill="${halo}" fill-opacity="0.88"/>`;
+        const top = curSteps ? 124 : 78; // room for the buttons (#curstep, in style.css)
+        const back = `<rect class="curback" x="${W - 160}" y="${H - top}" width="158" height="${top - 12}" rx="4" fill="${halo}" fill-opacity="0.88"/>`;
         return `${back}<g id="curlegend">${rows.join('')}</g>`;
     }
     const CUR_DOT_KN = 0.1; // slower: a dot
@@ -1102,6 +1143,8 @@
         ].filter(Boolean);
         if (attr.length)
             o += `<text x="${W - 4}" y="${H - 5}" text-anchor="end" font-family="${FONT}" font-size="8" fill="${dark() ? '#a8b6c4' : '#8090a0'}">${attr.join(' &middot; ')}</text>`;
+        $('curstep').classList.toggle('hidden', !(curCount && curSteps));
+        $('curstep').classList.toggle('dark', dark());
         // The current's age at the time shown (Greg, 2026-12-29), over the attribution.
         if (curCount)
             o +=
@@ -1307,6 +1350,8 @@
             tileKey = '';
             redraw();
         });
+        $('curPrev').addEventListener('click', () => stepCurrent(-1));
+        $('curNext').addEventListener('click', () => stepCurrent(1));
         // View: a popup of tick boxes; closed by the button again or a tap outside it.
         const pop = $('viewpop');
         const showPop = (on) => {

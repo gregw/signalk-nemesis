@@ -161,6 +161,111 @@ test('View, Current: arrows and their legend, the right way whatever Up is; aske
     await ctx.close();
 });
 
+test('View, Current: the legend steps through the maps held; moving the time goes back to its own', async () => {
+    const DAY = 86400e3;
+    const days = [3, 2, 1, 0].map((k) => new Date(mapT - k * DAY));
+    const stamps = days.map((d) => d.toISOString().replace(/[-:]/g, '').slice(0, 15));
+    const names = days.map((d) => d.toLocaleDateString('en-AU', {day: 'numeric', month: 'short'}));
+    // Each day's map its own strength, 0.5 to 2 kn, to know which is drawn.
+    const map = (k) => {
+        const n = 101 * 141;
+        const v = Array(n).fill(0.5 * (k + 1) * KN);
+        return {t: +days[k], lat0: -48, lon0: 142, d: 0.2, w: 101, h: 141, u: Array(n).fill(0), v};
+    };
+    for (const [name, device] of [
+        ['phone', PHONE],
+        ['tablet', {viewport: {width: 1024, height: 768}, hasTouch: true}]
+    ]) {
+        const ctx = await browser.newContext(device);
+        const page = await ctx.newPage();
+        page.setDefaultTimeout(8000);
+        const errors = [];
+        page.on('pageerror', (e) => errors.push(e.message));
+        let held = stamps.length;
+        await page.route('**/nemesis/snapshot*', async (route) => {
+            const r = await route.fetch();
+            const maps = stamps.map((f, k) => ({f, t: +days[k]})).slice(-held);
+            await route.fulfill({response: r, json: {...(await r.json()), current: {maps, state: 'ok', error: null}}});
+        });
+        let slow = null; // a map's answer held back
+        await page.route('**/nemesis/current/map*', async (route) => {
+            const k = stamps.indexOf(new URL(route.request().url()).searchParams.get('f'));
+            if (slow) await slow;
+            await route.fulfill({json: map(k)});
+        });
+        await page.addInitScript(() =>
+            localStorage.setItem('nd_prefs', JSON.stringify({tab: 'geo', current: true, up: 'north'}))
+        );
+        await page.goto(srv.url + '?poll=' + POLL);
+        const legend = (k) =>
+            page.locator('#curlegend text', {hasText: `max ${(0.5 * (k + 1)).toFixed(1)} kn`}).waitFor();
+        const shows = async (k) => {
+            await legend(k);
+            assert.equal(await page.textContent('#curDay'), names[k]);
+            assert.match(await page.textContent('#mapLine'), new RegExp(`current ${names[k]}`));
+            assert.equal(await page.isDisabled('#curPrev'), k === 0);
+            assert.equal(await page.isDisabled('#curNext'), k === 3);
+        };
+        const age = async () => Number(/^current (\d+) hours old$/.exec(await page.textContent('#curage'))[1]);
+        await shows(3);
+        const a = await age();
+        // On the legend's backing, a finger wide, clear of the rows and of each other.
+        const box = await page.evaluate(() => {
+            const b = (q) => document.querySelector(q).getBoundingClientRect();
+            const [k, p, d, n, l, m] = ['.curback', '#curPrev', '#curDay', '#curNext', '#curlegend', '#map'].map(b);
+            return {
+                on: [p, d, n].every((x) => x.left >= k.left && x.right <= k.right && x.top >= k.top),
+                clear: [p, n].every((x) => x.bottom <= l.top + 2) && p.right <= d.left && d.right <= n.left,
+                finger: [p, n].every((x) => x.width >= 44 && x.height >= 36),
+                map: k.right <= m.right && k.top >= m.top
+            };
+        });
+        assert.deepEqual(box, {on: true, clear: true, finger: true, map: true});
+        if (SHOT_DIR) await page.screenshot({path: path.join(SHOT_DIR, `current-step-${name}.png`)});
+        // Back a day: one not read yet. The one shown stays, and the buttons, until it is.
+        const sel = await page.evaluate(() => {
+            const b = ND.view.all.find((x) => !x.isUs && x.cur);
+            ND.select(b.id, 100, 200);
+            document.getElementById('tipClose').dispatchEvent(new Event('pointerdown'));
+            document.getElementById('tipClose').click();
+            return ND.view.sel;
+        });
+        assert.ok(sel);
+        const chart = () => page.evaluate(() => ({...ND.tabs.geo.state(), viewT: ND.model.viewT, sel: ND.view.sel}));
+        const before = await chart();
+        let go;
+        slow = new Promise((resolve) => (go = resolve));
+        await page.tap('#curPrev');
+        await page.locator('#wait-current[data-state="wait"]').waitFor();
+        assert.equal(await page.textContent('#curDay'), names[2]);
+        await legend(3);
+        assert.equal(await age(), a, 'the age of the one drawn');
+        go();
+        slow = null;
+        await shows(2);
+        assert.equal(await age(), a + 24);
+        const after = await chart();
+        for (const k of ['zoom', 'viewT', 'sel']) assert.deepEqual(after[k], before[k], `${k} as it was`);
+        await page.tap('#curPrev');
+        await shows(1);
+        await page.tap('#curPrev');
+        await shows(0);
+        await page.waitForTimeout(4 * POLL);
+        await shows(0); // through polls
+        await page.tap('#curNext');
+        await shows(1);
+        // The time moved: the map for that time.
+        await page.click('#timeBack');
+        await shows(3);
+        // Only one held: nothing to step through.
+        held = 1;
+        await page.locator('#curstep').waitFor({state: 'hidden'});
+        await legend(3);
+        assert.deepEqual(errors, []);
+        await ctx.close();
+    }
+});
+
 test('View, Current: arrows coloured by strength, on a light and the Dark basemap', async () => {
     const ctx = await browser.newContext(PHONE);
     const page = await ctx.newPage();
