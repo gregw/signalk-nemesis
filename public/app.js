@@ -288,6 +288,7 @@ const ND = (() => {
             authNeeded = false;
         } catch (e) {
             failures++;
+            M.asked = null;
             authNeeded = e.status === 401 || e.status === 403;
         } finally {
             inFlight = false;
@@ -321,6 +322,7 @@ const ND = (() => {
         if (M.marksKey != null && marksKey !== M.marksKey) M.tracksKey = '';
         M.marksKey = marksKey;
         M.snap = applyPending(snap);
+        M.asked = asks;
         M.fetchedAt = Date.now();
         syncUpOptions();
         syncShowOptions();

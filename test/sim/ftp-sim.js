@@ -7,7 +7,8 @@
  * frames as they "arrive".
  *
  * opts: {files, noEpsv (refuse EPSV, as some servers do), silent (accept connections and
- * never answer)}. Returns {port, files, log (commands received), close()}.
+ * never answer), gate (async (verb) => ..., waited for before each command is answered: a slow
+ * service)}. Returns {port, files, log (commands received), close()}.
  */
 const net = require('node:net');
 
@@ -76,6 +77,7 @@ async function ftpSim(opts = {}) {
             const verb = (sp < 0 ? line : line.slice(0, sp)).toUpperCase();
             const arg = sp < 0 ? '' : line.slice(sp + 1);
             log.push(line);
+            if (opts.gate) await opts.gate(verb);
             switch (verb) {
                 case 'USER':
                     return say('331 Please specify the password.');

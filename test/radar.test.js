@@ -294,3 +294,41 @@ test('two webapps showing two ranges: each range fetched for each radar; one sto
     radar.want(100);
     assert.deepEqual(radar.wantedRanges(), [128], 'not a range');
 });
+
+test('waiting: a range shown with no current frame until it was looked for; the error while failing', async (t) => {
+    const {radar, files, srv, setNow} = await setup(t);
+    addFrame(files, 71, 128, T0);
+    radar.start();
+    await radar.set({sites: [71, 3]});
+    assert.deepEqual(radar.summary().waiting, {}, 'nobody looking');
+    radar.want(128);
+    assert.deepEqual(radar.summary().waiting, {128: [71, 3]});
+    await radar.poll();
+    // The service has none for 3: not waited for.
+    assert.deepEqual(radar.summary().waiting, {});
+    assert.equal(radar.summary().error, null);
+    // Looked for again after its next frame is due: still shown, so nothing said.
+    for (const m of [4, 5, 6, 7]) {
+        setNow(T0 + m * MIN);
+        radar.want(128);
+    }
+    assert.deepEqual(radar.summary().waiting, {});
+    // Another range, picked while a visit is under way: waited for, and visited next, at once.
+    addFrame(files, 71, 256, T0 + 5 * MIN);
+    const p = radar.poll();
+    radar.want(256);
+    assert.deepEqual(radar.summary().waiting, {256: [71, 3]});
+    await p;
+    assert.equal(radar.status.nextT, T0 + 7 * MIN, 'now');
+    await radar.poll();
+    assert.deepEqual(radar.summary().waiting, {});
+    // Back after an hour, the service down: waiting, with why.
+    await srv.close();
+    setNow(T0 + 70 * MIN);
+    radar.wantT.clear();
+    radar.want(128);
+    assert.deepEqual(radar.summary().waiting, {128: [71, 3]});
+    await radar.poll();
+    assert.deepEqual(radar.summary().waiting, {128: [71, 3]});
+    assert.ok(radar.summary().error);
+});

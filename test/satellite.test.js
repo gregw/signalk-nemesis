@@ -7,6 +7,7 @@ const {Satellite, parseWant, tilesFor} = require('../lib/satellite');
 const {ftpSim} = require('./sim/ftp-sim');
 const {addSatFrame, GMS} = require('./sim/bom-sim');
 const {tmpdir} = require('./sim/tmpdir');
+const SAT = require('../public/satellite');
 
 const T0 = Date.UTC(2026, 11, 19, 10, 0);
 const MIN = 60e3;
@@ -203,4 +204,57 @@ test('two webapps showing two products: each fetched, for its own view; a projec
     assert.equal(sat.status.state, 'error');
     assert.match(sat.status.error, /not on a latitude\/longitude grid/);
     assert.deepEqual(Object.keys(sat.summary().frames).sort(), ['IDE00431', 'IDE00436']);
+});
+
+test("waiting: for the asking webapp's view, until its tiles are held or none are to be had", async (t) => {
+    const {files, sat, srv, setNow} = await setup(t);
+    sat.start();
+    const waiting = (v = VIEW) => sat.summary(undefined, v).waiting;
+    assert.equal(sat.summary().waiting, false, 'no view');
+    sat.want(VIEW);
+    assert.equal(waiting(), true);
+    // The service has no frame of it: looked for, nothing on its way until the next look.
+    addSatFrame(files, T0, {product: 'IDE00436'});
+    await sat.poll();
+    assert.equal(waiting(), false);
+    addSatFrame(files, T0);
+    setNow(T0 + 18 * MIN);
+    sat.want(VIEW);
+    assert.equal(waiting(), true, 'a look is due');
+    await sat.poll();
+    assert.equal(waiting(), false);
+    // Moved: its tiles are not held yet; off the grid there are none.
+    const moved = {...VIEW, west: 155, east: 156.5};
+    assert.equal(waiting(moved), true);
+    assert.equal(waiting({...VIEW, south: 50, north: 60, west: 1, east: 2}), false);
+    sat.want(moved);
+    await sat.poll();
+    assert.equal(waiting(moved), false);
+    // A tile the file does not have: skipped, not waited for, nor asked for every second.
+    const f = sat.newest('IDE00431');
+    const head = sat.heads.get(`IDE00431.${f.stamp}`);
+    const gone = {...VIEW, west: 145, east: 146};
+    const [id] = tilesFor(f, gone);
+    const [k, c, r] = id.split('.').map(Number);
+    head.pages[k].counts[r * Math.ceil(head.pages[k].w / head.pages[k].tw) + c] = 0;
+    sat.want(gone);
+    await sat.poll();
+    assert.equal(waiting(gone), false);
+    assert.equal(sat.missing(), false);
+    // The service down: waiting, with why.
+    await srv.close();
+    const next = {...VIEW, west: 160, east: 161.5};
+    sat.want(next);
+    await sat.poll();
+    assert.equal(waiting(next), true);
+    assert.ok(sat.summary().error);
+});
+
+test('webapp: the same view asked for, or another', () => {
+    const w = (p, ...x) => SAT.wantOf(p, ...x, 0.002);
+    const a = w('IDE00431', 150, -36, 152, -33);
+    assert.ok(SAT.sameWant(a, w('IDE00431', 150.05, -36.05, 152.05, -33.05)), 'following our boat');
+    assert.ok(!SAT.sameWant(a, w('IDE00431', 151, -36, 153, -33)), 'moved');
+    assert.ok(!SAT.sameWant(a, w('IDE00431', 149, -37, 153, -32)), 'zoomed out');
+    assert.ok(!SAT.sameWant(a, w('IDE00436', 150, -36, 152, -33)), 'another product');
 });

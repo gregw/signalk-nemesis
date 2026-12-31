@@ -125,6 +125,14 @@
         );
     }
 
+    /** Whether two wants (wantOf) are of about the same view, as when it only follows our boat. */
+    function sameWant(a, b) {
+        const [p, ...x] = a.split(',');
+        const [q, ...y] = b.split(',');
+        const near = 0.1 * (y[2] - y[0]); // degrees: a tenth of the view's width
+        return p === q && [0, 1, 2, 3].every((k) => Math.abs(x[k] - y[k]) <= near);
+    }
+
     const SAT = {
         NEAR_NOW_MS,
         MAX_AGE_MS,
@@ -137,7 +145,8 @@
         tilesOver,
         pageFor,
         shownAt,
-        wantOf
+        wantOf,
+        sameWant
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = SAT;
     else root.SAT = SAT;

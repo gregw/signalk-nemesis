@@ -44,7 +44,11 @@ test('radar: site list, picks, frames in the snapshot and served, not exported, 
     // radar=256: as a webapp showing the radar images at 256 km on its Chart.
     const snap = async () => (await app.call('GET', API + '/snapshot', {query: {radar: '256'}})).body;
     const plain = (await app.call('GET', API + '/snapshot')).body;
-    assert.deepEqual(plain.radar, {v: 1, sites: [], ranges: [64, 128, 256, 512], frames: {}}, 'nothing picked');
+    assert.deepEqual(
+        plain.radar,
+        {v: 1, sites: [], ranges: [64, 128, 256, 512], frames: {}, waiting: {}, error: null},
+        'nothing picked'
+    );
 
     const r = (await app.call('GET', API + '/radar', {query: {wait: '1'}})).body;
     assert.deepEqual(

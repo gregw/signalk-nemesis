@@ -17,6 +17,8 @@
  + Time: hold down ‹ or › to keep stepping, about an hour of the race a second.
  + Time and Period sliders: the page is redrawn as the finger moves, not only when it stops.
    Looking back, tracks for 3 hours either side are held, so most sliding needs no fetch.
+ + Chart: a turning mark at the top while a radar, satellite or current overlay is on its way, or
+   a note that it is not available. Ticking one asks for it at once, not at the next poll.
  + Popup: a bigger x to close it, easier to tap.
  + Popup: its x no longer also taps what is under it, such as a tab.
  + Chart: a larger North arrow, on a disc so it stands out over tracks and map tiles.

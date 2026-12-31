@@ -97,7 +97,10 @@
         return null;
     }
 
-    ND.sat = {tile, want: null};
+    /** Whether tile id of frame f is being read from the server. */
+    const reading = (f, id) => tiles.get(`${f.product}.${f.stamp}.${id}.jpg`)?.state === 'loading';
+
+    ND.sat = {tile, reading, want: null};
 
     function hhmm(t) {
         return new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});

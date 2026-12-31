@@ -115,6 +115,32 @@
     }
 
     /*
+     * An overlay ticked whose images are still to come (Greg, 2026-12-31): a row each at the
+     * top of the Chart, with a turning mark, or saying that they are not to be had for now.
+     * Its own elements, not redrawn with the Chart, so the marks turn on. Each of render*
+     * below sets its own: 'wait', 'error' or null.
+     */
+    const waits = {radar: null, satellite: null, current: null};
+    function showWaits() {
+        for (const [k, name] of [
+            ['radar', 'Radar'],
+            ['satellite', 'Satellite'],
+            ['current', 'Current']
+        ]) {
+            const el = $('wait-' + k);
+            if (el.dataset.state === (waits[k] || '')) continue;
+            el.dataset.state = waits[k] || '';
+            el.lastElementChild.textContent = !waits[k]
+                ? ''
+                : waits[k] === 'wait'
+                  ? `${name}…`
+                  : `${name} not available`;
+        }
+    }
+    /** Whether the last snapshot asked for this ('radar=128'); true too when the server is not answering. */
+    const askedFor = (test) => !ND.model.asked || ND.model.asked.some(test);
+
+    /*
      * Radar (View, Radar; Setup, Weather picks them): each picked radar's coverage edge and a
      * mark at the radar, and its frame for the time shown: the latest near now, or one held
      * from then further back (public/radar.js frameAt). Under the tracks, over the basemap. Rebuilt like the tiles, only when the
@@ -125,15 +151,19 @@
         const r = view.snap && view.snap.radar;
         if (ND.radar) ND.radar.sync(view);
         const d = ND.radar && ND.radar.data;
+        waits.radar = null;
         if (!ND.prefs.radar || !r || !r.sites.length || !d) {
             rangeSelect(null);
             if (radarKey) g.innerHTML = '';
             radarKey = '';
             radarShown = false;
+            if (ND.prefs.radar && r && r.sites.length && ND.radar && ND.radar.reading()) waits.radar = 'wait';
             return null;
         }
         const liveT = ND.liveNow();
         const km = ND.prefs.radarRange;
+        const near = liveT - view.now <= RADAR.NEAR_NOW_MS; // fetched only then
+        const asked = askedFor((a) => a === 'radar=' + km);
         rangeSelect(r, view.now, liveT);
         const parts = [];
         let newest = null;
@@ -143,6 +173,9 @@
             const f = RADAR.frameAt(r.frames[id] && r.frames[id][km], view.now, liveT);
             const img = f ? ND.radar.image(f.file, site, km) : null;
             if (img && (newest == null || f.t > newest)) newest = f.t;
+            if (f ? ND.radar.reading(f.file) : near && !asked) waits.radar = 'wait';
+            else if (!f && near && r.waiting && (r.waiting[km] || []).includes(id))
+                waits.radar = r.error ? 'error' : 'wait';
             parts.push({site, cov: d.coverage[id] || [], img});
         }
         const key =
@@ -214,12 +247,15 @@
             ND.sat.want =
                 on && near ? SAT.wantOf(product, box.west, box.south, box.east, box.north, 360 / scale()) : null;
         satSelect(on ? s : null, near, box, view.now, liveT);
+        const asked = !on || !near || askedFor((a) => a.startsWith('sat=') && SAT.sameWant(a.slice(4), ND.sat.want));
+        waits.satellite = on && near && asked && s.waiting ? (s.error ? 'error' : 'wait') : null;
         const f = on ? s.frames[product] : null;
         const meta = on ? s.products.find((p) => p.id === product) : null;
         if (!f || !meta || !SAT.shownAt(f.t, view.now, liveT)) {
             if (satKey) g.innerHTML = '';
             satKey = '';
             satShown = false;
+            if (!asked) waits.satellite = 'wait';
             return null;
         }
         const fr = {...f, product};
@@ -228,6 +264,7 @@
         const shown = pick
             ? pick.ids.map((id) => ({id, b: SAT.tileBounds(f, id), img: ND.sat.tile(fr, id, meta.style)}))
             : [];
+        if (pick ? pick.ids.some((id) => ND.sat.reading(fr, id)) : !asked) waits.satellite = 'wait';
         const key =
             `${center.wx}|${center.wy}|${zoom}|${W}x${H}|${product}|${f.stamp}|` +
             shown.map((x) => (x.img ? x.id : '-')).join(',');
@@ -275,12 +312,17 @@
         if (on) for (const f of curMaps.keys()) if (!c.maps.some((x) => x.f === f)) curMaps.delete(f);
         const pick = on ? CUR.pick(c.maps, view.now) : null;
         const m = pick && curMap(pick.f);
+        waits.current = null;
         if (!m) {
             if (curKey) g.innerHTML = '';
             curKey = '';
             curCount = 0;
             if (!on) return null;
-            if (pick || c.state === 'fetching' || c.state === 'idle') return 'current: fetching';
+            if (pick || c.state === 'fetching' || c.state === 'idle' || !askedFor((a) => a === 'cur=1')) {
+                waits.current = 'wait';
+                return 'current: fetching';
+            }
+            if (c.error) waits.current = 'error';
             return 'current: no map' + (c.error ? ` (${DRAW.esc(c.error)})` : '');
         }
         const key = `${center.wx}|${center.wy}|${zoom}|${W}x${H}|${rotDeg.toFixed(3)}|${pick.f}|${dark()}`;
@@ -908,6 +950,7 @@
         const satT = renderSat(view);
         const radarT = renderRadar(view);
         const curLine = renderCurrent(view);
+        showWaits();
         let s = '';
         const upright = (x, y) => `transform="rotate(${rotDeg.toFixed(3)}, ${x.toFixed(1)}, ${y.toFixed(1)})"`;
         const markAt = (m, strong) => {
@@ -1295,7 +1338,8 @@
                 if (e.target.checked && key === 'initials') set.names = false;
                 ND.setPrefs(set);
                 redraw();
-                if (key === 'current' && e.target.checked) ND.refresh(); // the server looks for a map only when asked
+                // The server fetches these only when asked: at once, not at the next poll.
+                if (['radar', 'satellite', 'current'].includes(key) && e.target.checked) ND.refresh();
             });
         // A review page has no radar (never exported: lib/radar.js).
         if (ND.REVIEW) {

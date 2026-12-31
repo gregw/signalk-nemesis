@@ -619,6 +619,61 @@ svg.map:active {
 svg.map * {
     pointer-events: none;
 }
+/* What the overlays are waiting for (tab-geo.js showWaits): between the keys and the north
+   arrow, taps going through to the chart. Shown after a moment, so a quick one never flashes. */
+.mapwait {
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    width: max-content;
+    max-width: calc(100% - 200px);
+    pointer-events: none;
+}
+.mapwait > div {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 10px 4px 8px;
+    border-radius: 6px;
+    background: var(--ink);
+    color: #fff;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.25;
+    box-shadow: 0 2px 8px rgba(20, 30, 45, 0.3);
+    animation: waitin 0.2s 0.3s both;
+}
+.mapwait > [data-state=''] {
+    display: none;
+}
+.mapwait i {
+    flex: none;
+    width: 13px;
+    height: 13px;
+    box-sizing: border-box;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: waitturn 0.9s linear infinite;
+}
+.mapwait [data-state='error'] i {
+    display: none;
+}
+@keyframes waitin {
+    from {
+        opacity: 0;
+    }
+}
+@keyframes waitturn {
+    to {
+        transform: rotate(360deg);
+    }
+}
 svg .hi {
     stroke: #ff9500;
     stroke-width: 3;

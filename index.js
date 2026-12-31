@@ -844,7 +844,7 @@ module.exports = function (app, deps = {}) {
             const at = Number(req.query.at);
             const t = Number.isFinite(at) && at > 0 ? at : undefined;
             snap.radar = s.radar.summary(t);
-            snap.satellite = s.satellite.summary(t);
+            snap.satellite = s.satellite.summary(t, satView);
             snap.current = s.current.summary();
             res.json(snap);
         });

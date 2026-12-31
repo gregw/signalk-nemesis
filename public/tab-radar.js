@@ -115,6 +115,8 @@
         },
         sync,
         image,
+        /** Whether something is being read from the server: the frame's image, or with none, the radars' list. */
+        reading: (file) => (file ? images.get(file)?.state === 'loading' : !data && !!loading),
         site: (id) => (data ? data.list.find((s) => s.id === id) || null : null)
     };
 
