@@ -746,6 +746,70 @@ test('boat popup: its x over a tab closes the popup and leaves the tab, by touch
     }
 });
 
+test('boat popup: its x is a finger wide, and nothing else is under it', async () => {
+    for (const [name, opts] of [
+        ['narrow', {...PHONE, viewport: {width: 320, height: 640}}],
+        ['phone', PHONE],
+        ['tablet', TABLET]
+    ]) {
+        const {ctx, page, errors} = await open(opts);
+        await tab(page, 'boats');
+        // Us, a boat, and one with a long name and design.
+        for (const who of ['us', 'boat', 'long']) {
+            const r = await page.evaluate((who) => {
+                const b = ND.view.all.find((x) => x.isUs === (who === 'us') && x.cur);
+                if (who === 'long') {
+                    const name = ND.model.snap.boats.find((x) => x.id === b.id);
+                    Object.assign(name, {name: 'Kraken Sails Toecutter (DH)', design: 'Beneteau First 44.7'});
+                    ND.setPrefs({}); // drawn again, with it
+                }
+                ND.select(b.id, 100, 200);
+                const box = (e) => e.getBoundingClientRect();
+                const x = box(document.getElementById('tipClose'));
+                const tip = document.getElementById('tip');
+                const over = [];
+                const walk = document.createTreeWalker(tip, NodeFilter.SHOW_TEXT);
+                const rects = [...tip.querySelectorAll('button, input')].map((e) => [e.id || e.textContent, box(e)]);
+                while (walk.nextNode()) {
+                    if (walk.currentNode.parentElement.id === 'tipClose') continue;
+                    const g = document.createRange();
+                    g.selectNodeContents(walk.currentNode);
+                    for (const c of g.getClientRects()) rects.push([walk.currentNode.data, c]);
+                }
+                for (const [what, c] of rects)
+                    if (c.width && c.left < x.right && c.right > x.left && c.top < x.bottom && c.bottom > x.top)
+                        over.push(what);
+                const t = box(tip);
+                const nav = box(tip.querySelector('.tipnav'));
+                return {
+                    w: x.width,
+                    h: x.height,
+                    over,
+                    text: tip.querySelector('.tiphead').textContent,
+                    step: box(document.getElementById('tipBack')).width,
+                    inside: x.left >= t.left && x.right <= t.right && x.top >= t.top,
+                    onScreen: t.left >= 0 && t.right <= innerWidth,
+                    gap: nav.top - box(tip.querySelector('.tiphead')).bottom
+                };
+            }, who);
+            const what = `${name}, ${who}: ${JSON.stringify(r)}`;
+            assert.ok(r.w >= 44 && r.h >= 44, what);
+            assert.deepEqual(r.over, [], what);
+            assert.ok(r.inside && r.onScreen, what);
+            assert.ok(r.step >= 40, what);
+            assert.equal(who === 'long', /Toecutter.*44\.7/.test(r.text), what);
+            assert.ok(r.gap < 12, `the time beside it, not below: ${what}`);
+            await shot(page, `popup-x-${name}-${who}`);
+            // Near its corner, not only its middle.
+            const x = await page.locator('#tipClose').boundingBox();
+            await page.touchscreen.tap(x.x + 5, x.y + x.height - 5);
+            await page.locator('#tip').waitFor({state: 'hidden'});
+        }
+        assert.deepEqual(errors, []);
+        await ctx.close();
+    }
+});
+
 test('time popup: look back an hour, then back to live', async () => {
     const {ctx, page} = await open(TABLET);
     await tab(page, 'boats');

@@ -1050,9 +1050,10 @@ const ND = (() => {
         const el = tip();
         el.innerHTML =
             `<span class="tipx" id="tipClose">&times;</span>` +
-            `<b>${DRAW.esc(b.name)}</b><span id="tipNemMark">${b.nemesis ? ' &#9876;' : ''}</span>` +
+            `<div class="tiphead"><b>${DRAW.esc(b.name)}</b><span id="tipNemMark">${b.nemesis ? ' &#9876;' : ''}</span>` +
             (b.design ? ` <span class="tipt" id="tipDesign">${DRAW.esc(b.design)}</span>` : '') +
             (b.aisName ? ` <span class="tipt">AIS: ${DRAW.esc(b.aisName)}</span>` : '') +
+            '</div>' +
             `<div id="tipBody"></div>` +
             // Mark or clear it as a nemesis here, as its icon on Boats (decided 2026-12-07).
             (b.isUs
