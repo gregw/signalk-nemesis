@@ -1003,7 +1003,7 @@
                     const th = Number.isFinite(q.cogRad) ? q.cogRad : 0;
                     const ang = Math.atan2(-Math.cos(th), Math.sin(th)); // north-up screen direction
                     const len = hullLen(b);
-                    s += `<polygon${hi} points="${DRAW.boatIcon(q.px, q.py, ang, len)}" fill="${b.color}" stroke="#fff" stroke-width="1.3"/>`;
+                    s += `<polygon${hi} points="${DRAW.boatIcon(q.px, q.py, ang, len)}" fill="${b.color}"/>`;
                     const label = ND.prefs.names ? b.name : ND.prefs.initials ? DRAW.initials(b.name) : '';
                     if (label)
                         // Beside the hull, upright whatever the rotation, haloed to read over tracks.

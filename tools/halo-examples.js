@@ -44,7 +44,7 @@ const EXAMPLES = [
 function example(DRAW, avg, now, dashed, px = 120) {
     const half = 1.12 * LEN; // the largest halo is 1.06 LEN, and the ring's width
     const halo = DRAW.perfHalo(0, 0, LEN, avg == null ? null : avg * KN, now == null ? null : now * KN, {dashed});
-    const hull = `<polygon points="${DRAW.boatIcon(0, 0, -Math.PI / 2, LEN)}" fill="${BOAT}" stroke="#fff" stroke-width="1.3"/>`;
+    const hull = `<polygon points="${DRAW.boatIcon(0, 0, -Math.PI / 2, LEN)}" fill="${BOAT}"/>`;
     return (
         `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="${-half} ${-half} ${2 * half} ${2 * half}">` +
         `<rect x="${-half}" y="${-half}" width="${2 * half}" height="${2 * half}" fill="${BG}" stroke="${EDGE}" stroke-width="0.5"/>` +
@@ -69,7 +69,7 @@ function scale(DRAW) {
         ]) {
             const y = row * step + step / 2;
             s += DRAW.perfHalo(x, y, LEN, sign * k * KN, null);
-            s += `<polygon points="${DRAW.boatIcon(x, y, -Math.PI / 2, LEN)}" fill="${BOAT}" stroke="#fff" stroke-width="1.3"/>`;
+            s += `<polygon points="${DRAW.boatIcon(x, y, -Math.PI / 2, LEN)}" fill="${BOAT}"/>`;
         }
         const label = `${k} kn`;
         s += `<text x="${x}" y="${2 * step + 9}" font-family="sans-serif" font-size="8" text-anchor="middle" fill="#333">${label}</text>`;

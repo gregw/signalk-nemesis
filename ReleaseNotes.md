@@ -1,6 +1,6 @@
 ## Unreleased
  + Boats and their dots are drawn alike whatever their fixes come from, solid in the boat's colour
-   (tracker fixes were hollow). The popup has a Source line: AIS, tracker (YB) or, for us, instruments.
+   (tracker fixes were hollow), with an outline only on the boat selected. The popup has a Source line: AIS, tracker (YB) or, for us, instruments.
  + Chart: a key to the relative performance halos, green faster than us and red slower, while they are shown.
  + Chart: View, Range circles: circles round us, labelled in nm. Off at first.
  + Chart: the wind ladder is drawn in a colour for each basemap, dark with a pale edge on OSM and

@@ -448,6 +448,12 @@ test("Chart: the selected boat's track in full colour, not faded with age; the o
     await waitFor(async () => (await hues()).full.length === 2, 'both full tracks');
     assert.deepEqual(await hues(), {tail: both, full: both});
     assert.equal(await page.locator('#mapcontent polygon.hi').count(), 1, 'one boat selected');
+    // Outlined, and the only hull that is.
+    const outlined = () =>
+        page.$$eval('#mapcontent polygon', (els) =>
+            els.filter((e) => getComputedStyle(e).stroke !== 'none').map((e) => e.getAttribute('class'))
+        );
+    assert.deepEqual(await outlined(), ['hi']);
     // The popup's close, another tab and the time keep them; empty chart clears them all.
     await page.click('#tipClose');
     await tab(page, 'boats');
@@ -473,6 +479,7 @@ test("Chart: the selected boat's track in full colour, not faded with age; the o
     await page.waitForFunction(() => ND.view.sel == null && !ND.view.picked.size);
     await waitFor(async () => (await page.locator('#mapcontent .seltrack').count()) === 0, 'tails cleared');
     assert.deepEqual(await hues(), {tail: [], full: []}, 'all cleared');
+    assert.deepEqual(await outlined(), [], 'no hull outlined');
     // Our own: near black, so only not faded.
     await page.evaluate(() => ND.select(ND.view.all.find((b) => b.isUs).id, 5, 5));
     await page.waitForFunction(

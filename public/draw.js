@@ -99,7 +99,7 @@ const DRAW = (() => {
 
     /** Bow-up hull for the boat list. */
     function listIcon(color) {
-        return `<svg width="26" height="26" viewBox="0 0 26 26"><polygon points="${boatIcon(13, 13, -Math.PI / 2, 21)}" fill="${color}" stroke="#fff" stroke-width="1"/></svg>`;
+        return `<svg width="26" height="26" viewBox="0 0 26 26"><polygon points="${boatIcon(13, 13, -Math.PI / 2, 21)}" fill="${color}"/></svg>`;
     }
 
     /*
