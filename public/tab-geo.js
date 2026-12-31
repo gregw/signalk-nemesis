@@ -43,6 +43,8 @@
     let curCount = 0; // places on the chart with a current
     let curPick = null; // the stamp of a map stepped to by hand, or null: the one for the time shown
     let curPickAt = 0; // ND.model.timeMoves then: moving the time goes back to that time's map
+    let curPickMs = 0; // the clock then: live, it goes back by itself (Greg, 2026-12-31)
+    const CUR_PICK_HOLD_MS = 5 * 60e3;
     let curDrawn = null; // {f, t} of the map drawn
     let curSteps = false; // whether there is more than one map to step through
     let curSpeeds = null; // kn, of the arrows shown: {min, avg, max}, and cap, the longest they may be in px
@@ -315,6 +317,7 @@
         const on = !!(ND.prefs.current && c);
         if (on) for (const f of curMaps.keys()) if (!c.maps.some((x) => x.f === f)) curMaps.delete(f);
         const auto = on ? CUR.pick(c.maps, view.now) : null;
+        if (ND.model.viewT == null && Date.now() - curPickMs >= CUR_PICK_HOLD_MS) curPick = null;
         const byHand =
             on && curPick && curPickAt === ND.model.timeMoves ? c.maps.find((x) => x.f === curPick) || null : null;
         if (!byHand) curPick = null;
@@ -374,6 +377,7 @@
         if (!next) return;
         curPick = next.f === auto.f ? null : next.f;
         curPickAt = ND.model.timeMoves;
+        curPickMs = Date.now();
         redraw();
     }
     /** An arrow's shape: centred at x, y, along dir (rad, clockwise from up), for kn knots, at most cap px long. */

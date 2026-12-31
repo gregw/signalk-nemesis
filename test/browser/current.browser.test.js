@@ -267,6 +267,30 @@ test('View, Current: the legend steps through the maps held; moving the time goe
         assert.equal(await page.evaluate(() => ND.model.viewT), null, 'live again');
         await page.click('#tabbar button[data-tab="geo"]');
         await shows(3);
+        // Live, left alone for 5 minutes since the last step: back by itself.
+        const later = (min) =>
+            page.evaluate((ms) => {
+                const now = Date.now;
+                Date.now = () => now() + ms;
+            }, min * 60e3);
+        await page.tap('#curPrev');
+        await shows(2);
+        await later(4);
+        await page.tap('#curPrev');
+        await shows(1);
+        await later(4);
+        await page.waitForTimeout(3 * POLL);
+        await shows(1); // 8 after the first step, 4 after the last
+        await later(1);
+        await shows(3);
+        // Looking back, it stays.
+        await page.click('#timeBack');
+        await shows(3);
+        await page.tap('#curPrev');
+        await shows(2);
+        await later(6);
+        await page.waitForTimeout(3 * POLL);
+        await shows(2);
         // Only one held: nothing to step through.
         held = 1;
         await page.locator('#curstep').waitFor({state: 'hidden'});
