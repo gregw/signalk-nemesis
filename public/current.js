@@ -18,6 +18,23 @@
     }
 
     /**
+     * What is before the map f of c (the snapshot's current): held, the one held before it or
+     * null, and fetch, whether the server may get one from between them (lib/current.js want()).
+     */
+    function before(c, f) {
+        const k = c.maps.findIndex((x) => x.f === f);
+        if (k < 0) return {held: null, fetch: false};
+        const held = c.maps[k - 1] || null;
+        const t = c.maps[k].t;
+        const fetch =
+            c.from != null &&
+            t - 86400e3 >= c.from &&
+            !(c.none || []).includes(f) &&
+            !(held && t - held.t < 1.5 * 86400e3);
+        return {held, fetch};
+    }
+
+    /**
      * How old a map of time mt is at t, the time the Chart shows: '75 hours old'. Looking back,
      * the nearest map can be of a later time: '5 hours later'.
      */
@@ -88,6 +105,7 @@
         COLORS_DARK,
         WIDTHS,
         pick,
+        before,
         ageText,
         at,
         stepFor,

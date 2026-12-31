@@ -290,3 +290,69 @@ test('for an export: the maps shown in its time, waiting for a fetch only so lon
     assert.ok(Date.now() - t0 < 2000);
     y.cur.stop();
 });
+
+test('stepping back from a held map: the one before it, up to 3 days before the start', async () => {
+    const start = Date.UTC(2026, 11, 26, 2);
+    // No map for the 24th.
+    const days = [20, 21, 22, 23, 25, 26, 27].map((d) => `202612${d}T000000`);
+    const x = setup({days});
+    x.setNow(Date.UTC(2026, 11, 30));
+    const want = async (back) => {
+        x.cur.want(start, back);
+        await x.cur.busy;
+    };
+    const held = () => x.cur.summary().maps.map((m) => m.f.slice(6, 8));
+    const before = (d) => CUR.before(x.cur.summary(), `202612${d}T000000`);
+    await want(null);
+    assert.deepEqual(held(), ['26', '27'], 'not fetched until stepped to');
+    assert.deepEqual(before(27), {held: x.cur.summary().maps[0], fetch: false});
+    assert.deepEqual(before(26), {held: null, fetch: true});
+    // At once, though no look is due; asked again on each poll until it is held.
+    x.cur.want(start, '20261226T000000');
+    assert.equal(x.cur.summary().state, 'fetching');
+    x.cur.want(start, '20261226T000000');
+    await x.cur.busy;
+    assert.deepEqual(held(), ['25', '26', '27']);
+    await want('20261225T000000');
+    assert.deepEqual(held(), ['23', '25', '26', '27'], 'over the missing day');
+    // The day between is asked for once, then known not to be had.
+    assert.equal(before(25).fetch, true);
+    await want('20261225T000000');
+    assert.deepEqual([before(25).fetch, before(25).held.f], [false, '20261223T000000']);
+    // 3 days before the start is as far as it goes, asked or not.
+    assert.deepEqual(before(23), {held: null, fetch: false});
+    const n = x.sim.log.length;
+    await want('20261223T000000');
+    assert.deepEqual(held(), ['23', '25', '26', '27']);
+    await want('20261223T000000');
+    await want('nonsense');
+    assert.ok(x.sim.log.length - n <= 1, 'a list at most');
+    // Kept with the race's however many newer ones come.
+    for (let d = 1; d <= 20; d++) {
+        x.sim.days.push(new Date(Date.UTC(2027, 0, d)).toISOString().replace(/[-:]/g, '').slice(0, 15));
+        x.setNow(Date.UTC(2027, 0, d + 3));
+        await want(null);
+    }
+    assert.ok(held().slice(0, 4).join() === '23,25,26,27', held().join());
+    // Offline: the error, and not hammered by the polls.
+    const y = setup({days: ['20261225T000000', '20261226T000000']});
+    y.cur.want(start);
+    await y.cur.busy;
+    y.sim.fail = 503;
+    y.cur.want(start, '20261226T000000');
+    await y.cur.busy;
+    assert.equal(y.cur.summary().state, 'error');
+    const m = y.sim.log.length;
+    y.cur.want(start, '20261226T000000');
+    assert.equal(y.cur.busy, null);
+    assert.equal(y.sim.log.length, m);
+    y.sim.fail = null;
+    y.pass(61e3);
+    y.cur.want(start, '20261226T000000');
+    await y.cur.busy;
+    assert.equal(y.cur.summary().maps.length, 2, 'tried again after a minute');
+    // No race known: nothing before.
+    const z = setup();
+    await z.visit();
+    assert.equal(CUR.before(z.cur.summary(), z.cur.summary().maps[0].f).fetch, false);
+});

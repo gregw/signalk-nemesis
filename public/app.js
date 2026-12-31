@@ -305,7 +305,8 @@ const ND = (() => {
             radarWanted() ? 'radar=' + prefs.radarRange : null,
             satWanted(),
             pastAsk(),
-            currentWanted()
+            currentWanted(),
+            currentWanted() && ND.curBack ? 'curback=' + ND.curBack : null
         ].filter(Boolean);
         const snap = await source.get('/snapshot' + (asks.length ? '?' + asks.join('&') : ''));
         // A backfill filled in history (a new nemesis): fetch the tracks in full now,

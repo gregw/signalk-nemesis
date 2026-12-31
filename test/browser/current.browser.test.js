@@ -300,6 +300,73 @@ test('View, Current: the legend steps through the maps held; moving the time goe
     }
 });
 
+test('View, Current: the legend steps back to maps from before the start, fetched when asked for', async () => {
+    // GC2026's start is real; the maps from it, listed as IMOS does.
+    const probe = await startDevServer({hoursIn: 24, replayOpts: {dataDir: tmpdir()}});
+    const start = (await probe.app.call('GET', '/signalk/v1/api/nemesis/snapshot')).body.start.t;
+    await probe.close();
+    const DAY = 86400e3;
+    const day0 = Math.round(start / DAY) * DAY; // the map nearest the start
+    const at = (d) => new Date(day0 + d * DAY).toISOString().replace(/[-:]/g, '').slice(0, 15);
+    const name = (d) => new Date(day0 + d * DAY).toLocaleDateString('en-AU', {day: 'numeric', month: 'short'});
+    const ocean = oceanSim({days: [-6, -5, -4, -3, -2, -1, 0].map(at), field: () => [0.4, 0.4]});
+    let open = Promise.resolve();
+    const fetch = async (...a) => {
+        await open;
+        return ocean.fetch(...a);
+    };
+    const mine = await startDevServer({hoursIn: 24, replayOpts: {dataDir: tmpdir(), fetch}});
+    const ctx = await browser.newContext(PHONE);
+    try {
+        const page = await ctx.newPage();
+        page.setDefaultTimeout(8000);
+        const errors = [];
+        page.on('pageerror', (e) => errors.push(e.message));
+        await page.addInitScript(() =>
+            localStorage.setItem('nd_prefs', JSON.stringify({tab: 'geo', current: true, up: 'north'}))
+        );
+        await page.goto(mine.url + '?poll=' + POLL);
+        const shows = (d) => page.locator('#mapLine', {hasText: `current ${name(d)}`}).waitFor();
+        await shows(0);
+        await page.locator('#curstep').waitFor(); // one map held, more to be had
+        const got = () => ocean.log.filter((u) => u.includes('.ascii')).length;
+        assert.equal(got(), 1, 'the others not fetched yet');
+        // Fetching: said so, the map shown staying.
+        let go;
+        open = new Promise((resolve) => (go = resolve));
+        await page.tap('#curPrev');
+        await page.locator('#wait-current[data-state="wait"]').waitFor();
+        await page.waitForTimeout(3 * POLL);
+        await shows(0);
+        assert.equal(await page.locator('#wait-current').getAttribute('data-state'), 'wait');
+        go();
+        await shows(-1);
+        assert.equal(await page.textContent('#curDay'), name(-1));
+        await page.locator('#wait-current[data-state=""]').waitFor({state: 'attached'});
+        assert.equal(got(), 2, 'one a step');
+        for (const d of [-2, -3]) {
+            await page.tap('#curPrev');
+            await shows(d);
+        }
+        assert.ok(await page.isDisabled('#curPrev'), '3 days before the start: no further');
+        // Forward again: held.
+        await page.tap('#curNext');
+        await shows(-2);
+        assert.equal(got(), 4);
+        // Asked for, then the time moved: the map for that time, and it stays.
+        await page.tap('#curPrev');
+        await shows(-3);
+        await page.click('#timeBack');
+        await shows(0);
+        await page.waitForTimeout(3 * POLL);
+        await shows(0);
+        assert.deepEqual(errors, []);
+    } finally {
+        await ctx.close();
+        await mine.close();
+    }
+});
+
 test('View, Current: arrows coloured by strength, on a light and the Dark basemap', async () => {
     const ctx = await browser.newContext(PHONE);
     const page = await ctx.newPage();

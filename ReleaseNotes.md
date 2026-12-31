@@ -19,6 +19,7 @@
    Looking back, tracks for 3 hours either side are held, so most sliding needs no fetch.
  + Chart: the current legend has ‹ and › to step through the days' current maps held. Moving the
    time goes back to the map for the time shown, as does 5 minutes without a step when live.
+   ‹ also fetches the days before the race, back to 3 days before the start.
  + Chart: a turning mark at the top while a radar, satellite or current overlay is on its way, or
    a note that it is not available. Ticking one asks for it at once, not at the next poll.
  + Popup: a bigger x to close it, easier to tap.

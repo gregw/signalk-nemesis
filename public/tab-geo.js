@@ -322,10 +322,15 @@
             on && curPick && curPickAt === ND.model.timeMoves ? c.maps.find((x) => x.f === curPick) || null : null;
         if (!byHand) curPick = null;
         let pick = byHand || auto;
+        if (on) pick = steppedBack(c, pick);
+        else ND.curBack = null;
         let m = pick && curMap(pick.f);
         waits.current = null;
-        syncCurStep(on ? c.maps : [], pick);
-        if (!m && byHand && curDrawn && typeof curMaps.get(curDrawn.f) === 'object') {
+        syncCurStep(on ? c : null, pick);
+        // A step back waits for the server to fetch the map before.
+        if (ND.curBack)
+            waits.current = c.state === 'error' && askedFor((a) => a === 'curback=' + ND.curBack) ? 'error' : 'wait';
+        if (!m && curPick && curDrawn && typeof curMaps.get(curDrawn.f) === 'object') {
             // The one stepped from stays, with its legend and buttons, until the next is read.
             waits.current = 'wait';
             pick = curDrawn;
@@ -360,21 +365,53 @@
      * shown. The date between them is of the one picked. Not part of the drawing, which is
      * made again on every render: a button must outlive the press.
      */
-    function syncCurStep(maps, pick) {
-        curSteps = !!pick && maps.length > 1;
+    function syncCurStep(c, pick) {
+        const maps = c ? c.maps : [];
+        const back = pick && CUR.before(c, pick.f);
+        curSteps = !!pick && (maps.length > 1 || back.fetch);
         if (!curSteps) return;
         const k = maps.findIndex((x) => x.f === pick.f);
         $('curDay').textContent = ND.day(pick.t);
-        $('curPrev').disabled = k <= 0;
+        $('curPrev').disabled = !back.held && !back.fetch;
         $('curNext').disabled = k < 0 || k >= maps.length - 1;
+    }
+    /** A step back asked of the server (ND.curBack, the stamp stepped from), once answered: the map to show. */
+    function steppedBack(c, pick) {
+        const f = ND.curBack;
+        if (!f) return pick;
+        if (!pick || pick.f !== f || curPickAt !== ND.model.timeMoves) {
+            ND.curBack = null; // moved on since
+            return pick;
+        }
+        const {held, fetch} = CUR.before(c, f);
+        if (fetch) {
+            const late = ND.model.viewT == null && Date.now() - curPickMs >= CUR_PICK_HOLD_MS;
+            if (late) ND.curBack = null;
+            return pick;
+        }
+        ND.curBack = null;
+        if (!held) return pick;
+        curPick = held.f;
+        curPickMs = Date.now();
+        return held;
     }
     function stepCurrent(d) {
         const c = lastView && lastView.snap && lastView.snap.current;
         const auto = c && CUR.pick(c.maps, lastView.now);
         if (!auto) return;
         const at = curPick || auto.f;
+        const back = d < 0 && CUR.before(c, at);
+        ND.curBack = null;
+        if (back && back.fetch) {
+            curPickAt = ND.model.timeMoves;
+            curPickMs = Date.now();
+            ND.curBack = at;
+            redraw();
+            ND.refresh();
+            return;
+        }
         const next = c.maps[c.maps.findIndex((x) => x.f === at) + d];
-        if (!next) return;
+        if (!next) return redraw();
         curPick = next.f === auto.f ? null : next.f;
         curPickAt = ND.model.timeMoves;
         curPickMs = Date.now();
