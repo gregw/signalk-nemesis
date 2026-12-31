@@ -309,7 +309,7 @@ test('View, Current: the legend steps back to maps from before the start, fetche
     const day0 = Math.round(start / DAY) * DAY; // the map nearest the start
     const at = (d) => new Date(day0 + d * DAY).toISOString().replace(/[-:]/g, '').slice(0, 15);
     const name = (d) => new Date(day0 + d * DAY).toLocaleDateString('en-AU', {day: 'numeric', month: 'short'});
-    const ocean = oceanSim({days: [-6, -5, -4, -3, -2, -1, 0].map(at), field: () => [0.4, 0.4]});
+    const ocean = oceanSim({days: [-9, -8, -7, -6, -5, -4, -3, -2, -1, 0].map(at), field: () => [0.4, 0.4]});
     let open = Promise.resolve();
     const fetch = async (...a) => {
         await open;
@@ -344,18 +344,18 @@ test('View, Current: the legend steps back to maps from before the start, fetche
         assert.equal(await page.textContent('#curDay'), name(-1));
         await page.locator('#wait-current[data-state=""]').waitFor({state: 'attached'});
         assert.equal(got(), 2, 'one a step');
-        for (const d of [-2, -3]) {
+        for (const d of [-2, -3, -4, -5, -6, -7]) {
             await page.tap('#curPrev');
             await shows(d);
         }
-        assert.ok(await page.isDisabled('#curPrev'), '3 days before the start: no further');
+        assert.ok(await page.isDisabled('#curPrev'), 'a week before the start: no further');
         // Forward again: held.
         await page.tap('#curNext');
-        await shows(-2);
-        assert.equal(got(), 4);
+        await shows(-6);
+        assert.equal(got(), 8);
         // Asked for, then the time moved: the map for that time, and it stays.
         await page.tap('#curPrev');
-        await shows(-3);
+        await shows(-7);
         await page.click('#timeBack');
         await shows(0);
         await page.waitForTimeout(3 * POLL);

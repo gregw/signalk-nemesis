@@ -291,10 +291,10 @@ test('for an export: the maps shown in its time, waiting for a fetch only so lon
     y.cur.stop();
 });
 
-test('stepping back from a held map: the one before it, up to 3 days before the start', async () => {
+test('stepping back from a held map: the one before it, up to a week before the start', async () => {
     const start = Date.UTC(2026, 11, 26, 2);
     // No map for the 24th.
-    const days = [20, 21, 22, 23, 25, 26, 27].map((d) => `202612${d}T000000`);
+    const days = [16, 17, 18, 19, 20, 21, 22, 23, 25, 26, 27].map((d) => `202612${d}T000000`);
     const x = setup({days});
     x.setNow(Date.UTC(2026, 11, 30));
     const want = async (back) => {
@@ -319,12 +319,15 @@ test('stepping back from a held map: the one before it, up to 3 days before the 
     assert.equal(before(25).fetch, true);
     await want('20261225T000000');
     assert.deepEqual([before(25).fetch, before(25).held.f], [false, '20261223T000000']);
-    // 3 days before the start is as far as it goes, asked or not.
-    assert.deepEqual(before(23), {held: null, fetch: false});
+    for (const d of [23, 22, 21, 20]) await want(`202612${d}T000000`);
+    const all = ['19', '20', '21', '22', '23', '25', '26', '27'];
+    assert.deepEqual(held(), all);
+    // A week before the start is as far as it goes, asked or not.
+    assert.deepEqual(before(19), {held: null, fetch: false});
     const n = x.sim.log.length;
-    await want('20261223T000000');
-    assert.deepEqual(held(), ['23', '25', '26', '27']);
-    await want('20261223T000000');
+    await want('20261219T000000');
+    assert.deepEqual(held(), all);
+    await want('20261219T000000');
     await want('nonsense');
     assert.ok(x.sim.log.length - n <= 1, 'a list at most');
     // Kept with the race's however many newer ones come.
@@ -333,7 +336,7 @@ test('stepping back from a held map: the one before it, up to 3 days before the 
         x.setNow(Date.UTC(2027, 0, d + 3));
         await want(null);
     }
-    assert.ok(held().slice(0, 4).join() === '23,25,26,27', held().join());
+    assert.deepEqual(held().slice(0, all.length), all);
     // Offline: the error, and not hammered by the polls.
     const y = setup({days: ['20261225T000000', '20261226T000000']});
     y.cur.want(start);
