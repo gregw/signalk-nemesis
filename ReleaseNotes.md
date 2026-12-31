@@ -62,6 +62,8 @@
  + Chart: the Instant ring compares a boat's latest report with our latest speed, even when
    ours is newer, rather than with ours at the time of its report. The Average disc and the
    popup's numbers still compare like with like in time.
+ + CYCA: a finished boat whose track the feed gives with every point twice (the double handed
+   boats in the Sydney Hobart) was shown back at sea, at mid race positions.
  + CYCA: some boats' tracks come from the feed with every point twice, which loaded them at
    half speed with a jump at the end (the double handed boats in the Hobart). They are now
    read right; to correct tracks already loaded, Clear history and load the race again.

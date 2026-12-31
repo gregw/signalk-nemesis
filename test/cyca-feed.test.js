@@ -109,6 +109,14 @@ test('a track the feed gives with every point twice is read as one point a slot'
     // A tracker heard every other slot: pairs too, but as many points as slots so far.
     const slow = feed.parseTrack(twice, start, start + (twice.length - 1) * 600e3);
     assert.equal(slow.at(-1).t, start + (twice.length - 1) * 600e3);
+    // Finished: the feed adds two points that differ (race 199, Min River), however long ago,
+    // even when the doubled points happen to be as many as the slots since the start.
+    const racing = real.filter((p) => p.isRacing);
+    const raced = racing.flatMap((p) => [p, {...p}]);
+    const end = {...real[5], raceStatus: 'Finished', isRacing: false, isFinished: true};
+    const done = [...raced, {...end, speedOverGround: '3.7'}, {...end, speedOverGround: '0.0', courseOverGround: '0'}];
+    for (const n of [racing.length + 5, raced.length - 1, done.length - 1, 5000])
+        assert.deepEqual(feed.parseTrack(done, start, start + n * 600e3), want, `${n} slots in`);
     // A boat sitting still has nothing to halve.
     const still = Array(40).fill(real[5]);
     assert.equal(feed.parseTrack(still, start).length, 40);
