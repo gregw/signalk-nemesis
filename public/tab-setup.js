@@ -99,6 +99,7 @@
         'ladder',
         'courseLine',
         'rangeRings',
+        'edges',
         'vecTcf',
         'cogLines',
         'names',

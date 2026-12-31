@@ -307,6 +307,33 @@ test('the ladder stands out on every basemap: contrast with its background, an e
             for (const b of backs) assert.ok(ratio(r[k], b) >= 3, `${base} ${k} on ${b}: ${ratio(r[k], b).toFixed(1)}`);
         assert.equal(r.edges, backs.length > 1 ? r.rungs : 0, base);
     }
+    // View, Contrast: the edges of the rungs, their arrows and the range circles off and on;
+    // the labels keep theirs. Greyed out where nothing shown has any.
+    const edges = () =>
+        page.evaluate(() => ({
+            rungs: document.querySelectorAll('#maprings .rungedge').length,
+            arrows: document.querySelectorAll('#maprings path[stroke="#ffffff"]:not(.rungedge)').length,
+            rings: document.querySelectorAll('#mapcircles .ringedge').length,
+            labels: document.querySelectorAll('#maprings text[stroke="#ffffff"]').length,
+            circles: document.querySelectorAll('#mapcircles .range').length
+        }));
+    await page.click('#viewBtn');
+    await page.check('#rangeChk');
+    const on = await edges();
+    assert.ok(on.rungs > 3 && on.arrows === 3 && on.rings > 0 && on.rings === on.circles, JSON.stringify(on));
+    assert.ok(await page.isChecked('#edgeChk'), 'on at first');
+    await page.uncheck('#edgeChk');
+    assert.deepEqual(await edges(), {...on, rungs: 0, arrows: 0, rings: 0});
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('nd_prefs')).edges), false, 'remembered');
+    await page.check('#edgeChk');
+    assert.deepEqual(await edges(), on);
+    await page.uncheck('#rangeChk');
+    assert.ok(await page.isEnabled('#edgeChk'), 'the ladder has them');
+    await page.uncheck('#windChk');
+    assert.ok(await page.isDisabled('#edgeChk'), 'nothing shown with an edge');
+    await page.check('#windChk');
+    await page.selectOption('#baseSel', 'white');
+    assert.ok(await page.isDisabled('#edgeChk'), 'none on White');
     assert.deepEqual(errors, []);
     await ctx.close();
 });

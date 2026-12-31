@@ -409,6 +409,16 @@ test('View, Current: arrows coloured by strength, on a light and the Dark basema
     await page.waitForFunction(() => document.querySelectorAll('#mapcurrent .curline').length === 5);
     const many = (await arrows(page)).length;
     assert.ok(many >= 80, `${many} arrows`);
+    // View, Contrast: the arrows' pale edges, and the legend's.
+    const curEdges = () => page.locator('#mapcurrent .curedge, #curlegend .curedge').count();
+    assert.ok((await curEdges()) >= 3);
+    await page.click('#viewBtn');
+    await page.uncheck('#edgeChk'); // on White too, where only the current has them
+    assert.equal(await curEdges(), 0);
+    assert.equal(await page.locator('#mapcurrent .curline').count(), 5);
+    await page.check('#edgeChk');
+    assert.ok((await curEdges()) >= 3);
+    await page.click('#viewBtn');
     // The legend: the range on the chart, each arrow as those on it of that strength.
     const texts = await page.locator('#curlegend text').allTextContents();
     const [lo, mid, hi] = texts.map((t) => Number(/^(?:min|avg|max) (\d\.\d) kn$/.exec(t)[1]));

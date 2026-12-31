@@ -5,6 +5,7 @@
  + Chart: View, Range circles: circles round us, labelled in nm. Off at first.
  + Chart: the wind ladder is drawn in a colour for each basemap, dark with a pale edge on OSM and
    Sea, where it was hard to see.
+ + Chart: View, Contrast: the pale edges on the wind ladder, range circles and current arrows can be turned off. On at first.
  + Popup: ‹ and › either side of the report's time step it from fix to fix (hold to keep
    going), and the fix it shows is ringed on the Chart, which otherwise stays as it is.
  + The Vectors tab is removed. The Chart's View, COG indicator shows each boat's speed and direction.

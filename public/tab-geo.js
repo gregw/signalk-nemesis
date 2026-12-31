@@ -349,7 +349,7 @@
             if (c.error) waits.current = 'error';
             return 'current: no map' + (c.error ? ` (${DRAW.esc(c.error)})` : '');
         }
-        const key = `${center.wx}|${center.wy}|${zoom}|${W}x${H}|${rotDeg.toFixed(3)}|${pick.f}|${dark()}`;
+        const key = `${center.wx}|${center.wy}|${zoom}|${W}x${H}|${rotDeg.toFixed(3)}|${pick.f}|${dark()}|${ND.prefs.edges}`;
         if (key !== curKey) {
             curKey = key;
             const a = currentArrows(m);
@@ -451,7 +451,7 @@
             const mark =
                 kn < CUR_DOT_KN
                     ? `<circle cx="${x}" cy="${y}" r="1.5" fill="${col}"/>`
-                    : `<path d="${a.line}" fill="none" stroke="${halo}" stroke-width="5" stroke-opacity="0.7"/>` +
+                    : currentEdge(a.line) +
                       `<path class="curline" d="${a.line}" fill="none" stroke="${colors[a.k]}" stroke-width="${CUR.WIDTHS[a.k]}"/>` +
                       `<path class="curhead" d="${a.head}" fill="${colors[a.k]}"/>`;
             return (
@@ -464,6 +464,11 @@
         const back = `<rect class="curback" x="${W - 160}" y="${H - top}" width="158" height="${top - 12}" rx="4" fill="${halo}" fill-opacity="0.88"/>`;
         return `${back}<g id="curlegend">${rows.join('')}</g>`;
     }
+    /** The background's colour under the arrows' lines, unless View, Contrast is unticked. */
+    const currentEdge = (d) =>
+        ND.prefs.edges
+            ? `<path class="curedge" d="${d}" fill="none" stroke="${dark() ? BG.dark : '#ffffff'}" stroke-width="5" stroke-opacity="0.7"/>`
+            : '';
     const CUR_DOT_KN = 0.1; // slower: a dot
     function currentArrows(m) {
         const sc = scale();
@@ -471,7 +476,6 @@
         const cap = 0.85 * step * sc; // px: no longer than their spacing
         const R = Math.hypot(W, H) / 2 / sc;
         const col = dark() ? '#7fe3d4' : '#00796b';
-        const halo = dark() ? BG.dark : '#ffffff';
         const colors = dark() ? CUR.COLORS_DARK : CUR.COLORS;
         const lines = colors.map(() => ''); // by strength
         const heads = colors.map(() => '');
@@ -501,7 +505,7 @@
                 heads[a.k] += a.head;
             }
         const svg =
-            `<path d="${lines.join('')}" fill="none" stroke="${halo}" stroke-width="5" stroke-opacity="0.7"/>` +
+            currentEdge(lines.join('')) +
             colors
                 .map((c, k) =>
                     lines[k]
@@ -604,7 +608,8 @@
     const LADDER_RUNGS = 12;
     /*
      * Its colours on each basemap (Greg, 2026-12-30: the one pale blue was lost on the Sea
-     * chart). On map tiles, of many colours, dark with a pale edge under it.
+     * chart). On map tiles, of many colours, dark with a pale edge under it (its lines' only
+     * with View, Contrast ticked; the labels keep theirs, being small).
      */
     const LADDER = {
         white: {line: '#4a7fb8', text: '#3d6a9c', w: 0.9},
@@ -657,7 +662,7 @@
             const [[x1, y1], [x2, y2]] = seg;
             const nm = k * stepNm;
             const w = k === 0 ? c.w + 0.8 : c.w;
-            if (c.halo)
+            if (c.halo && ND.prefs.edges)
                 under += `<path class="rungedge" d="M${x1.toFixed(1)} ${y1.toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}" stroke="${c.halo}" stroke-width="${w + 2}" stroke-opacity="0.45"/>`;
             out += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${c.line}" stroke-width="${w}"${k === 0 ? '' : ' stroke-dasharray="5 4"'}/>`;
             // Label at the rung's left end (top end if the rung is near vertical), just inside.
@@ -666,7 +671,7 @@
             const ty = Math.min(H - 4, Math.max(11, ly - 3));
             out += `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-family="${FONT}" font-size="10" fill="${c.text}"${c.halo ? ` stroke="${c.halo}" stroke-width="2.5" paint-order="stroke"` : ''}>${k === 0 ? 'us' : (nm > 0 ? '+' : '') + nm.toFixed(dp)}</text>`;
             // Arrows the way the wind blows on the rung through us.
-            if (k === 0) out += DRAW.windArrows(x1, y1, x2, y2, -up * ax, -up * ay, c.line, c.halo);
+            if (k === 0) out += DRAW.windArrows(x1, y1, x2, y2, -up * ax, -up * ay, c.line, ND.prefs.edges && c.halo);
         }
         return under + out;
     }
@@ -703,7 +708,7 @@
         for (let k = Math.max(1, Math.ceil(near / ppn / step)); k * step * ppn <= far; k++) {
             const r = k * step * ppn;
             const at = `cx="${x0.toFixed(1)}" cy="${y0.toFixed(1)}" r="${r.toFixed(1)}" fill="none"`;
-            if (c.halo)
+            if (c.halo && ND.prefs.edges)
                 out += `<circle class="ringedge" ${at} stroke="${c.halo}" stroke-width="3" stroke-opacity="0.45"/>`;
             out += `<circle class="range" data-nm="${+(k * step).toFixed(dp)}" ${at} stroke="${c.line}" stroke-width="1" stroke-opacity="0.8"/>`;
             for (let j = 0; j < 72; j++) {
@@ -1152,6 +1157,14 @@
         $('windChk').checked = !!ND.prefs.ladder;
         $('windChk').disabled = view.twd == null;
         $('windLbl').classList.toggle('off', view.twd == null);
+        // Contrast: the pale edges of whichever of these is shown and has them.
+        const edged =
+            !!curDrawn ||
+            (!!LADDER[ND.prefs.base]?.halo &&
+                ((ND.prefs.ladder && view.twd != null) || (ND.prefs.rangeRings && !!view.usNow)));
+        $('edgeChk').checked = !!ND.prefs.edges;
+        $('edgeChk').disabled = !edged;
+        $('edgeLbl').classList.toggle('off', !edged);
         $('vecTcfChk').checked = !!ND.prefs.vecTcf;
         // TCF corrects the COG indicator lines and the relative performance halos.
         const tcfUsed = ND.prefs.cogLines || ND.prefs.relPerf || ND.prefs.relPerfAvg;
@@ -1407,6 +1420,7 @@
             ['courseChk', 'courseLine'],
             ['windChk', 'ladder'],
             ['rangeChk', 'rangeRings'],
+            ['edgeChk', 'edges'],
             ['vecTcfChk', 'vecTcf'],
             ['cogChk', 'cogLines'],
             ['namesChk', 'names'],
