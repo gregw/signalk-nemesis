@@ -306,7 +306,10 @@ test('View, Current: the legend steps back to maps from before the start, fetche
     const start = (await probe.app.call('GET', '/signalk/v1/api/nemesis/snapshot')).body.start.t;
     await probe.close();
     const DAY = 86400e3;
-    const day0 = Math.round(start / DAY) * DAY; // the map nearest the start
+    // The replay's start is a day before now, at any time of day: the last map before it is the
+    // race's first, and those from 7.5 days before it (lib/current.js backTo) can be stepped to.
+    const day0 = Math.floor(start / DAY) * DAY;
+    const last = -Math.floor(7.5 - (start - day0) / DAY);
     const at = (d) => new Date(day0 + d * DAY).toISOString().replace(/[-:]/g, '').slice(0, 15);
     const name = (d) => new Date(day0 + d * DAY).toLocaleDateString('en-AU', {day: 'numeric', month: 'short'});
     const ocean = oceanSim({days: [-9, -8, -7, -6, -5, -4, -3, -2, -1, 0].map(at), field: () => [0.4, 0.4]});
@@ -344,18 +347,18 @@ test('View, Current: the legend steps back to maps from before the start, fetche
         assert.equal(await page.textContent('#curDay'), name(-1));
         await page.locator('#wait-current[data-state=""]').waitFor({state: 'attached'});
         assert.equal(got(), 2, 'one a step');
-        for (const d of [-2, -3, -4, -5, -6, -7]) {
+        for (let d = -2; d >= last; d--) {
             await page.tap('#curPrev');
             await shows(d);
         }
         assert.ok(await page.isDisabled('#curPrev'), 'a week before the start: no further');
         // Forward again: held.
         await page.tap('#curNext');
-        await shows(-6);
-        assert.equal(got(), 8);
+        await shows(last + 1);
+        assert.equal(got(), 1 - last);
         // Asked for, then the time moved: the map for that time, and it stays.
         await page.tap('#curPrev');
-        await shows(-7);
+        await shows(last);
         await page.click('#timeBack');
         await shows(0);
         await page.waitForTimeout(3 * POLL);
