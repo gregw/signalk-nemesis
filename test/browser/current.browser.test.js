@@ -257,6 +257,16 @@ test('View, Current: the legend steps through the maps held; moving the time goe
         // The time moved: the map for that time.
         await page.click('#timeBack');
         await shows(3);
+        // Moved and put back while another tab is shown: the same.
+        await page.click('#timeFwd');
+        await page.tap('#curPrev');
+        await shows(2);
+        await page.click('#tabbar button[data-tab="boats"]');
+        await page.click('#timeBack');
+        await page.click('#timeFwd');
+        assert.equal(await page.evaluate(() => ND.model.viewT), null, 'live again');
+        await page.click('#tabbar button[data-tab="geo"]');
+        await shows(3);
         // Only one held: nothing to step through.
         held = 1;
         await page.locator('#curstep').waitFor({state: 'hidden'});

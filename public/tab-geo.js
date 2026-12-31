@@ -42,7 +42,7 @@
     let curAge = ''; // how old its map is at the time shown
     let curCount = 0; // places on the chart with a current
     let curPick = null; // the stamp of a map stepped to by hand, or null: the one for the time shown
-    let curPickT = null; // ND.model.viewT then: moving the time goes back to that time's map
+    let curPickAt = 0; // ND.model.timeMoves then: moving the time goes back to that time's map
     let curDrawn = null; // {f, t} of the map drawn
     let curSteps = false; // whether there is more than one map to step through
     let curSpeeds = null; // kn, of the arrows shown: {min, avg, max}, and cap, the longest they may be in px
@@ -316,7 +316,7 @@
         if (on) for (const f of curMaps.keys()) if (!c.maps.some((x) => x.f === f)) curMaps.delete(f);
         const auto = on ? CUR.pick(c.maps, view.now) : null;
         const byHand =
-            on && curPick && curPickT === ND.model.viewT ? c.maps.find((x) => x.f === curPick) || null : null;
+            on && curPick && curPickAt === ND.model.timeMoves ? c.maps.find((x) => x.f === curPick) || null : null;
         if (!byHand) curPick = null;
         let pick = byHand || auto;
         let m = pick && curMap(pick.f);
@@ -373,7 +373,7 @@
         const next = c.maps[c.maps.findIndex((x) => x.f === at) + d];
         if (!next) return;
         curPick = next.f === auto.f ? null : next.f;
-        curPickT = ND.model.viewT;
+        curPickAt = ND.model.timeMoves;
         redraw();
     }
     /** An arrow's shape: centred at x, y, along dir (rad, clockwise from up), for kn knots, at most cap px long. */

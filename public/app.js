@@ -1401,6 +1401,7 @@ const ND = (() => {
     function setViewT(t) {
         const live = liveNow();
         M.viewT = t == null || t >= live - 30e3 ? null : Math.max(t, earliestT(live));
+        M.timeMoves = (M.timeMoves || 0) + 1; // whichever tab is shown (tab-geo.js curPick)
         slid();
     }
     /** The time or period changed: drawn from what is held, and tracks fetched if need be. */
